@@ -185,6 +185,14 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
           w: (a.free ? 0 : 1 - u) + (b.free ? 0 : u),
         };
       },
+      // Wie locker die Hand gerade ist: 1 ohne Vorhaben, 0 bei Faust, Zeigen, flacher Hand
+      slack = t => {
+        let k = 0;
+        while (k < L.length - 1 && L[k + 1].t <= t) k++;
+        const one = q => (q.name === 'relaxed' ? 1 : /^(cup|open)$/.test(q.name) ? 0.35 : 0),
+          b = L[k + 1];
+        return b ? one(L[k]) + (one(b) - one(L[k])) * ease((t - L[k].t) / (b.t - L[k].t || 1)) : one(L[k]);
+      },
       hand = M.by['hand.' + c],
       ids = ['index', 'middle', 'ring', 'pinky', 'thumb'],
       parts = F.map(n => {
@@ -223,6 +231,49 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
           b = mul(sub(g(i), g(i - 2 * h)), 1 / (2 * h * (dur / (times.length - 1) || 1)));
         return qrot(qinv(frames[i].W[hand.i]), sub(v, b));
       });
+    // Eine lockere Hand steht nie still. Kippt das Handgelenk nach hinten, ziehen die Sehnen die Finger zu, kippt es nach vorn, gehen sie auf.
+    // Holt der Arm aus, öffnet sie sich, kommt er an, schließt sie sich wieder. Dazu bewegt sich jeder Finger ein wenig für sich
+    const arm = nodes[hand.parent],
+      lead = F.find(n => /^middle1/.test(n.name)) ?? F[0],
+      dt = dur / (times.length - 1) || 1,
+      wrap = i => {
+        const m = times.length - 1;
+        return clip.loop ? ((i % m) + m) % m : clamp(i, 0, m);
+      },
+      soft = (L, sec) => {
+        const n = Math.max(1, Math.round((2 * sec) / dt)),
+          w = Array.from({ length: 2 * n + 1 }, (_, k) => Math.exp(-0.5 * (((k - n) * dt) / sec) ** 2)),
+          all = w.reduce((a, b) => a + b, 0);
+        return L.map((_, i) => w.reduce((v, x, k) => v + x * L[wrap(i + k - n)], 0) / all);
+      },
+      wrist = soft(
+        frames
+          .map(f => {
+            const X = k => qmul(f.W[k.i], qinv(k.M)),
+              q = qmul(qinv(X(arm)), X(hand)),
+              a = lead.finger.axis;
+            return (2 * Math.atan2(q[0] * a[0] + q[1] * a[1] + q[2] * a[2], q[3])) / D;
+          })
+          .map(v => v - 360 * Math.round(v / 360)),
+        0.05,
+      ),
+      reach = soft(
+        pull.map(v => clamp(Math.hypot(...v) / 1.1, 0, 1)),
+        0.09,
+      ),
+      seed = [...((clip.name ?? '') + c)].reduce((h, x) => (h * 31 + x.charCodeAt(0)) % 997, 7),
+      hum = (t, d) =>
+        [
+          [2.9, 1],
+          [1.7, 0.6],
+          [1.1, 0.3],
+        ].reduce((v, [T, a], k) => {
+          // In einer Schleife geht jede Welle ganz auf
+          const turns = clip.loop ? Math.max(1, Math.round(dur / T)) / dur : 1 / T;
+          return v + a * Math.sin(2 * Math.PI * turns * t + seed * (k + 1) + d * (0.75 + 0.3 * k));
+        }, 0) / 1.5,
+      // Ein Blick auf Maschinen und auf Hände, die etwas vorhaben: Dort bleibt es still
+      life = clip.life === 0 || clip.poses?.fill === 0 ? 0 : 1;
     frames.forEach((f, i) => {
       const old = F.map(n => {
         const X = k => qmul(f.W[k], qinv(nodes[k].M));
@@ -238,15 +289,23 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
           drag =
             clamp((-2.2 * dot(pull[i], push)) / (Math.hypot(...push) || 1), -7, 7) *
               (1 - tight) *
-              [1, 0.8, 0.6][j] || 0;
+              [1, 0.8, 0.6][j] || 0,
+          // Nur so weit, wie die Hand wirklich locker ist
+          idle = life * slack(t),
+          u = clip.loop ? i : Math.max(0, i - Math.round(lag / dt)),
+          alive =
+            idle *
+            (clamp(-0.3 * wrist[u], -9, 16) * [1, 0.9, 0.5][j] -
+              11 * reach[u] * [0.8, 1, 0.7][j] +
+              [5, 4.5, 4.5, 5.5, 3][d] * [0.8, 1, 0.6][j] * hum(t, d));
         let q,
           w = w0;
         if (d < 4) {
           // Ganz gerade ist kein lebender Finger, gebogen wird er erst durch die Grenze seiner Gelenke
-          q = qaxis(R.axis, R.lo + (R.hi - R.lo) * v[3 * d + j] + drag);
+          q = qaxis(R.axis, R.lo + (R.hi - R.lo) * v[3 * d + j] + drag + alive);
           if (R.fan) q = qmul(qaxis(R.fan, [1, 0.12, 0.7, 1.5][d] * v[12]), q);
         } else {
-          q = qaxis(R.axis, v[13 + j] + 0.5 * drag);
+          q = qaxis(R.axis, v[13 + j] + 0.5 * drag + 0.6 * alive);
           if (R.roll) q = qmul(qaxis(R.roll, v[16]), q);
         }
         w *= 1 - Math.max(0, ...own1.map(T => T.much(times[i])[0]));

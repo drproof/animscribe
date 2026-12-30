@@ -2,6 +2,7 @@
 import { faceLines, faceWord } from './face/clip.js';
 import { fingerLine, shapeOf } from './fingers.js';
 import { POSED } from './poses.js';
+import { SLIDES, slides } from './touch.js';
 import { WORDS } from './words.js';
 import { parseExpect } from './expect.js';
 import { SHAPES } from './shapes.js';
@@ -532,8 +533,10 @@ export function parse(src) {
             const limb = { support: 'hand', kneel: 'knee' }[on[1]] ?? on[1],
               [, to, at] = /^([^:]+)(?::(.+))?$/.exec(q[3]),
               xz = at?.split(',').map(x => (isNum(x) ? +x : fail(`${q[1]}: use ${to}:X,Z in cm`)));
-            if (xz && (to !== 'floor' || xz.length !== 2))
-              fail(`${q[1]}: only floor takes a place, floor:X,Z in cm`);
+            if (xz && (!(to === 'floor' || slides(to)) || xz.length !== 2))
+              fail(
+                `${q[1]}: a place in cm goes with floor:X,Z or on the body with ${SLIDES.join(' ')}:X,Y (X to the figure's left, Y up)`,
+              );
             if (limb === 'knee' && to !== 'floor') fail(`${q[1]}=floor is the only place for a knee`);
             for (const c of on[2]) {
               (row.on ??= {})[`${limb}.${c}`] = { to, at: xz };

@@ -330,7 +330,20 @@ export function moveBody(B, spec, clip) {
       last.turn += a;
     } else moves.push({ a: p.t, b: q.t, way: d, turn: a });
   }
-  const bodyKeys = chan.body?.v ?? (() => []),
+  const bodyRows = chan.body?.v ?? (() => []),
+    mates = NB.kind !== 'mech' && clip.life ? company() : null,
+    // Zwischen zwei Bildern dazwischen, in der Schleife rundum
+    mate = (k, q, t) => {
+      const L = mates?.[k]?.[q];
+      if (!L) return 0;
+      const x = clamp(loop ? (((t % dur) + dur) % dur) / (dur / N) : t / (dur / N), 0, N),
+        i = Math.min(N - 1, Math.floor(x));
+      return L[i] + (L[i + 1] - L[i]) * (x - i);
+    },
+    bodyKeys = t => {
+      const v = bodyRows(t);
+      return mates?.body ? Array.from({ length: 6 }, (_, q) => (v[q] ?? 0) + mate('body', q, t)) : v;
+    },
     // So hoch springt der Körper, dass kein Bein mehr am Boden bleibt
     high = m => times.some(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.22 * B.tall);
   for (const m of moves) {
@@ -360,6 +373,131 @@ export function moveBody(B, spec, clip) {
     // In einer Schleife muss jede Schwingung aufgehen
     hz = f => (loop ? Math.max(1, Math.round(f * dur)) / dur : f);
 
+  // Ein Körper bewegt sich als Ganzes. Eine Zeile nennt den Kopf oder einen Flügel, und ohne das hier stünde der Rest wie eine Statue
+  // daneben. Langsames geht der Rumpf mit, und zwar einen Augenblick voraus, denn von dort kommt die Kraft. Gegen Schnelles hält seine
+  // Masse. Der Schwanz gleicht aus und kommt zuletzt, das Gewicht geht von dem weg, was gehoben wird. Was eine Zeile selbst nennt,
+  // gehört ihr allein
+  function company() {
+    const own = new Set(Object.keys(keyed).map(k => k.replace(/\.(curl|tip|to|base|mid|end)$/, ''))),
+      out = {},
+      dt = dur / N,
+      slowness = Math.sqrt(clamp(size, 0.2, 9)),
+      mine = q => rows.some(r => r.v.body?.[q] !== undefined),
+      add1 = (k, q, L, f) => {
+        if (k === 'body' ? mine(q) : own.has(k)) return;
+        const A = ((out[k] ??= [])[q] ??= times.map(() => 0));
+        for (let i = 0; i <= N; i++) A[i] += f * clip.life * L[i];
+      },
+      at = i => (loop ? ((i % N) + N) % N : clamp(i, 0, N)),
+      soft = (L, sec) => {
+        const r = Math.max(1, Math.round((2.5 * sec) / dt)),
+          w = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-0.5 * (((k - r) * dt) / sec) ** 2)),
+          all = w.reduce((a, b) => a + b, 0);
+        return L.map((_, i) => w.reduce((sum, x, k) => sum + x * L[at(i + k - r)], 0) / all);
+      },
+      // sec > 0: später als das, was die Zeile nennt. Am Anfang und Ende des Clips steht alles an seinem Platz
+      late = (L, sec) => {
+        const d = (sec * slowness) / dt;
+        return L.map((_, i) => {
+          const near = loop
+              ? 1
+              : Math.min(1, i / (3 * Math.abs(d) + 1e-9), (N - i) / (3 * Math.abs(d) + 1e-9)),
+            x = i - d * near,
+            k = Math.floor(x);
+          return L[at(k)] + (L[at(k + 1)] - L[at(k)]) * (x - k);
+        });
+      },
+      sum = (c, q) =>
+        times.map(t =>
+          ['', '.base', '.mid', '.end'].reduce((v, z) => v + (chan[c.name + z]?.v(t)[q] ?? 0), 0),
+        ),
+      // Langsam und schnell getrennt
+      two = L => {
+        const slow = soft(L, 0.13 * slowness);
+        return { slow, fast: soft(L, 0.02).map((v, i) => clamp(v - slow[i], -60, 60)) };
+      },
+      cm = 100 * size,
+      legs = B.legs.length > 1,
+      alive1 = c => c && c.kind !== 'prop' && !c.ground && NC.get(c).kind !== 'mech',
+      tails = all.filter(c => c.kind === 'tail' && c.mid && alive1(c)),
+      heads = all.filter(c => c.kind === 'head' && c.mid && alive1(c) && !c.axis),
+      spine = B.chains.spine;
+    for (const c of heads.filter(c => own.has(c.name))) {
+      const S = two(sum(c, 0)),
+        U = two(sum(c, 1)),
+        f = 1 / heads.length;
+      if (alive1(spine)) {
+        add1('spine', 0, late(S.slow, -0.05), 0.34 * f);
+        add1('spine', 0, late(S.fast, 0.03), 0.22 * f);
+        add1('spine', 1, late(U.slow, -0.05), 0.14 * f);
+      }
+      if (legs) {
+        add1('body', 0, late(S.slow, -0.04), (-0.035 * cm * f) / 60);
+        add1('body', 0, late(S.fast, 0.04), (-0.05 * cm * f) / 45);
+        add1(
+          'body',
+          1,
+          late(
+            U.slow.map(v => Math.min(0, v)),
+            -0.05,
+          ),
+          (0.03 * cm * f) / 55,
+        );
+        add1('body', 2, late(U.slow, -0.06), (-0.035 * cm * f) / 55);
+        add1('body', 3, late(S.slow, -0.05), 0.1 * f);
+        add1('body', 3, late(S.fast, 0.05), -0.14 * f);
+        add1('body', 4, late(U.slow, -0.05), -0.12 * f);
+        add1('body', 5, late(S.fast, 0.05), 0.17 * f);
+        add1('body', 5, late(S.slow, -0.02), 0.05 * f);
+      }
+      for (const q of tails) {
+        add1(
+          q.name,
+          0,
+          late(S.slow, 0.12).map(v => 24 * Math.tanh(v / 60)),
+          -f,
+        );
+        add1(q.name, 0, late(S.fast, 0.1), -0.6 * f);
+        add1(q.name, 1, late(U.slow, 0.1), -0.22 * f);
+      }
+    }
+    // Seitliche Glieder: Flügel, Flossen, Arme, eine gehobene Pfote. Eines allein zieht den Körper aus der Mitte
+    for (const l of all.filter(c => c.side === 'l' && NC.get(c).kind !== 'mech' && c.kind !== 'prop')) {
+      const r = B.chains[l.name.replace(/\.l$/, '.r')],
+        has = [l, r].map(c => c && Object.keys(keyed).some(k => k.startsWith(c.name)));
+      if (!r || !(has[0] || has[1])) continue;
+      const lift = [l, r].map((c, i) =>
+          !has[i]
+            ? times.map(() => 0)
+            : c.ground || c.kind === 'leg'
+              ? times.map(t => clamp((chan[c.name + '.tip']?.v(t)[1] ?? 0) / (0.2 * cm), 0, 1.3))
+              : sum(c, 1).map(v => clamp(v / 45, -1.3, 1.3) * Math.min(1, (2 * c.len) / size)),
+        ),
+        odd = soft(
+          lift[0].map((v, i) => v - lift[1][i]),
+          0.09 * slowness,
+        ),
+        both = two(lift[0].map((v, i) => (v + lift[1][i]) / 2)).fast,
+        leg = l.ground || l.kind === 'leg';
+      if (legs) {
+        add1('body', 0, late(odd, -0.08), -0.03 * cm);
+        add1('body', 5, late(odd, -0.03), leg ? 3 : 7);
+        add1('body', 3, late(odd, -0.03), leg ? 0 : -4);
+        if (!leg) add1('body', 1, late(both, 0.03), -0.05 * cm);
+      }
+      for (const q of tails) add1(q.name, 0, late(odd, 0.12), -9);
+      if (!leg)
+        for (const [i, c] of [
+          [1, l],
+          [0, r],
+        ])
+          if (!has[1 - i] && alive1(c)) {
+            add1(c.name, 1, late(soft(lift[i], 0.08 * slowness), 0.1), 14);
+            add1(c.name, 0, late(soft(lift[i], 0.08 * slowness), 0.1), 8);
+          }
+    }
+    return out;
+  }
   // Kleinster Abstand zweier Beinreihen
   function apartRows(L) {
     const Z = [...new Set(L.map(c => Math.round(100 * dot(c.foot, F))))].sort((a, b) => a - b),
@@ -693,6 +831,26 @@ export function moveBody(B, spec, clip) {
   const waves = [];
   for (const q of clip.lines) {
     if (q.type === 'step') continue;
+    // `shake`: Ein Tier schüttelt nicht nur den Kopf. Er rollt und schlägt aus, die Drehung läuft durch den Rumpf bis in den Schwanz
+    if (q.type === 'shake') {
+      for (const c of pick(B, q.who, m => fail(q.ln, m))) {
+        const rate = hz(q.rate ?? (4.4 * NB.pace ** 0.5) / root),
+          amp = q.amp ?? 40,
+          [a, b] = [q.a ?? 0, q.b ?? dur],
+          put = (c, dir, amp, phase) =>
+            c &&
+            NC.get(c).kind !== 'mech' &&
+            waves.push({ c, type: 'wave', dir, amp, rate, waves: 0.15, phase, a, b, ends: false });
+        put(c, 'roll', amp, 0);
+        put(c, 'side', 0.45 * amp, 0.12);
+        if (!c.mid) continue;
+        if (c.kind !== 'spine') put(B.chains.spine, 'roll', 0.3 * amp, 0.16);
+        for (const t of all.filter(k => k.kind === 'tail' && k !== c && !k.ground))
+          put(t, 'side', 0.6 * amp, 0.34);
+        for (const e of all.filter(k => /^ear/.test(k.name))) put(e, 'side', 0.5 * amp, 0.1);
+      }
+      continue;
+    }
     for (const c of pick(B, q.who, m => fail(q.ln, m))) {
       const n = NC.get(c),
         many = c.joints.length >= 5;
@@ -812,8 +970,8 @@ export function moveBody(B, spec, clip) {
       const tk = wrap(late(c, k, t)),
         v = keys ? keys.v(tk) : [];
       const shareAtJoint = c.axis ? 1 : P[k];
-      let a = ((v[0] ?? 0) + calm[0]) * shareAtJoint,
-        b = ((v[1] ?? 0) + calm[1] - droop) * shareAtJoint,
+      let a = ((v[0] ?? 0) + calm[0] + mate(c.name, 0, tk)) * shareAtJoint,
+        b = ((v[1] ?? 0) + calm[1] - droop + mate(c.name, 1, tk)) * shareAtJoint,
         tw = ((v[2] ?? 0) + calm[2]) * shareAtJoint;
       for (const [w, at] of zones) {
         const v = w.v(tk),
@@ -832,11 +990,14 @@ export function moveBody(B, spec, clip) {
             y = Math.sin(x + 0.35 * Math.sin(x)),
             r = n > 1 ? ([0.62, 0.38][k] ?? 0.3) : 1;
           b += f * w.amp * y * r;
+          // Beim Aufschlag hängt die Hand des Flügels nach und knickt ein, beim Abschlag ist er gestreckt
+          if (k && NB.kind !== 'mech') b -= (f * 0.5 * w.amp * Math.max(0, Math.cos(x))) / (n - 1);
           a += f * 0.22 * w.amp * Math.cos(x) * (k ? 0.3 : 1);
         } else {
-          const x = Math.sin(2 * Math.PI * (w.rate * t - (w.waves * k) / n)),
+          const x = Math.sin(2 * Math.PI * (w.rate * t - (w.waves * k) / n - (w.phase ?? 0))),
             r = (w.amp * 2 * (0.5 + k / n)) / n;
-          if (w.dir === 'side') a += f * r * x;
+          if (w.dir === 'roll') tw += f * r * x;
+          else if (w.dir === 'side') a += f * r * x;
           else b += f * r * x;
         }
       }

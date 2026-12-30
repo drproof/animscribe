@@ -132,7 +132,8 @@ function planned(clip, S) {
         });
     }
     if (f.mouth !== undefined) mouth.push([r.t, f.mouth]);
-    else if (rows.some(q => q.face?.mouth !== undefined)) mouth.push([r.t, 0]);
+    // Without a number of its own a row leaves the mouth to the mood. Before, one `mouth=` anywhere kept a later laugh shut
+    else if (rows.some(q => q.face?.mouth !== undefined)) mouth.push([r.t, null]);
     last = f;
     if (r.t < first && !r.hold) {
       const w = (r.words ?? []).map(q => WORDS[q.word]).find(Boolean) ?? 'neutral';
@@ -184,6 +185,45 @@ export function faceBody(clip, fail) {
     put('spine2', 'flex', 1, 1);
     for (const c of 'lr') put('clav.' + c, 'abd', 2, 1);
   }
+  // A glance to the side or up takes the head along, a little later than the eyes. Own numbers for the head go first
+  const aside = F.eyes.filter(q => q.deg);
+  if (
+    aside.some(q => Math.hypot(...q.deg) > 8) &&
+    !clip.poses?.rows.some(r => r.v?.head || r.plus?.head || r.words?.some(w => /^look/.test(w.word))) &&
+    !clip.tracks.some(T => T.type === 'look' || (T.type === 'key' && T.node === 'head' && !T.mood))
+  )
+    for (const [ch, k, part] of [
+      ['twist', 0, 0.5],
+      ['flex', 1, -0.35],
+    ]) {
+      const K = [[0, [0]]],
+        put = (t, v) => t > K.at(-1)[0] + 0.01 && K.push([t, [v]]);
+      for (const q of aside) {
+        const v = part * q.deg[k],
+          last = K.at(-1)[1][0];
+        if (q.t0 < 0.01) K[0][1] = [v];
+        else {
+          put(q.t0 - 0.05, last);
+          put(q.t0 + 0.3, v);
+        }
+        const end = Math.min(q.t1, clip.dur ?? q.t1),
+          next = aside.find(o => o.t0 > q.t0 + 1e-6);
+        if (next && next.t0 < end + 0.3) continue;
+        put(end + 0.05, v);
+        put(end + 0.45, 0);
+      }
+      if (K.some(q => Math.abs(q[1][0]) > 0.5))
+        clip.tracks.push({
+          type: 'key',
+          node: 'head',
+          ch,
+          plus: true,
+          k: K,
+          ease: 'smooth',
+          mood: true,
+          ln: aside[0].ln,
+        });
+    }
   const to = F.eyes.filter(q => q.to);
   if (to.length && !clip.tracks.some(T => T.type === 'look'))
     clip.tracks.push({

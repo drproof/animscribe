@@ -28,7 +28,9 @@ animscribe tell   file.rig [clip ...] [--moments 7]   the motion in words: where
 animscribe sheet  file.rig [clip] [--views 3/4,side,front,top,back] [--times 0,.5,1 | --cols 6] [--focus PART,PART] [-o out.png]   focus = close-up that follows the parts; fewer times = larger pictures
 animscribe look   file.rig t1,t2 [clip] [name ...]   positions in space
 animscribe trace  file.trace [-o file.rig]   optional: joints read off pictures of a real movement become a clip, see guide trace
-animscribe guide [pose|body|check|figure|creatures|machines|trace]   format reference; a new motion for a person or two-legged character: read only guide pose; for any other body (snake, bird, spider, octopus, machine): read only guide body
+animscribe points model.glb|model.obj|f.bones [--height CM] [--faces -z] [--focus hand.l:14] [-o x.png]   a model without a skeleton: pictures with a ruler, to read off its joints
+animscribe rig    f.bones [-o out.glb]   optional: these joints become skeleton and skin of the model, see guide rig
+animscribe guide [pose|body|check|figure|creatures|machines|trace|rig]   format reference; a new motion for a person or two-legged character: read only guide pose; for any other body (snake, bird, spider, octopus, machine): read only guide body
 You write the motion yourself, no .rig file:
 animscribe clips  motions.glb [word]        names and lengths
 animscribe pose   figure.glb [CLIP@SECONDS ...]   the character in five lines (size, reach, weapon, clips, start pose) and the head of a new clip; with CLIP@SECONDS that pose as a row
@@ -76,7 +78,12 @@ const out = flag('-o'),
   calm = flag('--calm'),
   stepArg = flag('--step'),
   of = flag('--of'),
-  views = (flag('--views') ?? '3/4,side,front').split(','),
+  ownViews = flag('--views')?.split(','),
+  views = ownViews ?? ['3/4', 'side', 'front'],
+  height = flag('--height'),
+  faces = flag('--faces'),
+  up = flag('--up'),
+  texture = flag('--texture'),
   colsArg = flag('--cols'),
   cols = colsArg === undefined ? undefined : +colsArg,
   moments = +(flag('--moments') ?? 7),
@@ -90,7 +97,7 @@ const out = flag('-o'),
   [cmd, file, ...rest] = args;
 try {
   if (cmd === 'guide') {
-    const T = { pose: 1, body: 1, check: 1, figure: 1, creatures: 1, machines: 1, trace: 1 };
+    const T = { pose: 1, body: 1, check: 1, figure: 1, creatures: 1, machines: 1, trace: 1, rig: 1 };
     if (file && !T[file]) throw new Error(`guide topics: ${Object.keys(T).join(' ')}`);
     for (const u of file ? [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`) : ['../GUIDE.md'])
       console.log(readFileSync(new URL(u, import.meta.url), 'utf8'));
@@ -108,6 +115,11 @@ try {
     writeFileSync(o, R.src);
     console.log(R.notes.join('\n'));
     console.log(`wrote ${o}, an ordinary file for check, sheet, build and export`);
+    process.exit();
+  }
+  if (cmd === 'points' || cmd === 'rig') {
+    const { rigCommand } = await import('../src/rigcommand.js');
+    process.exitCode = rigCommand(cmd, file, { out, views: ownViews, height, faces, up, texture, focus: focus?.join(',') });
     process.exit();
   }
   if (cmd === 'select') {

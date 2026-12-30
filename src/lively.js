@@ -87,6 +87,15 @@ export function wristLine(M, S, bad = false) {
     : null;
 }
 
+// `wave` ist nur die erhobene Hand. Ohne Zeilen, die sie hin und her führen, steht der Arm wie ein Stock
+export function waveLine(clip) {
+  const rows = (clip.poses?.rows ?? []).filter(r => r.words?.some(w => w.word === 'wave')),
+    moved = rows.filter(r => [...Object.keys(r.plus ?? {}), ...Object.keys(r.v ?? {})].some(k => /^(hand|elbow)\./.test(k)));
+  return rows.length && moved.length < 2
+    ? 'TIP WAVE the word only raises the hand, nothing waves: a clip of its own with `greet to DEG times 3` has gaze, chest, weight and forearm worked out (`chain` joins it to others), or swing it with `hand.r+=14,0,0` and `hand.r+=-10,0,0` every .2s'
+    : null;
+}
+
 export function headLine(M, S) {
   const { head } = M.by,
     chest = M.by.spine2 ?? M.by.spine1 ?? M.by.spine;

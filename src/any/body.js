@@ -9,10 +9,14 @@ export const ROLES = ['leg', 'arm', 'tail', 'head', 'wing', 'fin', 'tentacle'];
 
 // Lage und Aufbau reichen fast immer. Nur zwei Dinge sagt der Name sicherer: ein Lid sieht aus wie ein kleines Ohr, und ein Vorderbein mit
 // Schulterblatt, fünf fast gleich langen Knochen und Bodenkontakt wie ein Fangarm
-const EYE = /eye|lid|brow/i,
+const JAW = /jaw|mandib|kiefer/i,
+  EYE = /eye|lid|brow/i,
   STEPS = L =>
-    L.filter(n => /leg|paw|foot|feet|hoof|toe|scapula|shank|thigh/i.test(n) && !/tentac/i.test(n)).length >=
+    L.filter(n => /leg|paw|foot|feet|hoof|toe|scapula|shank|thigh|clav|elbow|wrist|hand|knee|ankle/i.test(n) && !/tentac/i.test(n)).length >=
     2;
+
+// Der Unterkiefer ist nicht die Spitze des Kopfs: Wer den Kopf dreht, dreht sonst nur ihn
+const outward = (J, i) => J[i].kids.filter(k => !JAW.test(J[k].out) || JAW.test(J[i].out));
 
 const at = m => [m[12], m[13], m[14]],
   mv = (m, v) => [
@@ -40,7 +44,7 @@ export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = 
         !n.translation?.some(v => Math.abs(v) > 1e-6);
       if ((n.mesh !== undefined && !same) || n.children?.length) used.add(i);
     });
-  if (!used.size) throw new Error('no bones and no parts in this file');
+  if (!used.size) throw new Error('no bones and no parts in this file: `animscribe guide rig` gives a model its skeleton');
   // Neben einer Maschine aus Teilen steht vielleicht eine Kiste: ein einzelnes Teil ohne Verbindung zu ihr
   if (rigid) {
     const under = i => 1 + (g.nodes[i].children ?? []).reduce((a, c) => a + under(c), 0);
@@ -283,7 +287,7 @@ function dress(B) {
   B.hi = [0, 1, 2].map(k => P.reduce((a, p) => Math.max(a, p[k]), -Infinity));
   B.size = Math.max(...B.hi.map((v, k) => v - B.lo[k]), 1e-3);
   for (const j of B.J) {
-    if (j.kids.length) continue;
+    if (outward(B.J, j.i).length) continue;
     const from = j.parent >= 0 ? B.J[j.parent].rest : null,
       S = j.skin.map(([m, i]) => B.meshes[m].pos[i]);
     let d = from && dist(from, j.rest) > 1e-6 ? norm(sub(j.rest, from)) : null;
@@ -377,8 +381,9 @@ function chains(B, own = new Map()) {
     // Der längste Weg nach außen
     far = i => {
       if (way.has(i)) return way.get(i);
-      let b = J[i].kids.length ? { d: -1 } : { d: dist(J[i].rest, J[i].tip), path: [i] };
-      for (const k of J[i].kids) {
+      const kids = outward(J, i);
+      let b = kids.length ? { d: -1 } : { d: dist(J[i].rest, J[i].tip), path: [i] };
+      for (const k of kids) {
         const f = far(k),
           d = f.d + dist(J[i].rest, J[k].rest);
         if (d > b.d) b = { d, path: [i, ...f.path] };
@@ -606,7 +611,7 @@ function chains(B, own = new Map()) {
             ? 'eye'
             : k.side
               ? 'ear'
-              : k.tip[1] < J[k.base].rest[1] + 0.02 * B.size
+              : k.joints.some(i => JAW.test(J[i].out)) || k.tip[1] < J[k.base].rest[1] + 0.02 * B.size
                 ? 'jaw'
                 : 'crest'
           : null;

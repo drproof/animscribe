@@ -2,6 +2,7 @@
 // Übernommen werden Winkel und Zeiten, keine Maße: Der Körper behält seine eigenen Längen, und Füße im Stand kommen genau auf den Boden.
 // Dieser Teil ist ein Zusatz. Wer nur mit Text arbeitet, berührt ihn nie.
 import { load, solveAll } from './index.js';
+import { add, qrot } from './math.js';
 import { RigError } from './parse.js';
 
 const DEG = 180 / Math.PI,
@@ -486,8 +487,12 @@ export function traceRig(src, readFile) {
   for (const L of limbs) {
     L.goal = L.want.map(w => [...w]);
     L.key = L.len.map(() => t.map(() => 0));
-    L.abd = 0;
+    L.abd = t.map(() => 0);
     L.end = L.tip ?? null;
+    // Wie weit die Hufspitze oder die Zehen vor dem letzten Gelenk liegen
+    const last = M.by[L.names.at(-1)];
+    L.up = t.map(() => 0);
+    L.toe = Math.max(0, ...(last.samples ?? []).map(q => q.p[2] + q.r));
     const base = { arm: [1, 1, 1], leg: [1, -1, 1] }[L.kind];
     L.sign = L.len.map((_, k) => base[k]);
     L.lim = L.len.map((_, k) => M.by[L.names[k]].lim?.[0] ?? [-180, 180]);
@@ -547,18 +552,11 @@ export function traceRig(src, readFile) {
     for (const L of limbs) {
       L.key.forEach((v, k) => o.push(num(`${L.names[k]}.flex`, v)));
       if (L.end) o.push(num(`${L.names.at(-1)}.flex`, L.end));
-      const abd = L.kind === 'arm' ? (beast ? L.abd : 9) : 0;
+      const abd = L.kind === 'arm' ? (beast ? L.abd : t.map(() => 9)) : t.map(() => 0);
       if (L.in?.some(Boolean)) o.push(num(`${L.kind}.${L.s}.twist`, L.in));
-      if (L.out?.some(Boolean)) {
-        o.push(
-          num(
-            `${L.kind}.${L.s}.abd`,
-            L.out.map(v => v + abd),
-          ),
-        );
-        continue;
-      }
-      if (abd) o.push(`${L.kind}.${L.s}.abd 0:${+abd.toFixed(1)} ${dur}:${+abd.toFixed(1)}`);
+      if (L.out?.some(Boolean)) o.push(num(`${L.kind}.${L.s}.abd`, L.out.map((v, i) => v + abd[i])));
+      else if (beast && L.kind === 'arm') o.push(num(`arm.${L.s}.abd`, abd));
+      else if (abd[0]) o.push(`${L.kind}.${L.s}.abd 0:${abd[0]} ${dur}:${abd[0]}`);
     }
     return o;
   };
@@ -589,12 +587,26 @@ export function traceRig(src, readFile) {
     for (const L of limbs) {
       const y0 = rest(L.names.at(-1))[1],
         own = D.filter(d => d.L === L),
+        last = M.by[L.names.at(-1)],
         W = t.map(() => 0),
+        pin = t.map(() => 0),
         n = L.len,
         root = t.map((_, i) => pos(S, i, L.names[0])),
         full = n.reduce((a, b) => a + b, 0);
+      // Taucht die Spitze beim Abrollen noch in den Boden, kommt der Huf um so viel höher
+      if (beast && L.on)
+        L.up = L.up.map((v, i) => {
+          const f = S.frames[i],
+            low = Math.min(0, ...(last.samples ?? []).map(q => add(f.p[last.i], qrot(f.W[last.i], q.p))[1] - q.r));
+          return L.pin[i] ? 0 : v - low;
+        });
       for (let i = 0; i <= N; i++) {
         const c = root[i],
+          // Beim Abheben rollt der Huf über seine Spitze: Sie bleibt am Boden, das Gelenk darüber steigt und geht nach vorn
+          roll = beast && L.end ? clamp(L.want0.at(-1) - L.goal.at(-1)[i] - L.end[i], 0, 80) / DEG : 0,
+          rise = L.toe * Math.sin(roll) - y0 * (1 - Math.cos(roll)) + L.up[i],
+          ahead = L.toe * (1 - Math.cos(roll)) + y0 * Math.sin(roll),
+          stands = y0 + rise,
           p0 = L.want.map(w => w[i] / DEG),
           foot = p => [
             c[0] + p.reduce((a, v, k) => a + n[k] * Math.sin(v), 0),
@@ -617,19 +629,20 @@ export function traceRig(src, readFile) {
                     mean(root.map(r => r[0])) - 0.27 * full,
                     mean(root.map(r => r[0])) + 0.13 * full,
                   ),
-            z = m0 + V * (v - d.um);
-          to = [at[0] + (z - at[0]) * w, at[1] + (y0 - at[1]) * w];
+            z = m0 + V * (v - d.um) + ahead;
+          if (v >= 0 && v <= 0.8 * d.s.d) pin[i] = 1;
+          to = [at[0] + (z - at[0]) * w, at[1] + (stands - at[1]) * w];
           if (w > 0.99) {
-            need[i].push(y0 - at[1]);
+            need[i].push(stands - at[1]);
             top[i] = Math.min(
               top[i],
-              y0 + Math.sqrt(Math.max((0.985 * full) ** 2 - (z - c[0]) ** 2, 0.01 * full)) - c[1],
+              stands + Math.sqrt(Math.max((0.985 * full) ** 2 - (z - c[0]) ** 2, 0.01 * full)) - c[1],
             );
           }
         }
         W[i] = w;
         // Im Schwung bleibt der Fuß über dem Boden
-        const low = y0 + (L.kind === 'arm' && !beast ? -9 : (beast ? 0.12 : 0.05) * full * (1 - w)),
+        const low = stands + (L.kind === 'arm' && !beast ? -9 : (beast ? 0.12 : 0.05) * full * (1 - w)),
           soft = 0.04 * full;
         if (w < 1 && to[1] < low + soft)
           to = [to[0], to[1] + (low + soft * Math.exp((to[1] - low) / soft - 1) - to[1]) * (1 - w)];
@@ -657,10 +670,14 @@ export function traceRig(src, readFile) {
         }
         p.forEach((v, k) => (L.goal[k][i] = v * DEG));
       }
-      for (const g of L.goal) smooth(g, 4, loop, W);
+      for (const g of L.goal) smooth(g, 4, loop, beast ? pin : W);
       // Im Stand liegt die Sohle flach: Huf, Pfote oder Zehen gleichen die Neigung des Glieds darüber aus
       if (L.kind === 'leg' || beast)
         L.end = t.map((_, i) => (L.tip?.[i] ?? 0) * (1 - W[i]) + (L.want0.at(-1) - L.goal.at(-1)[i]) * W[i]);
+      // Der Huf klappt beim Abheben nicht in drei Bildern um: Im Schwung verteilt sich die Drehung
+      if (beast) smooth(L.end, Math.round(2 * (0.045 / (dur / N)) ** 2), loop, pin);
+      L.on = W;
+      L.pin = pin;
     }
     return { need, top };
   };
@@ -685,14 +702,14 @@ export function traceRig(src, readFile) {
           was[i] = d;
         }
       });
-      if (beast && L.kind === 'arm' && round < 4) {
+      // Die Vorderbeine hängen schräg am Schulterblatt: Beim Beugen wandert der Huf zur Seite. Im Stand bleibt er in seiner Spur
+      if (beast && L.kind === 'arm') {
         const n = L.names.at(-1),
-          x = mean(t.map((_, i) => Math.abs(pos(S, i, n)[2])));
-        L.abd = clamp(
-          L.abd + ((Math.abs(M.by[n].rest[0]) - x) / (rest(L.names[0])[1] - rest(n)[1])) * DEG * 0.7,
-          -12,
-          12,
-        );
+          off = t.map((_, i) => Math.abs(M.by[n].rest[0]) - Math.abs(pos(S, i, n)[2])),
+          all = mean(off),
+          tall = rest(L.names[0])[1] - rest(n)[1];
+        L.abd = L.abd.map((v, i) => clamp(v + ((L.on ? off[i] : all) / tall) * DEG * 0.7, -12, 12));
+        if (L.on) smooth(L.abd, 2, loop, L.on);
       }
     }
     if (neckWant)
@@ -738,7 +755,14 @@ export function traceRig(src, readFile) {
     }
   }
   notes.push(
-    `${rows.length} pictures on ${beast ? 'four legs' : 'a person'}: 1 pixel = ${(scale * 100).toFixed(2)}cm of this body, joints within ${miss.toFixed(1)}° of the traced pose${miss > 12 ? ' (a joint is at its limit there)' : ''}`,
+    `${rows.length} pictures on ${beast ? 'four legs' : 'a person'}: 1 pixel = ${(scale * 100).toFixed(2)}cm of this body, joints within ${miss.toFixed(1)}° of the fitted pose${miss > 12 ? ' (a joint is at its limit there)' : ''}`,
+  );
+  // Boden, Schwung und Anschläge ziehen die Haltung von den Bildern weg: sagen, wie weit
+  const away = limbs
+    .flatMap(L => L.want.flatMap((w, k) => T.map(x => Math.abs(turn(L.goal[k][Math.round((x / dur) * N)] - w[Math.round((x / dur) * N)])))))
+    .sort((a, b) => a - b);
+  notes.push(
+    `limbs against the pictures: half of the angles within ${away[away.length >> 1].toFixed(0)}°, 9 of 10 within ${away[Math.floor(away.length * 0.9)].toFixed(0)}° (feet kept on the ground, turns kept smooth)`,
   );
   if (limbs.some(L => L.stand.length))
     notes.push(

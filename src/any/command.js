@@ -18,6 +18,7 @@ import {
   bodyFor,
 } from './tools.js';
 import { parseBody } from './parse.js';
+import { beastStart, beastTip, knownBeast } from './known.js';
 
 const HERE = ['pose', 'bones', 'check', 'fix', 'path', 'look', 'tell', 'sheet', 'export', 'build'];
 
@@ -49,7 +50,13 @@ export function bodyCommand(cmd, file, names, o) {
     }
     say(describe(B, basename(file)).join('\n'));
     if (!glb) return 0;
-    say(
+    if (B.rigid && B.J.length === 1) {
+      say(`${basename(file)} is one mesh and has no bones: \`animscribe guide rig\` gives it a skeleton first`);
+      return 0;
+    }
+    const beast = knownBeast(src);
+    if (beast) say(beastStart(basename(file), beast).join('\n'));
+    else say(
       [
         'your file starts like this, `animscribe guide body` has the rest on one page:',
         `creature from ${basename(file)}`,
@@ -113,6 +120,10 @@ export function bodyCommand(cmd, file, names, o) {
     for (const a of o.asks) (S.clip ??= { expect: [] }).expect.push({ line: a, a: a.trim().split(/\s+/) });
   const R = clips.map(S => checkBody(B, S));
   say(R.map(r => r.text).join('\n'));
+  // Nur wer Schritte oder Flug vom allgemeinen Weg machen lässt, bekommt den Hinweis
+  const from = !glb && /^\s*go\s+(walk|trot|run|gallop|fly|hover)\b/m.test(src) && src.match(/^\s*creature\s+from\s+(\S+)/m),
+    beast = from && knownBeast(read(from[1]));
+  if (beast) say(beastTip(beast));
   if (cmd === 'export' || cmd === 'build') {
     if (glb) throw new Error(`${cmd} needs a .rig file`);
     const to = o.out && /\.glb$/i.test(o.out) ? o.out : `${o.out ? o.out + '/' : ''}${base}.export.glb`;

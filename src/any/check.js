@@ -619,7 +619,12 @@ function balance(B, S, P, feet, touch) {
     const on = feet.filter(c => touch.get(c)[i]);
     // Wer sich bewegt, darf kippen
     const k = Math.min(S.frames.length - 1, i + 6);
-    if (!on.length || dist(mass[k], mass[i]) > 0.01 * B.size) return;
+    // auch wer auf der Stelle läuft: Dann zieht der Boden unter ihm durch
+    if (!on.length || dist(mass[k], mass[i]) + Math.abs(S.move ?? 0) * (S.times[k] - S.times[i]) > 0.01 * B.size) return;
+    // Landung und Absprung: Eben noch oder gleich sind alle Füße in der Luft, und der Körper steigt oder fällt
+    const flies = j => mass[j] && !feet.some(c => touch.get(c)[j]) && Math.abs(mass[j][1] - mass[i][1]) > 0.02 * B.size,
+      w = Math.round(0.3 / (S.times[1] - S.times[0]));
+    for (let j = Math.max(0, i - w); j <= i + w; j++) if (flies(j)) return;
     const pts = on
       .flatMap(c => c.joints.slice(-2).flatMap(e => P[i][e]))
       .filter(p => p[1] < (B.floor ?? 0) + 0.04 * B.size);

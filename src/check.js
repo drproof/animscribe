@@ -13,12 +13,13 @@ import { expectations, inBody, inPart, inThing, lowest } from './expect.js';
 import { jerkLines, unrest, unrestLine, stretchLines, leftBehind } from './compare.js';
 import { readMotion } from './motion.js';
 import { carriedLines } from './carried.js';
+import { gripLines } from './grip.js';
 import { revisionLines, habitLines } from './revise.js';
 import { bendLines, hoverLines, clapLine, stepLine } from './bends.js';
 import { joltLine } from './jolts.js';
 import { faceReport } from './face/clip.js';
 import { fingerReport } from './fingers.js';
-import { blowLine, blowTimes, faceLine, headLine, wristLine } from './lively.js';
+import { blowLine, blowTimes, faceLine, headLine, waveLine, wristLine } from './lively.js';
 
 // Sieben Bilder zwischen t0 und t1 und das schlimmste: genug, um am Netz nachzumessen
 const few = (T, t0, t1, worst) => {
@@ -622,8 +623,25 @@ export function check(M, S) {
           seated = rest.length > 0;
           if (rest.length) [d, dir] = outside([...P, ...rest], [c[0], c[2]]);
         }
-        lean.push({ d, dir, c, under, seated, t: nT[i] });
+        lean.push({ d, dir, c, under, seated, air: !P.length, t: nT[i] });
       });
+      // Auf der Stelle zieht der Boden unter der Figur durch, dann zählt sein Tempo mit
+      const ground = i =>
+          S.belt ? Math.abs(S.belt[i] ?? 0) : S.gait && !clip.gait?.opt.travel ? Math.abs(S.gait.speed || 0) : 0,
+        // Echter Flug: kein Fuß am Boden, und der Schwerpunkt steigt oder fällt. Wer nur schwebt oder mit baumelnden Beinen sitzt, fliegt nicht
+        flies = lean.map(() => false),
+        fast = 1.2 * Math.sqrt(M.scale);
+      for (let i = 0; i < lean.length; i++) {
+        if (!lean[i].air) continue;
+        let k = i;
+        while (lean[k + 1]?.air) k++;
+        const y = lean.slice(Math.max(0, i - 1), k + 2).map(q => q.c[1]);
+        if (Math.max(...y) - Math.min(...y) > 0.015 * M.scale || ground(i) > fast) flies.fill(true, i, k + 1);
+        i = k;
+      }
+      const flightNear = (a, b) =>
+        lean.some((q, j) => flies[j] && [0, S.loop ? S.dur : 0, S.loop ? -S.dur : 0].some(o => q.t + o > a - 0.3 && q.t + o < b + 0.3));
+      let moving = null;
       // Gehen ist aufgefangenes Fallen: liegt der Schwerpunkt nur kurz daneben und setzt dann ein Fuß neu auf, ist alles in Ordnung
       for (let i = 0; i < lean.length; i++) {
         if (lean[i].d <= 0.02) continue;
@@ -634,14 +652,18 @@ export function check(M, S) {
           next = lean[k + 1],
           a = lean[i - 1] ?? lean[i],
           b = next ?? lean[k],
-          speed = Math.hypot(b.c[0] - a.c[0], b.c[2] - a.c[2]) / (b.t - a.t || 1),
+          speed = Math.hypot(b.c[0] - a.c[0], b.c[2] - a.c[2]) / (b.t - a.t || 1) + ground(i),
+          swaps = run.some(q => q.under.some((on, j) => on !== run[0].under[j])),
           // aufgefangen: ein Fuß setzt neu auf, oder es geht auf den Sitz oder gerade von ihm hoch
           step =
             next?.seated ||
             lean[i - 1]?.seated ||
             next?.under.some((on, j) => on && run.some(q => !q.under[j])),
-          stride = time < 0.8 && (step || speed > 0.4);
-        if (!stride)
+          // Absprung und Landung: Kurz vor und nach einem Flug muss niemand über seinen Füßen stehen
+          stride = (time < 0.8 && (step || speed > 0.4 || flightNear(run[0].t, run.at(-1).t))) || (speed > fast && swaps);
+        if (stride) {
+          for (const q of run) if (q.d > (moving?.d ?? 0.1 * M.scale)) moving = q;
+        } else
           for (const q of run)
             if (q.d > worst) {
               worst = q.d;
@@ -663,6 +685,10 @@ export function check(M, S) {
       else if (worst > 0.02)
         out.push(
           `BALANCE mass ${cm(worst)} outside feet at ${r2(wt)} (${wd}); ${sits ? (M.bare ? 'sitting? name the seat with --part' : 'sitting? put a part under the hips') : 'fine if a fast move, else shift hips'}`,
+        );
+      else if (moving && (flies.some(Boolean) || ground(0) > fast))
+        info.push(
+          `balance in motion: mass up to ${cm(moving.d)} outside ${feet.filter((_, j) => moving.under[j]).map(n => n.name).join(' ') || 'the feet'} at ${r2(moving.t)}${flies.some(Boolean) ? `, in the air ${flown(flies, nT)}` : ''}: right while it runs or jumps, the next foot catches it`,
         );
       else info.push('balance ok');
     }
@@ -1086,6 +1112,7 @@ export function check(M, S) {
         `${h.by} closes around ${h.part} at ${r2(h.t0)}${h.t1 < nT.at(-1) - 0.05 ? `, lets go at ${r2(h.t1)}` : ''}`,
       );
   }
+  out.push(...gripLines(M, S));
   for (const h of clip.holds)
     if (h.fingers) continue;
     else if (out.some(l => l.startsWith(`HIT ${h.by}/${h.part}`) || l.startsWith(`HIT ${h.part}/${h.by}`))) {
@@ -1201,7 +1228,7 @@ export function check(M, S) {
   else if (M.by.hips && !M.beast) out.push(...bendLines(M, S));
   // Was nicht falsch ist, aber steif aussieht
   if (M.bare || clip.poses)
-    for (const l of [blowLine(M, S), wristLine(M, S), headLine(M, S)]) if (l) info.push(l);
+    for (const l of [blowLine(M, S), wristLine(M, S), headLine(M, S), waveLine(clip)]) if (l) info.push(l);
   // Eine freie Hand, deren geschriebener Weg durch den eigenen Körper führt, geht außen herum. Das ist richtig, sieht aber nach
   // einem Schlenker aus und zeigte sich bisher nur als Tempo
   for (const q of S.detour ?? [])
@@ -1554,6 +1581,18 @@ function strikeLines(k, out, info) {
       `hits ${k.name} at ${r2(k.t)}s with ${who}, ${swing}, ${{ stop: 'then stops', bounce: 'then bounces off', through: 'then swings through' }[k.mode]}`,
     );
 }
+// Zeiten, in denen etwas gilt, als Text
+function flown(on, T) {
+  const L = [];
+  on.forEach((v, i) => {
+    if (v && !on[i - 1]) L.push([T[i], T[i]]);
+    if (v) L.at(-1)[1] = T[i];
+  });
+  return L.slice(0, 3)
+    .map(([a, b]) => (a === b ? r2(a) : `${r2(a)}-${r2(b)}`))
+    .join(', ');
+}
+
 function outside(P, c) {
   // Abstand ausserhalb der konvexen Huelle, 0 wenn innen
   P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

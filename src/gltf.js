@@ -472,6 +472,24 @@ function namedBones(names, par) {
   if (L.length > 2) map.spine1 = L[L.length >> 1];
   return map;
 }
+// Ein Tier mit den eigenen Namen aus `animscribe guide rig`
+function beastNames(names) {
+  const map = {},
+    at = (k, n) => {
+      const i = names.indexOf(n);
+      if (i >= 0) map[k] ??= i;
+    };
+  for (const n of ['hips', 'spine', 'spine1', 'spine2', 'neck', 'neck1', 'neck2', 'neck3', 'head', 'jaw']) at(n, n);
+  at('spine2', 'chest');
+  at('tail1', 'tail');
+  for (let i = 1; i < 9 && names.includes('tail' + i); i++) at('tail' + i, 'tail' + i);
+  for (const c of 'lr')
+    for (const n of ['clav', 'arm', 'elbow', 'hand', 'paw', 'leg', 'knee', 'foot', 'toe']) at(`${n}.${c}`, `${n}.${c}`);
+  // Flügel mit drei Knochen: Oberarm, Unterarm, Hand. Die Hand spielt den vorderen Finger des eigenen Drachen
+  if (['wing', 'wing1', 'wing2'].every(n => names.includes(n + '.l') && names.includes(n + '.r')))
+    for (const c of 'lr') for (const [k, n] of [['wing', 'wing'], ['wing1', 'wing1'], ['fin1', 'wing2']]) at(`${k}.${c}`, `${n}.${c}`);
+  return map;
+}
 export function loadSkeleton(buf, beast = false, own = {}, weapons = []) {
   // own: Zuordnung aus bone-Zeilen
   const { g, bin } = readGLB(buf),
@@ -493,7 +511,7 @@ export function loadSkeleton(buf, beast = false, own = {}, weapons = []) {
   g.nodes.forEach((_, i) => world(i));
   const used = new Set((g.skins ?? []).flatMap(s => s.joints)),
     names = g.nodes.map((n, i) => (used.size && !used.has(i) ? '' : (n.name ?? '')));
-  let map = beast ? {} : matchBones(names),
+  let map = beast ? beastNames(names) : matchBones(names),
     found = false,
     turned = false;
   const need = [
@@ -527,7 +545,11 @@ export function loadSkeleton(buf, beast = false, own = {}, weapons = []) {
     W = [];
     g.nodes.forEach((_, i) => world(i));
   } // Einheit ist nicht Meter
-  if (miss.length || beast) {
+  // `arm.l` heißt auch das Vorderbein eines Tieres: Hände auf dem Boden gehören zu keinem Menschen
+  const height = k => at(map[k])[1] - Math.min(...ys),
+    paws = !beast && names[map['hand.l']] === 'hand.l' && !miss.length && height('hand.l') < 0.5 * height('leg.l');
+  if (paws) map = {};
+  if (miss.some(k => !/^toe/.test(k)) || (!beast && miss.length) || paws) {
     // Namen unbekannt: aus Lage und Aufbau erkennen
     const go = () =>
       detect(
@@ -559,6 +581,8 @@ export function loadSkeleton(buf, beast = false, own = {}, weapons = []) {
           : 'this skeleton has two legs: use "figure from FILE"',
       );
     map = d.map;
+    // Ein Mensch hat hier nur einen Halsknochen. Was ein Zopf dahinter vortäuscht, gehört zum Knochen davor
+    if (!beast) for (const k of ['neck1', 'neck2', 'neck3']) delete map[k];
     found = true;
   }
   for (const [k, n] of Object.entries(own)) {

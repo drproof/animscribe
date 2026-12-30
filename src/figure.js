@@ -270,6 +270,16 @@ export function matchBones(names) {
     }
     if (Object.keys(m).length > Object.keys(map).length) Object.assign(map, m);
   }
+  // Die eigenen Namen, wie `animscribe guide rig` sie vergibt
+  const own = {};
+  for (const j of JOINTS) {
+    const i = names.findIndex(x => x === j.name || (j.name === 'spine2' && x === 'chest'));
+    if (i >= 0) own[j.name] = i;
+  }
+  if (Object.keys(own).length > Object.keys(map).length) {
+    for (const k of Object.keys(map)) delete map[k];
+    Object.assign(map, own);
+  }
   for (const f of FINGERS)
     for (const c of 'lr')
       for (let i = 1; i <= 3; i++) {

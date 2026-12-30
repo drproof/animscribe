@@ -1,6 +1,6 @@
 // Fluegel fuer Tiere: Skelett (Oberarm, Unterarm, drei Finger zu je zwei Gliedern), Flughaut, Falten und Schlag.
 // Winkel: abd hebt den Fluegel, twist schwenkt ihn nach vorn, flex kippt die Vorderkante nach unten.
-import { add, sub, mul, mix, lerp, norm, cross, dot, len } from './math.js';
+import { add, sub, mul, mix, lerp, norm, cross, dot, len, qmul, qaxis, qframe } from './math.js';
 import { skinMesh } from './shapes.js';
 
 const at = (p, l, phi) =>
@@ -250,3 +250,38 @@ export function wingMeshes(J, by, H, size, cols, bodyPt) {
   }
   return out;
 }
+
+// Fremde Flügel stehen in Ruhe irgendwie: hochgestellt, halb offen. Der eigene Flug ist für einen waagrecht ausgebreiteten
+// Flügel geschrieben. Die Drehung je Seite, die den Flügel samt seiner Fläche in diese Lage bringt, seine Form bleibt: { 'wing.l': q }
+export function wingAs(ext) {
+  const J = ext.joints,
+    out = {};
+  for (const c of 'lr') {
+    const names = ['wing.', 'wing1.', 'fin1.'].map(k => k + c),
+      root = J[names[0]],
+      hand = J[names[2]],
+      own = [];
+    for (const m of ext.meshes)
+      m.pos.forEach((p, i) => {
+        if (m.J[i].reduce((s, k, q) => s + (names.includes(k) ? m.W[i][q] : 0), 0) > 0.6) own.push(p);
+      });
+    const long = norm(sub(hand, root)),
+      tip = own.reduce((a, p) => (dot(sub(p, root), long) > dot(sub(a, root), long) ? p : a), hand),
+      line = norm(sub(tip, root)),
+      r = sub(mul(own.reduce((a, p) => add(a, p), [0, 0, 0]), 1 / Math.max(1, own.length)), root),
+      // die Seite, zu der die Fläche hängt, ist die Hinterkante
+      hang = own.length ? sub(r, mul(line, dot(r, line))) : [0, 0, -1],
+      s = c === 'l' ? 1 : -1,
+      phi = (-8 * Math.PI) / 180,
+      q = qframe(line, len(hang) > 1e-4 ? hang : [0, 0, -1], [s * Math.cos(phi), 0, Math.sin(phi)], [0, 0, -1]);
+    for (const k of names) out[k] = q;
+  }
+  return out;
+}
+// Angelegt klappt ein fremder Flügel in seiner gebauten Form nach hinten an den Körper: Netze mit Federn oder Haut aus einem
+// Stück vertragen keinen scharfen Knick. turn: Winkel von wing1 (122 = ganz gefaltet, der Schlag selbst geht bis 45)
+export const wingShut = turn => {
+  const k = Math.min(1, Math.max(0, (turn / FOLD.wing1[2] - 0.38) / 0.62));
+  return k * k * (3 - 2 * k);
+};
+export const shutPose = side => qmul(qaxis([0, 1, 0], side * 68), qaxis([0, 0, 1], side * -14));

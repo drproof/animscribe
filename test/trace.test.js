@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load, solveAll, check } from '../src/index.js';
 import { traceRig, parseTrace } from '../src/trace.js';
+import { writeGLB } from '../src/gltf.js';
+import { checkBody, loadBody } from '../src/any/tools.js';
+import { readClips } from '../src/any/clips.js';
 
 const px = p => [400 + p[2] * 200, 600 - p[1] * 200].map(v => v.toFixed(1)).join(',');
 // Bekannte Bewegung als Bildpunkte, damit sich das Ergebnis nachmessen lässt
@@ -128,4 +131,25 @@ test('trace fills a hidden arm by rule and lets text replace a limb', () => {
   );
   assert.throws(() => traceRig(one + 'set arm.l 1-1.5 dance\n'), /line 9: "dance"/);
   assert.throws(() => parseTrace(one.replace('arm.l=150', 'hips=hidden arm.l=150')), /line 5/);
+});
+
+test('the gallop is clean at the source and in the file: hooves stay in their track, roll off and do not flip', () => {
+  const R = traceRig(readFileSync(new URL('../examples/gallop.trace', import.meta.url), 'utf8')),
+    M = load(R.src),
+    S = solveAll(M)[0],
+    r = check(M, S);
+  assert.deepEqual(r.problems, []);
+  assert.match(r.text, /balance in motion: .* in the air/);
+  // Vorderhufe wandern im Stand nicht zur Seite
+  for (const s of ['l', 'r']) {
+    const n = M.by['paw.' + s],
+      side = S.frames.filter(f => f.p[n.i][1] < n.rest[1] + 0.005).map(f => f.p[n.i][0]);
+    assert.ok(side.length > 3 && Math.max(...side) - Math.min(...side) < 0.01, `paw.${s}`);
+  }
+  const B = loadBody(Buffer.from(writeGLB(M, [S])), {}),
+    [c] = readClips(B, [], 60);
+  assert.deepEqual(checkBody(B, c).problems.filter(l => /^(SLIDE|JUMP|FLOOR)/.test(l)), []);
+  // Läuft der Boden mit falschem Tempo, rutschen die Hufe: Das bleibt ein Befund
+  const M2 = load(R.src.replace(/^runs .*/m, 'runs 5.5'));
+  assert.match(check(M2, solveAll(M2)[0]).text, /SLIDE/);
 });

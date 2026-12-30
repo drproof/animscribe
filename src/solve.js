@@ -29,7 +29,7 @@ import {
 import { roundCone } from './shapes.js';
 import { GROUPS, makeGait, heelOf } from './figure.js';
 import { makeBeastGait, BGROUPS } from './beast.js';
-import { foldAngles } from './wing.js';
+import { foldAngles, wingShut, shutPose } from './wing.js';
 import { spring, noise } from './natural.js';
 import { makeMarch, sole } from './march.js';
 import { fall, liftOver, seat } from './drop.js';
@@ -314,6 +314,15 @@ export function solveClip(M, clip) {
       if (n.joint === 'fig') {
         E = s.q ?? figE(n, s.a);
         F.X[i] = qmul(Xp, E);
+        // Fremder Flügel: erst die Lage des eigenen, dann der Knochen, wie er zu ihr steht
+        const as = M.beast?.wingAs?.[n.name];
+        if (as) {
+          const first = !M.beast.wingAs[nodes[h].name],
+            c = n.name.at(-1),
+            k = wingShut(S[by['wing1.' + c].i].a[2]);
+          (F.XW ??= {})[i] = { q: qmul(first ? Xp : F.XW[h].q, E), base: first ? Xp : F.XW[h].base };
+          F.X[i] = slerp(qmul(F.XW[i].q, as), qmul(F.XW[i].base, shutPose(c === 'l' ? 1 : -1)), k);
+        }
         F.W[i] = qmul(F.X[i], n.M);
         d = s.d;
       } else {
@@ -2422,7 +2431,8 @@ export function solveClip(M, clip) {
       for (const c of 'lr') {
         const T = tracks.find(T => T.fold === c),
           f = T ? clamp(T.f(t)[0], 0, 1) : g ? (g.fold?.[c] ?? g.fold) : 1;
-        if (f != null) for (const [k, a] of Object.entries(foldAngles(f))) S[by[k + '.' + c].i].a = [...a];
+        if (f != null) 
+          for (const [k, a] of Object.entries(foldAngles(f))) if (by[k + '.' + c]) S[by[k + '.' + c].i].a = [...a];
       }
     // Auf einer fertigen Bewegung hält plant die Füße dort, wo der Clip sie hat
     const steps = {};

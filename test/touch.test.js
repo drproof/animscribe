@@ -208,3 +208,20 @@ test('a jolt that is already in the motion: check names the line that takes it o
   }
   assert.throws(() => load(`${HEAD}clip A 1\ncalm 0-.4\n`), /write `motion NAME` first/);
 });
+
+test('a hand strokes over the forehead: it stays on the skin and moves across', () => {
+  const run = (a, b) => {
+    const { M, S, r } = one(
+        `0 stand\n.8 hand.r=head.front${a}\n1.3 hand.r=head.front${b}\n2 stand\n2.8 stand\nexpect hand.r touches head .9-1.25`,
+      ),
+      at = t => {
+        const f = S.frames[Math.round(t / S.times[1])],
+          h = M.by.head.i;
+        return qrot(qinv(f.W[h]), sub(f.p[M.by['hand.r'].i], f.p[h]));
+      };
+    assert.deepEqual(clean(r), []);
+    return dist(at(0.85), at(1.28));
+  };
+  assert.ok(run(':-3,0', ':4,1') > run('', '') + 0.03);
+  assert.throws(() => one('0 stand\n1 hand.r=belly:3,0'), /a place in cm goes with floor/);
+});

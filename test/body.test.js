@@ -402,3 +402,22 @@ test('expect: a value that misses by a millimetre is shown with enough digits to
   assert.match(q('0 rest\n0.5 at=0,1\n1 rest at=0,1.97\nexpect head.z 0.48..0.51 end'), /EXPECT 1 of 1 met/);
   assert.match(q('0 rest\n0.5 at=0,1\n1 rest at=0,1.97\nexpect head.z >0.6 end'), /it is 0\.49\.\.0\.49/);
 });
+
+test('shake: the head rolls quickly to and fro, only in its time window', () => {
+  const { B, clips } = openBody(
+    'creature from x.glb\nclip A auto\nlife 0\nshake head 40 0.5-1.5\nposes\n0 rest\n2 rest\n',
+    () => C.looper(),
+  );
+  const S = clips[0],
+    j = B.chains.head.joints.at(-1),
+    move = (a, b) => {
+      let m = 0;
+      S.times.forEach((t, i) => {
+        if (i && t > a && t < b)
+          m = Math.max(m, ...S.frames[i].W[j].map((v, k) => Math.abs(v - S.frames[i - 1].W[j][k])));
+      });
+      return m;
+    };
+  assert.ok(move(0.6, 1.4) > 0.03, `${move(0.6, 1.4)}`);
+  assert.ok(move(0, 0.4) < 1e-3 && move(1.7, 2) < 1e-3, `${move(0, 0.4)} ${move(1.7, 2)}`);
+});
