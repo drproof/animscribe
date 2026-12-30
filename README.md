@@ -2,6 +2,8 @@
 
 **Animation and rigging for AI agents, from short text.** An agent writes a few lines, AnimScribe turns them into a rigged, animated `.glb` and answers in words what is wrong with the motion. No Blender, no GPU, no packages: only Node.js 18 or newer.
 
+**Made for indie developers and hobby projects.** Many text-to-motion models learn from motion data that is licensed for non-commercial research only, such as [AMASS](https://amass.is.tue.mpg.de/license.html). AnimScribe contains no such data and no motion model: movement comes from rules, plus averaged walking and running values from [100STYLE](https://zenodo.org/record/8127870), a dataset whose CC BY 4.0 license allows commercial use with credit. Small companies can use AnimScribe for free, in games they sell too, see [License](#license).
+
 ![A man walks up, sinks to one knee for a salute, rises and walks on](docs/salute.gif)
 
 These lines made the motion above. Stopping, the steps between the clips, the way down to the knee and walking on again are filled in by the tool:
