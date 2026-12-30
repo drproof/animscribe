@@ -1,0 +1,16 @@
+# Walks up, sinks to one knee for a salute, rises and walks on. The transitions come by themselves
+name Salute
+figure h 1.8 top #3a5f8a pants #2b2f3a
+
+clip Walk 1.1 loop
+gait walk speed 1.25
+
+clip Kneel auto
+poses
+0 stand
+1.3 kneel.r hand.l=knee.l hand.r=chest head=0,20,0
+2.6 hold
+3.8 stand
+
+clip Salute auto
+chain Walk 3 Kneel Walk 3.4

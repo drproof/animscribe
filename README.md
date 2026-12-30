@@ -2,34 +2,33 @@
 
 **Animation and rigging for AI agents, from short text.** An agent writes a few lines, AnimScribe turns them into a rigged, animated `.glb` and answers in words what is wrong with the motion. No Blender, no GPU, no packages: only Node.js 18 or newer.
 
-![A figure sneaks up and thrusts with a dagger](docs/ambush.gif)
+![A man walks up, sinks to one knee for a salute, rises and walks on](docs/salute.gif)
 
-These lines made the motion above. The steps, the weight shift and the follow-through are filled in by the tool:
+These lines made the motion above. Stopping, the steps between the clips, the way down to the knee and walking on again are filled in by the tool:
 
 ```
-figure h 1.75
-part Dagger cyl .014,.11 at 1,1,0 mat wood
-part Blade box .035,.2,.008 < Dagger at 1,1.155,0 mat steel
-weapon Dagger hand.r
+figure h 1.8 top #3a5f8a pants #2b2f3a
 
-clip Ambush auto
+clip Walk 1.1 loop
+gait walk speed 1.25
+
+clip Kneel auto
 poses
 0 stand
-.5 crouch
-1.9 crouch at=0,110
-2.3 crouch windup at=0,115
-2.6 crouch:.5 thrust at=0,130
-3 hold
-3.4 crouch pull at=0,130
-4.4 stand at=0,110
+1.3 kneel.r hand.l=knee.l hand.r=chest head=0,20,0
+2.6 hold
+3.8 stand
+
+clip Salute auto
+chain Walk 3 Kneel Walk 3.4
 ```
 
-`animscribe check` then reports without any picture:
+`animscribe check` then reports without any picture (shortened):
 
 ```
-OK Ambush 4.4s
-  balance ok
-  fastest: hand.r 9.3m/s at 2.42, foot.r 7m/s, hips 3.6m/s
+OK Salute 12.6s
+  always grounded; sole slide avg 0.4cm/s (limit 13)
+  Walk 0, Walk>Kneel 3.28, Kneel 4.39, Kneel>Walk 8.19, Walk 9.19s
 ```
 
 ## Gallery
@@ -113,8 +112,8 @@ Language models can describe a motion but cannot see whether a foot slides or a 
 ## Try it
 
 ```
-node bin/animscribe.js build examples/poses.rig -o out    # .glb, .png sheet, .html viewer
-node bin/animscribe.js check examples/poses.rig           # feedback only
+node bin/animscribe.js build examples/salute.rig -o out    # .glb, .png sheet, .html viewer
+node bin/animscribe.js check examples/salute.rig           # feedback only
 node bin/animscribe.js guide pose                         # the format, written for the agent
 node --test                                           # tests
 ```

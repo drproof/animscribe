@@ -34,6 +34,7 @@ for (const f of [
   'crane',
   'curves',
   'goals',
+  'salute',
 ])
   test(`example ${f} without a finding`, () =>
     assert.equal(issues(run(readFileSync(new URL(`../examples/${f}.rig`, import.meta.url), 'utf8'))), ''));
