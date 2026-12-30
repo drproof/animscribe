@@ -1,6 +1,8 @@
 name: test
-# Every pull request on Linux and Windows, macOS by hand (Actions > test > Run workflow).
+# Every pull request and every change on main on Linux and Windows, macOS by hand (Actions > test > Run workflow).
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }

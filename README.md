@@ -112,6 +112,8 @@ Language models can describe a motion but cannot see whether a foot slides or a 
 ## Try it
 
 ```
+git clone https://github.com/drproof/animscribe
+cd animscribe
 node bin/animscribe.js build examples/salute.rig -o out    # .glb, .png sheet, .html viewer
 node bin/animscribe.js check examples/salute.rig           # feedback only
 node bin/animscribe.js guide pose                         # the format, written for the agent
