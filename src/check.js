@@ -682,6 +682,8 @@ export function check(M, S) {
         `no effect on planted limbs: ${dead.join(' ')} keys (\`${clip.gait.kind}\` places them; use its options or \`ik foot.l ...\`)`,
       );
   }
+  if (clip.runs)
+    info.push(`speed ${r2(clip.runs)}m/s, in place, would travel ${r2(clip.runs * S.dur)}m per loop`);
   if (S.march)
     info.push(
       `speed ${r2(S.march.speed)}m/s, ${clip.march.opt.travel ? 'travels' : 'in place, would travel'} ${r2(S.march.stride)}m per loop; plants ${S.march.feet.map(q => `${q.f.name} ${r2((q.ph * S.dur) / (clip.march.opt.cycles ?? 1))}`).join(' ')}`,

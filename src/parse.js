@@ -687,6 +687,10 @@ export function parse(src) {
         for (let i = 1; i < K.length; i++)
           if (K[i][1][0] < K[i - 1][1][0] || K[i][0] === K[i - 1][0])
             fail('pace CLIPTIME:MOTIONTIME ... both must ascend');
+      } else if (c === 'runs') {
+        // Eigene Tasten auf der Stelle: so schnell läuft der Boden unter der Figur durch
+        clip.runs = num(t[1]);
+        if (!(Math.abs(clip.runs) <= 40)) fail('runs METRES_PER_SECOND');
       } else if (c === 'natural') {
         if (!m.figure) fail('natural is for a figure or beast; use loose for parts');
         clip.natural = t[1] === undefined ? 1 : num(t[1]);
