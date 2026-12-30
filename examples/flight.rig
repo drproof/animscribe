@@ -1,0 +1,18 @@
+# A dragon takes off, flies and lands
+name Flight
+beast dragon
+
+clip Stand 6 loop
+idle
+
+clip Fly 1 loop
+gait fly
+
+clip Takeoff 3
+takeoff
+
+clip Land 3
+land
+
+clip Flight 11
+chain Stand .8 Takeoff Fly 3 Land Stand fit
