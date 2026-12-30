@@ -10,108 +10,49 @@
 
 **Made for indie developers and hobby projects.** Many text-to-motion models learn from motion data that is licensed for non-commercial research only, such as [AMASS](https://amass.is.tue.mpg.de/license.html). AnimScribe contains no such data and no motion model: movement comes from rules, plus averaged walking and running values from [100STYLE](https://zenodo.org/record/8127870), a dataset whose CC BY 4.0 license allows commercial use with credit. Small companies can use AnimScribe for free, in games they sell too, see [License](#license).
 
-![A man walks up, sinks to one knee for a salute, rises and walks on](docs/salute.gif)
+![A green dragon takes off, flies and lands](docs/dragon-flight.webp)
 
-These lines made the motion above. Stopping, the steps between the clips, the way down to the knee and walking on again are filled in by the tool:
-
-```
-figure h 1.8 top #3a5f8a pants #2b2f3a
-
-clip Walk 1.1 loop
-gait walk speed 1.25
-
-clip Kneel auto
-poses
-0 stand
-1.3 kneel.r hand.l=knee.l hand.r=chest head=0,20,0
-2.6 hold
-3.8 stand
-
-clip Salute auto
-chain Walk 3 Kneel Walk 3.4
-```
-
-`animscribe check` then reports without any picture (shortened):
+These lines describe the motion above. The steps between the clips are filled in by the tool:
 
 ```
-OK Salute 12.6s
-  always grounded; sole slide avg 0.4cm/s (limit 13)
-  Walk 0, Walk>Kneel 3.28, Kneel 4.39, Kneel>Walk 8.19, Walk 9.19s
+clip Stand 6 loop
+idle
+
+clip Fly 1 loop
+gait fly
+
+clip Takeoff 3
+takeoff
+
+clip Land 3
+land
+
+clip Flight 11
+chain Stand .8 Takeoff Fly 3 Land Stand fit
+```
+
+Put `beast dragon` on top and they run today with the built-in dragon: [full example](examples/flight.rig). `animscribe check` then reports without any picture (shortened):
+
+```
+OK Takeoff 3s
+  leaves the ground at 1.26s, ends like gait fly at height 2.2m
+OK Land 3s
+  touches down at 1.80s, ends like idle
+OK Flight 11s
+  Stand 0, Stand>Takeoff 0.8, Takeoff 1.6, Takeoff>Fly 3.9, Fly 4.6, Fly>Land 7.6, Land 8.34, Stand 10.62s
 ```
 
 ## Gallery
 
-Every loop is rendered by AnimScribe itself, from the lines below it.
+| | |
+|:---:|:---:|
+| ![A warrior walks, waves and strikes](docs/warrior.webp)<br>**Warrior**: `gait walk`, `greet`, `strike slash` | ![A robot walks, waves and kicks](docs/robot.webp)<br>**Robot**: `gait walk`, `greet`, `strike kick` |
+| ![A wolf walks, trots, gallops and howls](docs/wolf.webp)<br>**Wolf**: `gait walk`, `trot`, `gallop`, `howl` | ![A griffin takes off, flies and lands](docs/griffin.webp)<br>**Griffin**: `takeoff`, `gait fly`, `land` |
+| ![An octopus floats, attacks and swims](docs/octopus.webp)<br>**Octopus**: `wave tentacle*` and a few poses | ![A dragon roars with its mouth open](docs/dragon-roar.webp)<br>**Dragon**: `roar` |
 
-### Face and hands
+The six models were made with [Tripo](https://www.tripo3d.ai) and came without a skeleton. Skeletons and motion were made with a **preview of the next version**. Three things you see here are coming soon and are not in this repository yet: giving a bare model its skeleton, flying with the wings of your own model, and opening its mouth.
 
-![A figure points in surprise, then waves with a smile](docs/greeting.gif)
-
-```
-figure from Lio.glb
-clip Recognizes auto
-poses
-0 stand mood=confused fingers.r=relaxed
-.8 point mood=surprised fingers.r=point mouth=.5
-1.35 hold
-2.2 wave mood=happy fingers.r=spread
-2.9 wave mood=happy fingers.r=peace
-3.8 stand mood=relaxed fingers.r=relaxed
-4.3 hold
-```
-
-[Full example](examples/greeting.rig)
-
-### Animal
-
-![A wolf at a gallop](docs/wolf.gif)
-
-```
-beast wolf
-clip gallop .45 loop
-gait gallop
-```
-
-[Full example](examples/wolf.rig)
-
-### Fantasy creature
-
-![A dragon hovers](docs/dragon.gif)
-
-```
-beast dragon
-clip hover .9 loop
-gait hover
-```
-
-[Full example](examples/dragon.rig)
-
-### Tentacles
-
-![An octopus moves its six arms](docs/octopus.gif)
-
-```
-clip lurk 5 loop
-wave v.lr amp 18 rate 1 waves .8 both
-wave s.lr amp 14 rate 1 waves 1.1 both
-wave h.lr amp 16 rate 2 waves .9 side
-```
-
-The body is built from 7 more lines. [Full example](examples/octopus.rig)
-
-### Machine
-
-![A gripper robot moves a crate between two tables](docs/robot.gif)
-
-```
-clip move 10.6 loop
-ik tip 0:0,.45,.5 .9:.55,.42,0 1.3-1.6:.55,.24,0 2.1:.55,.42,0 3:0,.45,.5 3.9:-.55,.42,0 4.3-4.6:-.55,.24,0 5.1-5.4:-.55,.42,0 5.9-6.2:-.55,.24,0 6.7:-.55,.42,0 7.6:0,.45,.5 8.5:.55,.42,0 8.9-9.2:.55,.24,0 9.7:.55,.42,0 10.6:0,.45,.5 aim 0,-1,0
-jaw.lr 0-1.3:0 1.5-4.4:-.0175 4.6-5.9:0 6.1-9:-.0175 9.2-10.6:0
-hold crate hand 1.5-4.4
-hold crate hand 6.1-9
-```
-
-The arm, the tables and the crate are built from 17 more lines. The joint angles are solved by the tool. [Full example](examples/robot.rig)
+What runs today: the built-in bodies, and your own `.glb` if it already has a skeleton. See the [examples](examples): [walk and salute](examples/salute.rig), [face and hands](examples/greeting.rig), [wolf](examples/wolf.rig), [dragon](examples/dragon.rig), [octopus](examples/octopus.rig), [gripper robot](examples/robot.rig).
 
 ## Why
 
@@ -122,8 +63,8 @@ Language models can describe a motion but cannot see whether a foot slides or a 
 ```
 git clone https://github.com/drproof/animscribe
 cd animscribe
-node bin/animscribe.js build examples/salute.rig -o out    # .glb, .png sheet, .html viewer
-node bin/animscribe.js check examples/salute.rig           # feedback only
+node bin/animscribe.js build examples/flight.rig -o out    # .glb, .png sheet, .html viewer
+node bin/animscribe.js check examples/flight.rig           # feedback only
 node bin/animscribe.js guide pose                         # the format, written for the agent
 node --test                                           # tests
 ```
