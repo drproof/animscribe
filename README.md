@@ -2,7 +2,7 @@
 
 **Animation and rigging for AI agents, from short text.** An agent writes a few lines, AnimScribe turns them into a rigged, animated `.glb` and answers in words what is wrong with the motion. No Blender, no GPU, no packages: only Node.js 18 or newer.
 
-![A figure sneaks up and thrusts with a dagger](docs/ambush.png)
+![A figure sneaks up and thrusts with a dagger](docs/ambush.gif)
 
 These lines made the motion above. The steps, the weight shift and the follow-through are filled in by the tool:
 
@@ -32,6 +32,80 @@ OK Ambush 4.4s
   fastest: hand.r 9.3m/s at 2.42, foot.r 7m/s, hips 3.6m/s
 ```
 
+## Gallery
+
+Every loop is rendered by AnimScribe itself, from the lines below it.
+
+### Face and hands
+
+![A figure points in surprise, then waves with a smile](docs/greeting.gif)
+
+```
+figure from Lio.glb
+clip Recognizes auto
+poses
+0 stand mood=confused fingers.r=relaxed
+.8 point mood=surprised fingers.r=point mouth=.5
+1.35 hold
+2.2 wave mood=happy fingers.r=spread
+2.9 wave mood=happy fingers.r=peace
+3.8 stand mood=relaxed fingers.r=relaxed
+4.3 hold
+```
+
+[Full example](examples/greeting.rig)
+
+### Animal
+
+![A wolf at a gallop](docs/wolf.gif)
+
+```
+beast wolf
+clip gallop .45 loop
+gait gallop
+```
+
+[Full example](examples/wolf.rig)
+
+### Fantasy creature
+
+![A dragon hovers](docs/dragon.gif)
+
+```
+beast dragon
+clip hover .9 loop
+gait hover
+```
+
+[Full example](examples/dragon.rig)
+
+### Tentacles
+
+![An octopus moves its six arms](docs/octopus.gif)
+
+```
+clip lurk 5 loop
+wave v.lr amp 18 rate 1 waves .8 both
+wave s.lr amp 14 rate 1 waves 1.1 both
+wave h.lr amp 16 rate 2 waves .9 side
+```
+
+The body is built from 7 more lines. [Full example](examples/octopus.rig)
+
+### Machine
+
+![A gripper robot moves a crate between two tables](docs/robot.gif)
+
+```
+clip move 10.6 loop
+ik tip 0:0,.45,.5 .9:.55,.42,0 1.3-1.6:.55,.24,0 2.1:.55,.42,0 3:0,.45,.5 3.9:-.55,.42,0 4.3-4.6:-.55,.24,0 5.1-5.4:-.55,.42,0 5.9-6.2:-.55,.24,0 6.7:-.55,.42,0 7.6:0,.45,.5 8.5:.55,.42,0 8.9-9.2:.55,.24,0 9.7:.55,.42,0 10.6:0,.45,.5 aim 0,-1,0
+jaw.lr 0-1.3:0 1.5-4.4:-.0175 4.6-5.9:0 6.1-9:-.0175 9.2-10.6:0
+hold crate hand 1.5-4.4
+hold crate hand 6.1-9
+```
+
+The arm, the tables and the crate are built from 17 more lines. The joint angles are solved by the tool. [Full example](examples/robot.rig)
+
 ## Why
 
 Language models can describe a motion but cannot see whether a foot slides or a hand goes through a table. AnimScribe closes that loop: it measures the result, names the time, the body part and often the line that cures it. `animscribe fix` tries these lines and keeps what helps.
@@ -55,8 +129,6 @@ To use it with an agent, give it this folder and one sentence: *"Read `node bin/
 - **Machines**: joints, gears, hydraulics, grippers.
 - **Finished clips**: move them to another skeleton, change timing or target, join them into scenes.
 - **Checks**: ground contact, sliding, balance, joint limits, collisions, jolts. Your own demands are one line: `expect hand.r touches Table 1.2`.
-
-![A wolf at a gallop](docs/wolf.png)
 
 The result is a normal `.glb`. Tested with Godot 4. Unity and Unreal should import it, but we have not tested that ourselves.
 
