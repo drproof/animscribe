@@ -1032,7 +1032,14 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
           own = qrot(qinv(root), sub(B, A)),
           bent = len(sub(own, mul(v, dot(own, v)))) / dist(A, B),
           from = flat(rule),
-          to = bent > 0.05 ? flat(own) : from,
+          // In einer Bewegung darunter wechselt die Beugung von Bild zu Bild. Eine Schwelle ließ das fast gestreckte Knie dort in einem
+          // Bild um 9° zur Seite springen: Bis es deutlich gebeugt ist, zählt deshalb mit, wohin der Oberschenkel nach vorn zeigt
+          front = kind === 'leg' ? flat(qrot(qinv(root), qrot(X0(L[0]), [0, 0, 1]))) : from,
+          to = over
+            ? flat(mix(front, flat(own), ease(clamp((bent - 0.03) / 0.12, 0, 1))))
+            : bent > 0.05
+              ? flat(own)
+              : from,
           swivel = Math.atan2(dot(cross(from, to), v), dot(from, to)) / D,
           X = limb(c, L, A, E, qrot(root, to));
         LIMB[kind + c] = {
@@ -1212,6 +1219,60 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
           0.04,
         ),
       ),
+      // Nichts bewegt sich allein. Ein weiter Blick nimmt Brust und Becken mit, die Brust später als den Kopf, das Becken zuletzt.
+      // Ein gehobener Arm zieht das Gewicht auf das andere Bein, und wer sich ans Gesicht fasst, kommt der Hand entgegen
+      after = (L, sec) => L.map((_, i) => L[clamp(i - Math.round(sec / dt), 0, n - 1)]),
+      looked = soft(
+        times.map((t, i) => {
+          const v = value('head', t);
+          return v ? clamp(v[0] - rest.head[0] - (H[i][3] - rest.hips[3]), -80, 80) : 0;
+        }),
+        0.12,
+      ),
+      lookChest = after(looked, 0.1).map((v, i) => 0.4 * missing(0.75 * v, has[0][i])),
+      lookHips = after(looked, 0.18).map(v => 0.14 * v),
+      quiet = times.map((_, i) => still[i] * (1 - struck[i])),
+      // Eine Hand, die laut Zeile am Kopf liegt, ist gehoben, auch wenn ihre eigenen Zahlen davon nichts wissen
+      onHead = c =>
+        times.map(t =>
+          Math.max(
+            0,
+            ...props.filter(q => q.side === c && /^(head|face)\b/.test(q.to ?? '')).map(q => q.w(t)),
+          ),
+        ),
+      held = { l: onHead('l'), r: onHead('r') },
+      onSkull = Object.fromEntries(
+        ['l', 'r'].map(c => [
+          c,
+          times.map(t =>
+            Math.max(0, ...props.filter(q => q.side === c && q.to === 'head.top').map(q => q.w(t))),
+          ),
+        ]),
+      ),
+      high = (y, c, i) => Math.max(clamp((y[i] - 0.25) / 0.9, 0, 1), held[c][i]),
+      rise = soft(
+        times.map((_, i) => high(ry, 'r', i) - high(ly, 'l', i)),
+        0.14,
+      ),
+      atFace = c => {
+        const o = by.head ? mul(sub(by.head.rest, by['arm.' + c].rest), 100) : [0, 0, 0];
+        return soft(
+          hands[c].map((v, i) => {
+            const d = Math.hypot(v[0] - o[0], v[1] - o[1] - 8 * s, v[2] - o[2] - 8 * s) / arm;
+            // Eine Hand über dem Schädel schützt oder hält etwas: Dorthin nickt der Kopf nicht
+            return Math.max(clamp((0.6 - d) / 0.3, 0, 1), held[c][i]) * (1 - struck[i]) * (1 - onSkull[c][i]);
+          }),
+          0.09,
+        );
+      },
+      meet = { l: atFace('l'), r: atFace('r') },
+      met = times.map((_, i) => Math.max(meet.l[i], meet.r[i])),
+      metSide = times.map((_, i) => meet.l[i] - meet.r[i]),
+      // Wer sich schützt, zieht den Kopf weg statt zur Hand hin
+      headOwn = near(
+        rows.filter(r => r.v?.head || r.plus?.head || defense.includes(r)),
+        0.3,
+      ),
       // Gehen die Hände vor dem Körper zusammen, rundet sich der Rücken, gehen sie auseinander, öffnet sich die Brust
       close = soft(
         times.map((_, i) => clamp((rx[i] - lx[i]) / 2, -0.5, 0.5) * ease(clamp((rz[i] + lz[i]) / 0.5, 0, 1))),
@@ -1259,22 +1320,26 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
       rh = ring('head', [0, 1, 2], [110, 90, 60], 0.085, 0.38, 0.03),
       ry0 = ring('hips', [1, 4], [45 * s, 50], 0.06, 0.5, 0);
     return {
+      quiet: times.map((_, i) => quiet[i] * on[i]),
       breath: breath.map((b, i) => b * on[i]),
       hips: times.map((_, i) => {
         const w = on[i] * (1 - knelt[i]),
           turn = H[i][3] * D,
-          side = 0.9 * s * sway[i];
+          side = s * (0.9 * sway[i] + quiet[i] * braced[i] * (5 * rise[i] + 0.3 * lookHips[i]));
         return [
           side * Math.cos(turn) * w,
           (dip[i] + ry0[i][0]) * w,
           -side * Math.sin(turn) * w,
-          0.5 * sway[i] * w,
+          (0.5 * sway[i] + quiet[i] * braced[i] * lookHips[i]) * w,
           (0.6 * lean[i] + ry0[i][1]) * w,
-          (0.6 * tilt[i] - 0.7 * sway[i]) * w,
+          (0.6 * tilt[i] - 0.7 * sway[i] - 3 * quiet[i] * braced[i] * rise[i]) * w,
         ];
       }),
       chest: times.map((_, i) => [
-        on[i] * braced[i] * own[i] * (arms[0][i] + rc[i][0] - 0.4 * sway[i]),
+        on[i] *
+          braced[i] *
+          own[i] *
+          (arms[0][i] + rc[i][0] - 0.4 * sway[i] + (lookChest[i] + quiet[i] * lookHips[i]) * (1 - struck[i])),
         on[i] *
           braced[i] *
           own[i] *
@@ -1282,19 +1347,24 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
             lean[i] +
             arms[1][i] +
             rc[i][1] +
+            6 * headOwn[i] * met[i] +
             11 * (close[i] - calmClose[i]) * (1 - struck[i])),
-        on[i] * braced[i] * own[i] * (tilt[i] + arms[2][i] + rc[i][2] + 0.6 * sway[i]),
+        on[i] *
+          braced[i] *
+          own[i] *
+          (tilt[i] + arms[2][i] + rc[i][2] + 0.6 * sway[i] + 5.5 * rise[i] * (1 - struck[i])),
       ]),
       // Der Kopf hält den Blick, macht aber ein Drittel von dem mit, was der Rumpf tut
       head: times.map((_, i) => [
-        on[i] * (rh[i][0] + 0.3 * sway[i] + 0.3 * arms[0][i]),
+        on[i] * (rh[i][0] + 0.3 * sway[i] + 0.3 * arms[0][i] + 8 * headOwn[i] * metSide[i]),
         on[i] *
           (0.45 * breath[i] +
             0.3 * lean[i] +
             rh[i][1] +
+            15 * headOwn[i] * met[i] +
             0.3 * arms[1][i] +
             4 * (close[i] - calmClose[i]) * (1 - struck[i])),
-        on[i] * (0.3 * tilt[i] + rh[i][2] - 0.3 * sway[i] + 0.35 * arms[2][i]),
+        on[i] * (0.3 * tilt[i] + rh[i][2] - 0.3 * sway[i] + 0.35 * arms[2][i] + 5 * headOwn[i] * metSide[i]),
       ]),
     };
   }
@@ -1412,6 +1482,33 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
         feetAt[i][c] = roll(feetAt[i][c], c, up[i] * (1 - feetAt[i][c].air) * (1 - onToes(c, times[i])));
     });
   }
+  // Trägt im Stand nur ein Bein, löst sich am anderen die Ferse und das Knie gibt nach
+  if (live && !kneels.length)
+    for (const c of ['l', 'r']) {
+      const L = times.map((t, i) => {
+        const f = feetAt[i],
+          o = c === 'l' ? 'r' : 'l',
+          way = sub(f[o].p, f[c].p),
+          wide = Math.hypot(way[0], way[2]) || 1,
+          u = ((hipsAt[i].p[0] - f[c].p[0]) * way[0] + (hipsAt[i].p[2] - f[c].p[2]) * way[2]) / wide / wide,
+          u0 =
+            ((base.p[by.hips.i][0] - f[c].p[0]) * way[0] + (base.p[by.hips.i][2] - f[c].p[2]) * way[2]) /
+            wide /
+            wide;
+        return (
+          15 *
+          ease(clamp((u - Math.max(0.5, Math.min(u0, 0.6)) - 0.08) / 0.22, 0, 1)) *
+          live.quiet[i] *
+          (1 - Math.min(1, 3 * (f[c].air + f[o].air))) *
+          (1 - Math.max(0, ...props.filter(q => !q.body).map(q => q.w(t))))
+        );
+      });
+      const up = spread(L);
+      times.forEach((_, i) => {
+        if (up[i] > 0.05 && feetAt[i][c].pitch < up[i])
+          feetAt[i][c] = roll(feetAt[i][c], c, up[i] - feetAt[i][c].pitch);
+      });
+    }
   const drop = times.map((_, i) =>
       Math.max(
         0,
@@ -1496,7 +1593,8 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
     sunk = y.map((v, i) => v - Math.max(soft[i], lift[i]));
   };
   settle();
-  let push = null;
+  let push = null,
+    loose = null;
   const pose = (i, drag) => {
     const t = times[i],
       ref = over ? over.frames[frameOf(times[i])] : base,
@@ -1726,8 +1824,20 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
         full = L.reduce((v, x) => v + x.w, 0),
         on = Math.min(1, full),
         spot = L.length > 0;
+      const lag = loose?.[c][i];
+      if (!hand && !spot && lag && len(lag) > 1e-6) {
+        // Ein Arm ohne eigene Zahlen: Der ganze Arm bleibt zurück, der Unterarm nach vorn noch etwas mehr
+        const v = sub(p[e.i], p[a.i]),
+          r = qfromto(norm(v), norm(add(v, lag))),
+          more = Math.max(0, dot(norm(lag), qrot(face, [0, 0, 1])));
+        q[a.i] = qmul(qinv(W[a.parent]), qmul(r, W[a.i]));
+        run(a.i);
+        q[b.i] = qmul(qinv(W[b.parent]), qmul(slerp([0, 0, 0, 1], r, 0.8 * more), W[b.i]));
+        run(b.i);
+      }
       if (hand || spot) {
-        let target = hand ? add(add(p[a.i], mul(qrot(face, hand), 0.01)), push?.[c][i] ?? [0, 0, 0]) : p[e.i];
+        const free0 = add(push?.[c][i] ?? [0, 0, 0], loose?.[c][i] ?? [0, 0, 0]);
+        let target = hand ? add(add(p[a.i], mul(qrot(face, hand), 0.01)), free0) : p[e.i];
         // Dicht an der Schulter vorbei weicht die Hand nach vorn aus, sonst klappt der Arm um
         const close = 0.3 * K.reach - dist(target, p[a.i]);
         if (fill && close > 0) target = add(target, mul(qrot(face, [0, 0, 1]), 1.2 * close));
@@ -1799,8 +1909,15 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
         });
       }
       if (drag) {
-        q[e.i] = qmul(qinv(W[b.i]), qmul(slerp(drag[c][i], [0, 0, 0, 1], on), W[e.i]));
+        const give = slerp(drag[c][i], [0, 0, 0, 1], on);
+        q[e.i] = qmul(qinv(W[b.i]), qmul(give, W[e.i]));
         run(e.i);
+        // Die Finger geben noch etwas mehr nach als die Hand
+        if (live)
+          for (const n of nodes)
+            if (n.finger?.c === c && n.parent === e.i)
+              q[n.i] = qmul(qinv(W[e.i]), qmul(slerp([0, 0, 0, 1], give, 0.6), W[n.i]));
+        if (live) run(e.i);
       }
       if (spot) lay(L, on, c, K);
     }
@@ -1817,7 +1934,25 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
       out = q.side === 'l' ? 1 : -1;
     q.up = F.up;
     q.far = undefined;
-    if ((q.body = bodySpot(M, q.to, q.side))) return;
+    q.path = null;
+    if ((q.body = bodySpot(M, q.to, q.side, undefined, q.way?.[0].at))) {
+      // Streicht sie darüber, folgt sie zwischen den Zeilen der Haut statt einer Geraden durch den Kopf
+      const way = q.way ?? [];
+      if (way.some(y => String(y.at) !== String(way[0].at)))
+        q.path = way.flatMap((y, i) => {
+          const z = way[i + 1],
+            parts = z && String(z.at) !== String(y.at) ? 5 : 1;
+          return Array.from({ length: z ? parts : 1 }, (_, k) => {
+            const u = k / parts;
+            return {
+              t: z ? lerp(y.t, z.t, u) : y.t,
+              up: 0,
+              ...bodySpot(M, q.to, q.side, undefined, z ? mix(y.at, z.at, ease(u)) : y.at),
+            };
+          });
+        });
+      return;
+    }
     const i = Math.round(clamp(q.a / clip.dur, 0, 1) * N),
       h = hipsAt[i],
       face = qaxis(Y, h.v[3] - (over ? 0 : rest.hips[3])),
@@ -1867,7 +2002,7 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
       return { W: qmul(X, f.W[e]), d, S: wrist, wrist };
     }
     const F = flats[q.side],
-      B = q.body;
+      B = q.path ? along(q.path, times[i]) : q.body;
     let S, d, o;
     if (B?.round) {
       // Um den Arm greift sie von vorn außen, egal wie er gerade gedreht ist
@@ -1886,7 +2021,20 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
     // Wohin die Finger zeigen, richtet sich auch nach dem Unterarm
     if (q.spin) o = qrot(qaxis(d, q.spin), o);
     const X = qframe(F.out, F.palm, norm(sub(o, mul(d, dot(o, d)))), mul(d, -1));
-    return { W: X, d, S, wrist: sub(add(S, mul(d, q.up)), qrot(X, mul(F.out, F.along))) };
+    return { W: X, d, S, wrist: sub(add(S, mul(d, q.up + (B?.up ?? 0))), qrot(X, mul(F.out, F.along))) };
+  }
+  function along(L, t) {
+    let k = 1;
+    while (k < L.length - 1 && L[k].t < t) k++;
+    const [a, b] = [L[k - 1], L[k]],
+      u = clamp((t - a.t) / (b.t - a.t || 1), 0, 1);
+    return {
+      ...a,
+      p: mix(a.p, b.p, u),
+      d: norm(mix(a.d, b.d, u)),
+      o: norm(mix(a.o, b.o, u)),
+      up: lerp(a.up, b.up, u),
+    };
   }
   // Vom Aufliegen aus dreht der Unterarm in jedem Bild auf demselben Weg weiter, statt irgendwo andersherum
   const oneWay = () => {
@@ -1935,7 +2083,7 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
           (Math.max(0, Math.abs(T - easy) - 60) / 30) ** 2 +
           up ** 2 +
           (into / (0.015 * s)) ** 2 +
-          (dist(f.p[e.i], spotAt(q, f.W, f.p).wrist) / (0.015 * s)) ** 2 +
+          (dist(f.p[e.i], spotAt(q, f.W, f.p, i).wrist) / (0.015 * s)) ** 2 +
           (Math.max(0, Math.abs(shoulder) - 70) / 15) ** 2 +
           (swing / 55) ** 2 +
           (spin / (q.body ? 60 : 25)) ** 2
@@ -2046,7 +2194,7 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
           }
         });
       } else {
-        const at = spotAt(q, f.W, f.p),
+        const at = spotAt(q, f.W, f.p, i),
           hand = f.p[by['hand.' + q.side].i];
         q.short = dist(hand, at.wrist);
         q.gap = sub(at.wrist, hand);
@@ -2082,6 +2230,19 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
               : Math.min(...P.map(v => dot(sub(v, at.S), at.d))) - 0.001 * s,
           lay = y - dot(sub(hand, at.wrist), at.d);
         q.up -= clamp(lay, -0.05, 0.05);
+        // Unterwegs ist der Kopf woanders rund: Dort eigens nachmessen
+        for (const k of q.path ?? []) {
+          if (!P.length) break;
+          const j = Math.round((k.t / clip.dur) * N),
+            g = frames[j],
+            there = spotAt(q, g.W, g.p, j),
+            y1 = /^head/.test(q.to)
+              ? meshGap(M, q.limb, 'head')(g).d - 0.002 * s
+              : overSkin(q, skinAt(M, handIds(M, q.side), g), g, there),
+            l = y1 - dot(sub(g.p[by['hand.' + q.side].i], there.wrist), there.d) - lay;
+          k.up = clamp(k.up - 0.8 * l, -0.05, 0.05);
+          off = Math.max(off, 0.5 * Math.abs(l));
+        }
         // Beim Aufsetzen und Abheben zeigen die Finger noch nach unten. Dann bleibt die Hand so viel höher
         if (!q.body && q.fix.d[1] > 0.7) {
           const deep = times.map((x, j) => {
@@ -2112,6 +2273,63 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
     settle();
     frames = times.map((_, i) => pose(i));
     oneWay();
+  }
+  // Ein Arm, der nur hängt, ist kein Stock an der Schulter: Dreht oder verlagert sich der Körper, kommt er später nach, beugt sich dabei
+  // etwas und pendelt aus. Was eine Zeile der Hand vorgibt, bleibt
+  if (live) {
+    const dt = times[1],
+      w = (2 * Math.PI * 1.25) / Math.sqrt(s),
+      // Unterwegs schwingen die Arme schon zu den Schritten
+      wide = steps.filter(q => dist(feet[q.foot.at(-1)](q.a).p, feet[q.foot.at(-1)](q.b).p) > 0.15 * s),
+      // Der kleine Schritt, der das Gehen abschließt, gehört dazu
+      ways = steps.filter(q => wide.some(x => q.a < x.b + 0.6 && q.b > x.a - 0.6)),
+      walking = t =>
+        Math.max(
+          0,
+          ...ways.map(q => ease(clamp((t - q.a) / 0.3 + 1, 0, 1)) * ease(clamp((q.b - t) / 0.3 + 1.5, 0, 1))),
+        );
+    loose = {};
+    for (const c of ['l', 'r']) {
+      const h = by['hand.' + c],
+        a = by['arm.' + c],
+        mine = rows.filter(r => r.v?.['hand.' + c] || r.plus?.['hand.' + c] || r.words?.length),
+        at0 = rest['hand.' + c],
+        G = frames.map(f => f.p[h.i]);
+      let x = G[0],
+        v = [0, 0, 0];
+      loose[c] = G.map((goal, i) => {
+        if (i)
+          for (let k = 1; k <= 8; k++) {
+            const now = mix(G[i - 1], goal, k / 8),
+              vel = mul(sub(goal, G[i - 1]), 1 / dt);
+            v = add(v, mul(add(mul(sub(now, x), w * w), mul(sub(mul(vel, 0.35), v), 2 * 0.4 * w)), dt / 8));
+            x = add(x, mul(v, dt / 8));
+          }
+        const t = times[i],
+          now = value('hand.' + c, t) ?? at0,
+          // Hängt sie dort, wo sie von allein hängt?
+          hangs = now && at0 ? ease(clamp(1.5 - Math.hypot(...sub3(now, at0)) / (9 * s), 0, 1)) : 0,
+          own = mine.reduce((m, r) => m * ease(clamp((Math.abs(t - r.t) - 0.05) / 0.3, 0, 1)), 1),
+          touching = Math.max(0, ...props.filter(q => q.side === c || !q.body).map(q => q.w(t))),
+          d = sub(x, goal),
+          far = Math.hypot(d[0], d[2]),
+          k =
+            far < 1e-6
+              ? 0
+              : ((0.13 * s * Math.tanh(far / (0.13 * s))) / far) *
+                Math.min(1, fill) *
+                hangs *
+                own *
+                (1 - walking(t)) *
+                (1 - touching) *
+                window(t) *
+                ease(clamp((clip.dur - 0.12 - t) / 0.6, 0, 1)) *
+                (blows.some(q => t > q.a - 0.2 && t < q.b + 0.3) ? 0 : 1),
+          len1 = dist(frames[i].p[a.i], goal);
+        return [k * d[0], (0.5 * (k * far) ** 2) / len1 + 0.22 * k * far, k * d[2]];
+      });
+    }
+    frames = times.map((_, i) => pose(i));
   }
   // Käme eine Hand in Kopf, Rumpf oder Oberschenkel, hält sie Abstand. Weich über die Zeit, sonst zuckt sie davor zurück
   for (let round = 0; round < 3; round++) {
@@ -2347,7 +2565,10 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
     const L = [];
     times.forEach((t, i) => {
       if (t < q.a || t > q.b || touch.some(x => x !== q && x.limb === q.limb && x.w(t) > 0.05)) return;
-      L.push({ t, d: dist(frames[i].p[by['hand.' + q.side].i], spotAt(q, frames[i].W, frames[i].p).wrist) });
+      L.push({
+        t,
+        d: dist(frames[i].p[by['hand.' + q.side].i], spotAt(q, frames[i].W, frames[i].p, i).wrist),
+      });
     });
     q.miss = L.sort((a, b) => b.d - a.d)[Math.floor(0.15 * L.length)];
   }

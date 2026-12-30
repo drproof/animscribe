@@ -120,3 +120,22 @@ ik foot.r 0:-.1,.08,0 1:-.1,.08,0 1.5:-.1,.35,.1 3:-.1,.35,.1
 `);
   assert.match(check(one.M, one.S[0]).text, /BALANCE mass/);
 });
+
+test('BALANCE: before, in and after a flight nobody has to stand over the feet, a lasting lean stays a finding', () => {
+  const jump = run(`figure h 1.75
+clip Leap 1.6
+hips.y 0:0 .4:-.2 .55:.05 .75:.4 .95:.05 1.1:-.15 1.6:0
+hips.z 0:0 .4:0 .55:.35 .95:1.2 1.1:1.35 1.6:1.35
+knee.lr.flex 0:0 .4:55 .55:5 .75:40 .95:10 1.1:45 1.6:0
+leg.lr.flex 0:0 .4:35 .55:-15 .75:30 .95:25 1.1:35 1.6:0
+`),
+    air = check(jump.M, jump.S[0]).text;
+  assert.doesNotMatch(air, /BALANCE/);
+  assert.match(air, /balance in motion: mass up to .* outside foot\.\S.* at .*, in the air 0\.5\d*-0?\.9/);
+  const lean = run(`figure h 1.75
+clip Lean 2
+hips.z 0:0 .5:.3 2:.3
+leg.lr.flex 0:0 .5:-18 2:-18
+`);
+  assert.match(check(lean.M, lean.S[0]).text, /BALANCE mass .* outside feet/);
+});

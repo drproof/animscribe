@@ -15,17 +15,27 @@ export function curve(
   if (!K.length) return () => 0;
   if (K.every(k => Math.abs(k.v - K[0].v) < 1e-9)) return () => K[0].v;
   const n = K.length,
+    apexAt = i =>
+      arc > 0 && i > 0 && i < n - 1 && K[i].v > arc && K[i].v > K[i - 1].v && K[i].v >= K[i + 1].v,
     d = K.slice(1).map((k, i) => (k.v - K[i].v) / Math.max(1e-6, k.t - K[i].t)),
     stop = K.map((k, i) => !i || i === n - 1 || k.hit || N.kind === 'mech' || d[i - 1] * d[i] <= 1e-12),
     // Durch eine Zwischenzeile geht es ohne Halt
     m = K.map((_, i) => (stop[i] ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]))),
+    // Eine Umkehr ist kein Halt: Wer oben ankommt und zurück will, bremst schon für den Rückweg. Ohne das stand jede Bewegung an
+    // jeder Zeile still, wie an einer Haltestelle. Wo `hold` steht oder etwas getroffen wird, bleibt der Halt
+    bend = K.map((k, i) => {
+      if (plain || !i || i === n - 1 || k.hit || N.kind === 'mech') return 0;
+      const [go, on] = [d[i - 1] / (k.t - K[i - 1].t), d[i] / (K[i + 1].t - k.t)];
+      if (go * on >= 0 || apexAt(i) || apexAt(i - 1) || apexAt(i + 1)) return 0;
+      return Math.sign(on) * 4.6 * Math.min(Math.abs(go), Math.abs(on));
+    }),
     apex = K.map(
       (k, i) => arc > 0 && i > 0 && i < n - 1 && k.v > arc && k.v > K[i - 1].v && k.v >= K[i + 1].v,
     ),
     w = (2 * Math.PI * N.freq) / Math.sqrt(size),
     // Nachschwingen nach Zeile i: Ausschlag. In dichter Folge führt schon die nächste Zeile weiter, da bleibt kaum Zeit dafür
     ring = K.map((A, i) => {
-      if (plain || !i || i === n - 1 || !stop[i] || !(N.over > 0)) return 0;
+      if (plain || !i || i === n - 1 || !stop[i] || bend[i] || !(N.over > 0)) return 0;
       // Nach einem Treffer läuft es stattdessen aus, siehe unten
       if (A.hit && N.kind !== 'mech' && !impact) return 0;
       const was = A.v - K[i - 1].v,
@@ -36,6 +46,7 @@ export function curve(
     late = K.map((_, i) => (apex[i] || apex[i - 1] || N.kind === 'mech' ? 0 : ring[i] * w)),
     // Wer gerade aus der anderen Richtung kommt, hat damit schon ausgeholt
     fresh = K.map((A, i) => {
+      if (bend[i]) return 0;
       if (!i || i === n - 1) return 1;
       const was = A.v - K[i - 1].v,
         go = K[i + 1].v - A.v;
@@ -95,13 +106,16 @@ export function curve(
       else {
         // Weiches Stück mit den Geschwindigkeiten an beiden Enden (Polynom 5. Grades)
         const p = m[i] * L,
-          q = (m[i + 1] + late[i + 1]) * L;
+          q = (m[i + 1] + late[i + 1]) * L,
+          a = bend[i] * L * L,
+          b = bend[i + 1] * L * L;
         y =
           A.v +
           p * u +
-          (10 * go - 6 * p - 4 * q) * u ** 3 +
-          (-15 * go + 8 * p + 7 * q) * u ** 4 +
-          (6 * go - 3 * p - 3 * q) * u ** 5;
+          (a / 2) * u * u +
+          (10 * go - 6 * p - 4 * q - 1.5 * a + 0.5 * b) * u ** 3 +
+          (-15 * go + 8 * p + 7 * q + 1.5 * a - b) * u ** 4 +
+          (6 * go - 3 * p - 3 * q - 0.5 * a + 0.5 * b) * u ** 5;
       }
     }
     // Wer springt, federt die Landung ab

@@ -61,6 +61,14 @@ export function facePlay(face, env) {
       );
     };
 
+  // A laugh opens the mouth in bursts, strong at first and calmer later
+  const haha = (q, t) =>
+    mech
+      ? 1
+      : 1 -
+        (0.16 + 0.24 * Math.exp(-Math.max(0, t - q.t) / 0.9)) *
+          (0.5 - 0.5 * Math.cos(2 * Math.PI * 4.3 * Math.max(0, t - q.t)));
+
   // Kopf: wohin er zeigt, [links, oben] in Grad
   const N = times.length,
     aim = v => {
@@ -198,10 +206,16 @@ export function facePlay(face, env) {
     jawAt = t => {
       if (!mouth.length) return null;
       const i = mouth.findLastIndex(q => q[0] <= t);
-      if (i < 0) return mouth[0][1];
-      const a = mouth[i],
-        b = mouth[i + 1];
-      return b ? a[1] + (b[1] - a[1]) * soft((t - a[0]) / Math.max(1e-3, b[0] - a[0])) : a[1];
+      const a = mouth[Math.max(0, i)],
+        b = i < 0 ? null : mouth[i + 1],
+        u = b ? soft((t - a[0]) / Math.max(1e-3, b[0] - a[0])) : 0,
+        on = q => (q && q[1] !== null ? 1 : 0),
+        v = on(a) ? a[1] : (b?.[1] ?? 0);
+      // k: how much the written number counts here, the rest belongs to the mood
+      return {
+        v: v + ((on(b) ? b[1] : v) - v) * u,
+        k: on(a) + (on(b) - on(a)) * u,
+      };
     },
     held = (face.eyes ?? []).filter(q => q.shut || q.wide),
     near = (q, t) => soft((t - q.t0 + 0.1) / 0.1) * soft((q.t1 + 0.14 - t) / 0.14);
@@ -221,7 +235,12 @@ export function facePlay(face, env) {
         const k = q.k * alive(q, t, c);
         for (const [key, v] of Object.entries(q.units)) {
           const [name, only] = key.split('.');
-          if (!only || only === c) u[name] += v * k * (MOUTH.has(name) ? low : up)[n];
+          if (!only || only === c)
+            u[name] +=
+              v *
+              k *
+              (q.name === 'laugh' && name === 'jaw' ? haha(q, t) : 1) *
+              (MOUTH.has(name) ? low : up)[n];
         }
         if (c === 'l') out.mood[q.name] = (out.mood[q.name] ?? 0) + q.k * up[n];
       });
@@ -233,7 +252,7 @@ export function facePlay(face, env) {
           const keep = /smile|frown/.test(k) ? 1 - 0.35 * say.k : 1 - 0.85 * say.k;
           u[k] = u[k] * keep + (say.u[k] ?? 0);
         }
-      if (own !== null) u.jaw = own;
+      if (own) u.jaw += (own.v - u.jaw) * own.k;
       for (const q of held) {
         const w = near(q, t);
         if (q.shut) u.blink = Math.max(u.blink, w);

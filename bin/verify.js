@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dist, qang } from '../src/math.js';
+import { dist, qang, qinv, qmul, qnorm } from '../src/math.js';
 import { checkBare } from '../src/bare.js';
 import { check, solveAll } from '../src/index.js';
 import { sheet } from '../src/render.js';
@@ -9,31 +9,45 @@ import { isStrange } from '../src/any/command.js';
 import { kept, rigOf } from '../src/face/clip.js';
 
 // Die Bewegung aus der Datei auf die Knoten der Quelle, an den Zeiten der Quelle
-function reopened(B, M, source) {
+export function reopened(B, M, source) {
   const at = new Map(B.g.nodes.map((n, i) => [n.name, i])),
     lost = M.nodes.filter(n => n.out && !at.has(n.out)).map(n => n.out);
   if (lost.length) return { lost };
   const [R] = readClips(B, [source.name], 60, source.times, true),
-    ids = M.nodes.map(n => at.get(n.out));
+    ids = M.nodes.map(n => at.get(n.out)),
+    inverseRest = M.nodes.map(n => qinv(n.R));
   let way = 0,
     turn = 0,
-    node = '';
+    positionNode = M.nodes[0]?.out,
+    rotationNode = M.nodes[0]?.out,
+    positionTime = 0,
+    rotationTime = 0;
   const frames = source.frames.map((f, k) => {
     const g = { ...f, p: [...f.p], W: [...f.W] };
     M.nodes.forEach((n, i) => {
       if (ids[i] === undefined) return;
       const q = R.frames[k].nodes[ids[i]],
+        // writeGLB stores world orientation W * R. The solver and check()
+        // use W relative to the source rest axes, including for fixed parts.
+        W = qnorm(qmul(q.W, inverseRest[i])),
         d = dist(q.p, f.p[i]),
-        a = qang(q.W, f.W[i]);
-      if (d / (0.005 * B.size) + a > way / (0.005 * B.size) + turn) node = n.out;
+        a = qang(W, f.W[i]);
+      if (d > way) {
+        positionNode = n.out;
+        positionTime = source.times[k];
+      }
+      if (a > turn) {
+        rotationNode = n.out;
+        rotationTime = source.times[k];
+      }
       way = Math.max(way, d);
       turn = Math.max(turn, a);
       g.p[i] = q.p;
-      g.W[i] = q.W;
+      g.W[i] = W;
     });
     return g;
   });
-  return { S: { ...source, frames }, way, turn, node };
+  return { S: { ...source, frames }, way, turn, positionNode, rotationNode, positionTime, rotationTime };
 }
 
 // Re-open the bytes actually delivered. A clean source check does not imply
@@ -94,10 +108,18 @@ export function verifyFile(file, sources, spec = {}, model = null, log = console
             problems: [...result.problems, ...more],
           };
       }
-      if (own.turn > 1 || own.way > 0.005 * B.size) {
+      const continuous = source.clip?.march?.opt.continuous;
+      if (continuous) {
+        const contacts = JSON.stringify(check(model, source).phases) === JSON.stringify(result.phases);
+        log(
+          `GLB fidelity ${name}: max ${(1000 * own.way).toFixed(4)}mm, ${own.turn.toFixed(5)}°, foot phases ${contacts ? 'unchanged' : 'changed'} (limits 0.5mm, 0.05°)`,
+        );
+        if (!contacts) failed = true;
+      }
+      if (continuous ? own.turn > 0.05 || own.way > 0.0005 : own.turn > 1 || own.way > 0.005 * B.size) {
         failed = true;
         log(
-          `GLB motion ${name}: ${own.node} is off by ${(100 * own.way).toFixed(1)}cm, ${own.turn.toFixed(1)}° against the source`,
+          `GLB motion ${name}: ${(1000 * own.way).toFixed(3)}mm at ${own.positionNode} (${own.positionTime.toFixed(3)}s), ${own.turn.toFixed(3)}° at ${own.rotationNode} (${own.rotationTime.toFixed(3)}s) against the source`,
         );
       }
     } else if (any) {

@@ -1026,8 +1026,8 @@ export function makeBeastGait(kind, opt, dt, rest, H, info, short = 1) {
         canter: [0.9, 0.5],
         gallop: rest.tail5 ? [1.45, 0.4] : info.flat ? [1.55, 0.45] : [1.12, 0.42],
       }[kind][hind ? 0 : 1]; // schnelle Gaenge: hinten aussen an den Vorderbeinen vorbei
-    const x0 = B[0] * narrow,
-      zc =
+    const x0 = B[0] * narrow;
+    let zc =
         (g.fore
           ? g.fore[hind ? 0 : 1]
           : hind
@@ -1038,14 +1038,20 @@ export function makeBeastGait(kind, opt, dt, rest, H, info, short = 1) {
                 : -0.012
             : horse
               ? 0.06
-              : 0.085) * H,
-      td = (info.flat ? (hind ? 1 : 5) : hind ? 11 : 13) * k,
+              : 0.085) * H;
+    const td = (info.flat ? (hind ? 1 : 5) : hind ? 11 : 13) * k,
       off = (hind ? -(g.off?.[0] ?? (horse ? 36 : 50)) : -(g.off?.[1] ?? (horse ? 40 : 56))) * k,
       fold =
         -g.fold *
         clamp((A[1] - tip[1]) / (0.15 * H), 0.35, 1) *
         (hind ? (g.hindFold ?? (horse ? 0.675 : 0.75)) : 1.28),
       curl = hind ? -32 : -45;
+    // Fremde Modelle stehen oft mit vorgestreckten Vorderbeinen und nach hinten gestellten Hinterbeinen. Der Schritt gehört
+    // trotzdem unter die Schulter und unter die Hüfte, sonst ist das Bein auf einer Seite schon gestreckt und der Schritt wird kurz
+    if (info.foreign) {
+      const over = B[2] - rest[(hind ? 'leg.' : 'arm.') + c][2] + 0.06 * H;
+      zc -= Math.sign(over) * Math.max(0, Math.abs(over) - 0.04 * H);
+    }
     const pitch = q => (q < 0.4 ? td * (1 - sm(0, 0.4, q)) : off * clamp((q - 0.4) / 0.6, 0, 1) ** 1.6);
     const ball = u => [x0, B[1], B[2] + zc + v * dt * (duty / 2 - u)],
       sw = 1 - duty,

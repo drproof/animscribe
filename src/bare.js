@@ -312,6 +312,7 @@ export function poseSheet(file, wanted = [], path = 'FIGURE.glb') {
     ];
   if (!wanted.length)
     lines.push(
+      'Worked out and ready, one per clip instead of `poses`: `gait walk|run`, `idle look 1`, `greet to DEG times 3`, `strike slash|overhead|thrust`, `jump`, `pickup`, `hit`, `death` (`animscribe guide figure`). Rows are for what none of them covers',
       `Start your file like this, then add rows (\`animscribe guide pose\`):\nfigure from ${path}${held.map(h => `\nweapon ${plain(h.name)} ${h.bone}`).join('')}\nclip NEW auto\nposes\n0 ${asked[0].w}`,
     );
   return lines;

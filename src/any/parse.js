@@ -108,27 +108,27 @@ export function parseBody(src) {
       clip.go = go;
       return;
     }
-    if (w === 'wave' || w === 'flap') {
+    if (w === 'wave' || w === 'flap' || w === 'shake') {
       const q = {
         type: w,
         who: a[0],
         amp: null,
-        dir: w === 'flap' ? 'up' : 'side',
+        dir: w === 'flap' ? 'up' : w === 'shake' ? 'roll' : 'side',
         rate: null,
         waves: null,
         ln,
       };
-      if (!a[0]) fail(`use: ${w} CHAINS [DEG] [side|up] [rate PER_SECOND] [waves N] [FROM-TO]`);
+      if (!a[0]) fail(`use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [FROM-TO]`);
       for (let k = 1; k < a.length; k++) {
         const x = a[k],
           r = /^(\d*\.?\d+)-(\d*\.?\d+)$/.exec(x);
         if (r) [q.a, q.b] = [+r[1], +r[2]];
-        else if (x === 'side' || x === 'up') q.dir = x;
+        else if (x === 'side' || x === 'up' || x === 'roll') q.dir = x;
         else if (x === 'rate' || x === 'waves') q[x] = +a[++k];
         else if (!Number.isNaN(+x)) q.amp = +x;
         else
           fail(
-            `${w}: unknown "${x}", use: ${w} CHAINS [DEG] [side|up] [rate PER_SECOND] [waves N] [FROM-TO]`,
+            `${w}: unknown "${x}", use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [FROM-TO]`,
           );
       }
       clip.lines.push(q);
@@ -150,7 +150,7 @@ export function parseBody(src) {
       return;
     }
     if (w === 'expect') return void clip.expect.push({ line: a.join(' '), a, ln });
-    fail(`unknown "${w}": poses, a row (TIME ...), go, wave, flap, step, life, nature, expect`);
+    fail(`unknown "${w}": poses, a row (TIME ...), go, wave, shake, flap, step, life, nature, expect`);
   });
   if (!spec.file) throw new Error('the file starts with: creature from FILE.glb');
   return spec;

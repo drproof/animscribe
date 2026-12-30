@@ -25,7 +25,7 @@ import { makeShape, skinMesh, roundCone } from './shapes.js';
 import { shells } from './shell.js';
 import { JOINTS, humanoidNodes, bodyPrims, facePrims } from './figure.js';
 import { beastJoints, beastNodes, beastPrims, beastCols, eyeMesh } from './beast.js';
-import { wingMeshes } from './wing.js';
+import { wingMeshes, wingAs } from './wing.js';
 import { buildSoft, softMesh } from './soft.js';
 import { RigError, ANCH } from './parse.js';
 import { gearFit, restAnchor, figAngles } from './joints.js';
@@ -56,11 +56,13 @@ export function build(m, external) {
       H = J['arm.l'][1] / 0.65,
       end = J.tail1 && Object.keys(J).filter(k => /^tail\d$/.test(k)).length,
       last = end && J['tail' + end],
-      T2 = end > 1 ? add(last, sub(last, J['tail' + (end - 1)])) : null;
+      // Ein Stummelschwanz mit einem einzigen Knochen braucht ebenfalls eine Spitze
+      T2 = end ? add(last, end > 1 ? sub(last, J['tail' + (end - 1)]) : mul(sub(last, J.hips), 0.6)) : null;
     for (const n of beastNodes({ ...J, ...(T2 && { ['tail' + (end + 1)]: T2 }) }, 'dog')) push(n);
     for (const n of nodes) n.virtual = external.virt.includes(n.name);
     m.scale = H;
-    m.beast = { loose: 0.45, tailTip: end > 1 ? T2 : null, hoof: false, lift: 0.8, tip: external.tips };
+    m.beast = { loose: 0.45, tailTip: T2, hoof: false, lift: 0.8, tip: external.tips, foreign: true };
+    if (J['wing.l']) m.beast = { ...m.beast, wings: 1, wingAs: wingAs(external) };
     const r = {
       hips: 0.11,
       spine: 0.11,

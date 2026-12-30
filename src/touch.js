@@ -26,9 +26,14 @@ const BODY = {
     'elbow.l': ['elbow.l'],
     'elbow.r': ['elbow.r'],
   },
+  RAD = Math.PI / 180,
   ease = u => u * u * (3 - 2 * u);
 // Schützend über den Kopf, an die Stirn: Richtung nach außen, x zur Seite der Hand
 const HEAD = { 'head.top': [0.4, 1, 0.4], 'head.front': [0.5, 0.5, 1] };
+// Darüber kann die Hand streichen: `head.front:-5,0` und in der nächsten Zeile `head.front:6,1`
+// Nur dort: Am Bauch sah dasselbe unnatürlich aus
+export const SLIDES = ['head.front', 'face'];
+export const slides = name => SLIDES.includes(name);
 export const USE =
   'floor, floor:X,Z (cm), a part like Table or Table.left, or a body part: chest belly head head.top head.front face neck hip knee.l arm.l';
 
@@ -39,12 +44,14 @@ export function phases(rows, dur) {
     let now = null;
     rows.forEach((r, i) => {
       const c = r.on?.[limb];
-      if (now && (!c || c.to !== now.to || String(c.at) !== String(now.at))) {
+      if (now && (!c || c.to !== now.to || (!slides(c.to) && String(c.at) !== String(now.at)))) {
         now.t1 = r.t;
         now = null;
       }
-      if (c && now) now.b = r.t;
-      else if (c)
+      if (c && now) {
+        now.b = r.t;
+        now.way.push({ t: r.t, at: c.at ?? now.way.at(-1).at });
+      } else if (c)
         out.push(
           (now = {
             limb,
@@ -55,6 +62,7 @@ export function phases(rows, dur) {
             b: r.t,
             t0: rows[i - 1]?.t ?? 0,
             row: r,
+            way: [{ t: r.t, at: c.at ?? [0, 0] }],
           }),
         );
     });
@@ -228,7 +236,8 @@ export function kneeSize(M, c) {
 }
 
 // Wo die Hand den eigenen Körper berührt: Punkt auf der Haut am Gelenk, Richtung nach außen, Richtung der Finger
-export function bodySpot(M, name, c, place) {
+// shift: cm daneben, zur linken Seite der Figur und nach oben. Am Kopf geht es um ihn herum
+export function bodySpot(M, name, c, place, shift = [0, 0]) {
   const n = (BODY[name] ?? []).map(k => M.by[k]).find(Boolean);
   if (!n) return null;
   const s = M.scale,
@@ -257,7 +266,7 @@ export function bodySpot(M, name, c, place) {
     P = skin([n, ...(limb ? [] : M.nodes.filter(k => /^(spine\d?|hips)$/.test(k.name)))]),
     H = mid ? [] : skin([n]),
     from = mid ?? [0, 1, 2].map(k => (Math.min(...H.map(p => p[k])) + Math.max(...H.map(p => p[k]))) / 2),
-    d = norm(
+    d0 = norm(
       name === 'head'
         ? [out, 0.15, 0.35]
         : HEAD[name]
@@ -268,8 +277,20 @@ export function bodySpot(M, name, c, place) {
               ? sub([0, 0, 1], mul(along, along[2]))
               : [0, 0, 1],
     ),
+    round9 = 0.09 * s,
+    d = mid
+      ? d0
+      : norm(
+          qrot(
+            qaxis([0, 1, 0], shift[0] / 100 / round9 / RAD),
+            qrot(qaxis(norm(cross(d0, [0, 1, 0])), shift[1] / 100 / round9 / RAD), d0),
+          ),
+        ),
     // Beide Hände auf der Brust liegen nebeneinander, nicht ineinander
-    at = /^(chest|belly|stomach)$/.test(name) ? add(from, [0.035 * s * out, 0, 0]) : from,
+    at = add(
+      /^(chest|belly|stomach)$/.test(name) ? add(from, [0.035 * s * out, 0, 0]) : from,
+      mid ? [shift[0] / 100, shift[1] / 100, 0] : [0, 0, 0],
+    ),
     pick = r =>
       (mid ? P : H).filter(p => {
         const v = sub(p, at);

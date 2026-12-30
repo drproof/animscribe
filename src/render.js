@@ -79,7 +79,7 @@ export function render(M, D, f, view, W, H, B, { ground = M.ground, scroll = 0 }
   const ss = 2,
     w = W * ss,
     h = H * ss,
-    dir = norm(VIEWS[view]),
+    dir = norm(VIEWS[view] ?? view),
     R = norm(cross([0, 1, 0], dir)),
     U = cross(dir, R),
     px = Buffer.alloc(w * h * 3),
@@ -225,6 +225,7 @@ const FONT = {
   8: 31727,
   9: 31695,
   '.': 2,
+  '-': 448,
   '/': 5284,
   s: 31183,
   t: 11923,
@@ -244,7 +245,7 @@ const FONT = {
   ' ': 0,
   x: 23213,
 };
-const text = (img, W, x, y, s, z = 2) => {
+export const text = (img, W, x, y, s, z = 2) => {
   for (const ch of s) {
     const g = FONT[ch] ?? 0;
     for (let i = 0; i < 15; i++)

@@ -9,11 +9,11 @@ export const UNITS = [
 const MOOD = {
   neutral: {},
   happy: { smile: 0.8, cheek: 0.55, squint: 0.25, jaw: 0.1, browUp: 0.15, on: 0.35, off: 0.7, body: [-4, -2, 0] },
-  laugh: { smile: 1, cheek: 0.9, squint: 0.6, jaw: 0.5, teeth: 0.4, on: 0.25, off: 0.8, body: [-9, -3, 4] },
+  laugh: { smile: 1, cheek: 0.9, squint: 0.6, jaw: 0.75, teeth: 0.4, on: 0.25, off: 0.8, body: [-9, -3, 4] },
   sad: { browIn: 0.95, frown: 0.7, squint: 0.2, press: 0.15, on: 0.7, off: 1, lid: 0.8, body: [13, 6, -4] },
   angry: { browDown: 1, squint: 0.4, sneer: 0.5, teeth: 0.35, stretch: 0.25, frown: 0.25, jaw: 0.08, on: 0.22, off: 0.6, lid: 0.5, body: [6, 5, 4] },
   scared: { browUp: 0.7, browIn: 0.8, wide: 0.9, stretch: 0.65, jaw: 0.3, on: 0.14, off: 0.8, lid: 1.6, body: [-3, -5, 9] },
-  surprised: { browUp: 1, browIn: 0.6, wide: 0.8, jaw: 0.5, round: 0.2, on: 0.13, off: 0.5, lid: 0.3, body: [-6, -3, 3] },
+  surprised: { browUp: 1, browIn: 0.6, wide: 0.8, jaw: 0.5, round: 0.2, on: 0.13, off: 0.5, lid: 0.3, body: [-10, -5, 6] },
   disgusted: { sneer: 1, teeth: 0.45, browDown: 0.45, squint: 0.45, frown: 0.35, on: 0.3, off: 0.6, body: [-7, -4, 2] },
   pain: { browDown: 0.8, browIn: 0.35, squint: 0.4, blink: 0.65, stretch: 0.7, teeth: 0.7, cheek: 0.6, jaw: 0.15, on: 0.09, off: 0.7, body: [8, 6, 8] },
   effort: { browDown: 0.7, squint: 0.55, press: 0.2, stretch: 0.45, teeth: 0.45, jaw: 0.08, on: 0.18, off: 0.45, lid: 0.3, body: [3, 0, 3] },
