@@ -1,0 +1,4 @@
+name Walking figure
+figure h 1.75
+clip walk 1.1 loop
+gait walk speed 1.3

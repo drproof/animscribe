@@ -1,0 +1,34 @@
+name Transitions
+figure h 1.8 top #3a6ea5
+
+clip Stand 5 loop
+idle
+clip Walk 1.05 loop
+gait walk
+clip Run .7 loop
+gait run
+clip Strike 1.2
+strike slash
+
+# Transitions: both clips keep running, the feet stay in step
+clip StandWalk 1.6
+bridge Stand Walk
+clip WalkRun .85
+bridge Walk Run
+clip RunWalk 1.1
+bridge Run Walk
+clip WalkStand 2.1
+bridge Walk Stand
+# run on right after the hit
+clip StrikeRun .5
+bridge Strike@.7 Run
+
+# a whole scene in one line, transitions come by themselves
+clip Movie 14
+chain Stand .6 Walk 2 Run 1.5 Walk 1 Stand
+
+# strike while walking and jump while running, without stopping
+clip Jump 1.7
+jump run .7
+clip Fight 11
+chain Walk 1 Strike Walk .8 Run 1 Jump Run .7 Stand

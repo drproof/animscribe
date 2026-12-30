@@ -1,0 +1,24 @@
+name Bear
+beast bear
+clip stand 5 loop
+idle
+clip walk 1.3 loop
+gait walk
+clip run .65 loop
+gait gallop stretch .3
+clip swipe 1.6
+swipe
+clip rear_up 3.4
+rear
+clip roar 2.8
+roar
+clip hurt .8
+hit front
+clip sit 1.6
+sit
+clip sleep 2.4
+lie sleep
+clip wake 2.2
+lie sleep back
+clip die 2.4
+death

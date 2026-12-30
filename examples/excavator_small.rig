@@ -1,0 +1,21 @@
+name Small excavator
+part Base box .8,.2,1.2 at 0,.42,0 mat black
+part Track.l track .4,.5,2 < Base at .6,.25,0 mat black
+mirror
+part House box 1.3,.6,1.5 < Base at 0,.55,0 pivot 0,-.3,.25 hinge y mat yellow
+part Cab box .5,.6,.7 < House at .38,1.46,.05 mat glass
+part Roof box .56,.06,.76 < House at .38,1.79,.05 mat yellow
+part Weight box 1.3,.5,.25 < House at 0,.95,-1.13 mat black
+bar Boom .2,.26 from -.2,1.1,.4 to -.2,2.3,1.5 < House hinge x -60..60 mat yellow
+bar Boom2 .18,.2 from Boom.end to -.2,2.1,2.5 < Boom mat yellow
+bar Stick .14,.18 from Boom2.end to -.2,.95,2.75 < Boom2 hinge x -80..80 mat yellow
+part Bucket hoe .56,.45,.5 < Stick at Stick.end+0,0,0 pivot 0,.2,.2 hinge x -110..120 mat iron
+part Skip tray 1.4,.5,1.6 at 2.3,.27,.2 mat green
+part Tilt point < House at 1,1,0 hinge x
+part Ball ball .2 at -.2,.2,2.1 free mat red
+clip Dig 9
+hold Ball Bucket 2-6.2 drop
+House 3.6:0 5-6.6:84 8.4:0
+ik Bucket 0:@House+-.2,.4,2.75 .9:@House+-.2,-.05,2.9 1.3:@House+-.2,-.11,2.85 2:@House+-.2,-.11,2.5 3.6:@House+-.2,.95,2.5 5:@House+-.2,.95,2.35 5.8-6.6:@House+-.2,.62,2.3 7.2:@House+-.2,1,2.4 9:@House+-.2,.4,2.75
+Tilt 0:0 .9:-5 1.2-2:0 2.9-5.3:50 6.1-6.7:-80 8.2:0
+Bucket = Tilt-Boom-Stick

@@ -1,0 +1,30 @@
+name Dog
+beast dog
+clip stand 6 loop
+idle
+clip walk .9 loop
+gait walk
+clip trot .5 loop
+gait trot
+clip gallop .42 loop
+gait gallop
+clip jump 1.3
+jump
+clip hurt .6
+hit left
+clip sit 1.1
+sit
+clip get_up 1.1
+sit back
+clip lie 1.5
+lie
+clip sleep 2.2
+lie sleep
+clip howl 4
+howl
+clip die 1.8
+death
+clip Shake 1.6
+shake
+clip Eat 4 loop
+eat

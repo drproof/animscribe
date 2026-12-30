@@ -1,0 +1,18 @@
+# First run `node examples/make-lio.mjs`: it writes the figure Lio.glb next to this file
+figure from Lio.glb
+clip Recognizes auto
+poses
+0 stand mood=confused fingers.r=relaxed
+.8 point mood=surprised fingers.r=point mouth=.5
+1.35 hold
+2.2 wave mood=happy fingers.r=spread
+2.9 wave mood=happy fingers.r=peace
+3.8 stand mood=relaxed fingers.r=relaxed
+4.3 hold
+expect figure still last .15
+expect morph.jawOpen .4..0.65 0.8
+expect morph.eyeBlinkLeft >.7 .917
+expect morph.mouthSmileLeft >.6 2.2
+expect index.r.bend <25 2.9
+expect ring.r.bend >35 2.9
+expect head.yaw -15..15 2.2

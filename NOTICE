@@ -1,0 +1,9 @@
+Required Notice: Copyright 2026 Pascal (https://github.com/drproof)
+
+src/gait_data.js contains averaged gait curves derived from the 100STYLE dataset (Ian Mason, Sebastian Starke, Taku Komura, 2022), https://zenodo.org/record/8127870, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Changes: filtered, averaged over many strides, made left-right symmetric, fitted as functions of speed and scaled to AnimScribe's standard figure.
+
+src/bridge.js and GUIDE.md: durations of transitions (stand, walk, run) and the sideways weight shift before the first step are rounded averages measured in the 100STYLE dataset (Ian Mason, Sebastian Starke, Taku Komura, 2022), https://zenodo.org/record/8127870, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+
+src/style_data.js contains averaged gait curves and values of single walking styles derived from the 100STYLE dataset (Ian Mason, Sebastian Starke, Taku Komura, 2022), https://zenodo.org/record/8127870, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Changes: filtered, averaged over many strides, reduced to a few numbers per style.
+
+src/turn.js and src/acts.js: lean, head, chest and hip lead, speed in curves and the duration and number of steps when turning are rounded averages measured in the 100STYLE dataset (Ian Mason, Sebastian Starke, Taku Komura, 2022), https://zenodo.org/record/8127870, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.

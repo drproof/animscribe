@@ -1,0 +1,23 @@
+name Chair
+figure h 1.8 top #3a6ea5
+mat holz #8a5a3a
+part Chair box .44,.04,.42 at 0,.485,-.42 mat holz
+part leg1 box .04,.46,.04 < Chair at .19,.235,-.24 mat holz
+part leg2 box .04,.46,.04 < Chair at -.19,.235,-.24 mat holz
+part leg3 box .04,.46,.04 < Chair at .19,.235,-.60 mat holz
+part leg4 box .04,.46,.04 < Chair at -.19,.235,-.60 mat holz
+part backrest box .44,.42,.03 < Chair at 0,.80,-.62 mat holz
+ok hips Chair
+ok leg.lr Chair
+clip Walk 1.05 loop
+gait walk
+clip Stand 5 loop
+idle
+clip Sit_down 2.7
+sit
+clip Sit 6 loop
+sit stay look 1
+clip Get_up 1.3
+sit back
+clip Scene 10
+chain Sit 3 Get_up Walk

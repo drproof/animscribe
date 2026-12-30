@@ -1,0 +1,14 @@
+name Stop and wave
+figure h 1.8 top #35677d
+clip Stand 5 loop
+idle
+clip Walk 1.1 loop
+gait walk
+clip Wave_hello 3.4
+greet to -45 times 3
+# stop gently, wave and go on standing
+clip Arrive 10
+chain Stand .4 Walk to 0,3 Wave_hello Stand
+# wave while walking
+clip Pass_by 8
+chain Walk 1 Wave_hello Walk

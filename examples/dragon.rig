@@ -1,0 +1,22 @@
+name Dragon
+beast dragon
+clip stand 6 loop
+idle
+clip walk 1.8 loop
+gait walk
+clip gallop .95 loop
+gait gallop
+clip fly 1 loop
+gait fly
+clip hover .9 loop
+gait hover
+clip take_off 3
+takeoff
+clip land 3
+land
+clip roar 3
+roar
+clip jump 2.2
+jump
+clip die 2.7
+death

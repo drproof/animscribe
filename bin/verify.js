@@ -1,0 +1,168 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dist, qang } from '../src/math.js';
+import { checkBare } from '../src/bare.js';
+import { check, solveAll } from '../src/index.js';
+import { sheet } from '../src/render.js';
+import { checkBody, loadBody, picture } from '../src/any/tools.js';
+import { readClips } from '../src/any/clips.js';
+import { isStrange } from '../src/any/command.js';
+import { kept, rigOf } from '../src/face/clip.js';
+
+// Die Bewegung aus der Datei auf die Knoten der Quelle, an den Zeiten der Quelle
+function reopened(B, M, source) {
+  const at = new Map(B.g.nodes.map((n, i) => [n.name, i])),
+    lost = M.nodes.filter(n => n.out && !at.has(n.out)).map(n => n.out);
+  if (lost.length) return { lost };
+  const [R] = readClips(B, [source.name], 60, source.times, true),
+    ids = M.nodes.map(n => at.get(n.out));
+  let way = 0,
+    turn = 0,
+    node = '';
+  const frames = source.frames.map((f, k) => {
+    const g = { ...f, p: [...f.p], W: [...f.W] };
+    M.nodes.forEach((n, i) => {
+      if (ids[i] === undefined) return;
+      const q = R.frames[k].nodes[ids[i]],
+        d = dist(q.p, f.p[i]),
+        a = qang(q.W, f.W[i]);
+      if (d / (0.005 * B.size) + a > way / (0.005 * B.size) + turn) node = n.out;
+      way = Math.max(way, d);
+      turn = Math.max(turn, a);
+      g.p[i] = q.p;
+      g.W[i] = q.W;
+    });
+    return g;
+  });
+  return { S: { ...source, frames }, way, turn, node };
+}
+
+// Re-open the bytes actually delivered. A clean source check does not imply
+// a clean sampled clip. Keep the two sets of findings separate.
+export function verifyFile(file, sources, spec = {}, model = null, log = console.log) {
+  const bytes = readFileSync(file);
+  const nodes = model?.nodes ?? model?.J ?? [];
+  const any = !!spec.file || isStrange('check', file, bytes);
+  const B = loadBody(bytes, spec);
+  let failed = false;
+  for (const source of sources) {
+    const name = source.name;
+    // Compare matching joint origins at the original sample times. The independent
+    // GLB checks below may use a finer grid and different contact criteria.
+    const [sampled] = readClips(B, [name], (source.frames.length - 1) / source.dur, source.times);
+    const matching = nodes.flatMap(n => {
+      const joint = B.J.find(j => j.out === n.out);
+      return joint && n.out ? [[n.i, joint.i]] : [];
+    });
+    if (
+      matching.length &&
+      sampled.frames.length === source.frames.length &&
+      Math.abs(sampled.dur - source.dur) < 1e-4
+    ) {
+      let worst = 0;
+      for (const [k, f] of sampled.frames.entries())
+        for (const [i, j] of matching) worst = Math.max(worst, dist(source.frames[k].p[i], f.p[j]));
+      log(
+        'GLB sample ' +
+          name +
+          ': ' +
+          matching.length +
+          ' joints, ' +
+          sampled.frames.length +
+          ' samples, maximum world position delta ' +
+          (1000 * worst).toFixed(3) +
+          'mm',
+      );
+    } else log('GLB sample ' + name + ': no common joint/time grid');
+    const asks = (source.clip?.expect ?? []).map(e => e.text ?? e.line);
+    let result, preview, how;
+    // Tier oder Maschine aus einer .rig: Welcher Knoten welches Teil ist, weiß die Quelle. Aus der Datei allein müsste man es raten,
+    // und eine freie Kiste gehört zu keiner Kette. Geprüft wird die Bewegung aus der Datei mit den Namen und Regeln der Quelle
+    const own = any && !spec.file && nodes.length && !model.external ? reopened(B, model, source) : null;
+    if (own?.S) {
+      how = 'source names, motion from the file';
+      result = check(model, own.S);
+      preview = times => sheet(model, own.S, ['side', 'front'], 3, times);
+      // Rutschende Füße und Sprünge sucht bei einem Tier dazu die Prüfung an der Datei selbst, mit 60 Bildern je Sekunde und ohne Vorwissen
+      if (model.beast) {
+        const [s] = readClips(B, [name]),
+          more = checkBody(B, s).problems.filter(p => /^(SLIDE|JUMP) /.test(p));
+        const n = result.problems.length + more.length;
+        if (more.length)
+          result = {
+            ...result,
+            text: `${result.text.replace(/^(OK|\d+ ISSUES?)/, `${n} ISSUE${n > 1 ? 'S' : ''}`)}\n  in the file at 60 frames a second:\n${more.map(p => '  ' + p).join('\n')}`,
+            problems: [...result.problems, ...more],
+          };
+      }
+      if (own.turn > 1 || own.way > 0.005 * B.size) {
+        failed = true;
+        log(
+          `GLB motion ${name}: ${own.node} is off by ${(100 * own.way).toFixed(1)}cm, ${own.turn.toFixed(1)}° against the source`,
+        );
+      }
+    } else if (any) {
+      if (own) {
+        failed = true;
+        log(`GLB nodes ${name}: missing in the file: ${own.lost.join(' ')}`);
+      }
+      const [s] = readClips(B, [name]);
+      s.clip = { expect: asks.map(line => ({ line, a: line.replace(/^hips\./, 'body.').split(/\s+/) })) };
+      result = checkBody(B, s);
+      preview = times => picture(B, s, ['side', 'front'], 3, times);
+    } else {
+      const { M, results } = checkBare(bytes, { clips: [name], asks, intentRows: source.clip?.poses?.rows });
+      result = results[0];
+      // Gesichtsformen: Was die Quelle rechnet, muss in der Datei stehen. Verglichen an den Zeiten der Quelle
+      const morph = (source.face?.tracks ?? []).filter(t => t.w);
+      if (morph.length) {
+        const R = rigOf(M),
+          tracks = R && kept(M.external, R, M.clips[0], source, true);
+        let worst = 0,
+          at = 0,
+          count = 0;
+        for (const { node, w } of morph) {
+          const actual = tracks?.find(t => t.node === node)?.w;
+          if (!actual || actual[0].length !== w[0].length) {
+            failed = true;
+            log(`GLB morph ${name}: the face shapes at node ${node} are missing in the file`);
+            continue;
+          }
+          count += w[0].length;
+          w.forEach((v, i) =>
+            v.forEach((x, j) => {
+              const d = Math.abs(x - actual[i][j]);
+              if (d > worst) {
+                worst = d;
+                at = source.times[i];
+              }
+            }),
+          );
+        }
+        // Der Export dünnt Schlüssel aus, 0,004 ist üblich. Ab 0,05 sähe man es
+        if (worst > 0.05) failed = true;
+        log(
+          `GLB morph ${name}: ${count} weights, max delta ${worst.toFixed(3)} at ${at.toFixed(2)}s${worst > 0.05 ? ' (limit 0.05)' : ''}`,
+        );
+      }
+      preview = times => sheet(M, solveAll(M)[0], ['side', 'front'], 3, times);
+    }
+    log(
+      'GLB CHECK ' +
+        name +
+        ' (reopened, ' +
+        (how ?? (any ? 'chain checks' : 'figure checks')) +
+        ', ' +
+        asks.length +
+        ' expectations)',
+    );
+    log(result.text);
+    if (!result.problems.length) continue;
+    failed = true;
+    const match = result.problems.map(p => /(?:at |t=)(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
+    const t = match ? +match[1] : source.dur / 2;
+    const path = file + '.' + name.replace(/[^\w-]/g, '_') + '.verify.png';
+    writeFileSync(path, preview([-0.05, 0, 0.05].map(d => Math.min(source.dur, Math.max(0, t + d)))));
+    log('GLB detail ' + path);
+  }
+  return failed;
+}

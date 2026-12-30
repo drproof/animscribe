@@ -1,0 +1,29 @@
+name Cat
+beast cat
+
+clip Sneak .95 loop
+gait walk head -22 sway 1.5
+clip Walk .75 loop
+gait walk
+clip Run .42 loop
+gait gallop
+
+clip Jump 1.6
+jump height .25 forward .7
+
+clip Paw 1.4
+swipe
+
+clip Sit_down 1.3
+sit
+
+clip Lie_down 2.2
+lie sleep
+
+clip Sleep 4 loop
+lie sleep stay
+
+clip Bat 1.8
+swipe sit taps 3
+clip Eat 6 loop
+eat

@@ -1,0 +1,20 @@
+name Wave and squat
+figure h 1.75 top #b5482f
+clip wave 2.4 loop
+plant foot.lr
+hips.x 0-2.4:.02
+arm.l 0-2.4:3,8,5
+elbow.l.flex 0-2.4:14
+arm.r 0-2.4:0,80,-85
+elbow.r.flex 0:65 .3:100 .6:65 .9:100 1.2:65 1.5:100 1.8:65 2.1:100 2.4:65
+head.turn 0:-8 1.2:-14 2.4:-8
+torso.turn 0:0 1.2:-5 2.4:0
+clip squat 3 loop
+plant foot.lr
+hips.y 0:-.01 1.2-1.7:-.40 3:-.01
+hips.z 0:0 1.2-1.7:-.16 3:0
+hips.flex 0:0 1.2-1.7:25 3:0
+torso.flex 0:0 1.2-1.7:18 3:0
+head.flex 0:0 1.2-1.7:-22 3:0
+ik hand.l 0:.24,.90,.05 1.2-1.7:.16,.92,.60 3:.24,.90,.05
+ik hand.r 0:-.24,.90,.05 1.2-1.7:-.16,.92,.60 3:-.24,.90,.05

@@ -1,0 +1,2176 @@
+// Aus der Posentabelle werden Bilder: Körper, Ketten, Wellen, Schritte für jede Zahl von Beinen, Schlängeln, Schwimmen, Fliegen.
+import {
+  D,
+  add,
+  sub,
+  mul,
+  dot,
+  cross,
+  len,
+  norm,
+  dist,
+  mix,
+  lerp,
+  clamp,
+  slerp,
+  qmul,
+  qinv,
+  qrot,
+  qnorm,
+  qaxis,
+  qfromto,
+} from '../math.js';
+import { nature } from './nature.js';
+import { curve, ease, smooth, hash } from './curves.js';
+import { reachTo } from './reach.js';
+import { placeOn } from './things.js';
+
+const Y = [0, 1, 0],
+  QI = [0, 0, 0, 1],
+  FPS = 60;
+
+// Welche Ketten ein Name meint: leg1.l, leg.lr, legs, leg*, wing
+export function pick(B, name, fail) {
+  const all = Object.values(B.chains);
+  if (B.chains[name]) return [B.chains[name]];
+  // Wer eine Rolle neu festlegt, darf den alten Namen weiter benutzen
+  const old = (/\.lr$/.test(name) ? ['l', 'r'].map(s => name.slice(0, -2) + s) : [name])
+    .map(n => B.chains[B.alias?.[n]])
+    .filter(Boolean);
+  if (old.length) return old;
+  const [, stem, side] = /^(.*?)(?:\.(l|r|lr))?$/.exec(name),
+    base = stem.replace(/s$/, ''),
+    L = all.filter(c => {
+      if (side && side !== 'lr' && c.side !== side) return false;
+      const n = c.name.replace(/\.[lr]$/, '');
+      return (
+        n === stem ||
+        (stem.endsWith('*') && n.startsWith(stem.slice(0, -1))) ||
+        (!c.sub && (n === base || (n.startsWith(base) && /^\d+$/.test(n.slice(base.length)))))
+      );
+    });
+  if (!L.length)
+    fail(`no chain "${name}", there are: ${all.map(c => c.name).join(' ')} (leg.lr = both, legs = all)`);
+  return L;
+}
+
+export function moveBody(B, spec, clip) {
+  const { J, fwd: F, left: X } = B,
+    fail = (ln, m) => {
+      throw new Error(`line ${ln}: ${m}`);
+    },
+    all = Object.values(B.chains),
+    size = B.size;
+  if (!clip.rows.length) fail(clip.ln, `clip ${clip.name} has no rows: \`poses\`, then \`0 rest\` ...`);
+  // Art und Charakter je Kette, das Letzte gilt
+  const words = new Map(all.map(c => [c, []]));
+  let bodyWords = [];
+  for (const q of [...spec.natures, ...clip.natures]) {
+    const who = q.who.length ? q.who : ['all'];
+    for (const n of who) {
+      if (n === 'all' || n === 'body') bodyWords = q.words;
+      for (const c of n === 'all'
+        ? all
+        : n === 'body'
+          ? all.filter(k => k.kind === 'spine')
+          : pick(B, n, m => fail(q.ln, m)))
+        words.set(c, q.words);
+    }
+  }
+  const NB = nature(bodyWords),
+    soft = c => (/^tentacle/.test(c.kind) ? ['fluid'] : []),
+    NC = new Map(
+      all.map(c => {
+        const w = words.get(c),
+          own = w.length ? w : bodyWords;
+        return [c, nature(own.some(x => /^(mech|organic|fluid)/.test(x)) ? own : [...soft(c), ...own])];
+      }),
+    );
+  const pivot = B.legs.length
+      ? mul(
+          B.legs.reduce((a, c) => add(a, J[c.joints[0]].rest), [0, 0, 0]),
+          1 / B.legs.length,
+        )
+      : B.line.length > 1 && !J.some(j => j.trunk && j.i !== B.body)
+        ? J[B.body].rest
+        : mul(
+            B.line.reduce((a, i) => add(a, J[i].rest), [0, 0, 0]),
+            1 / B.line.length,
+          ),
+    c0 = [pivot[0], 0, pivot[2]];
+
+  // `tentacle1.to=Kiste` wird zu Zahlen: der nächste Punkt des Dings, von da gesehen, wo der Körper in dieser Zeile steht
+  const overs = new Set(),
+    grabs = [];
+  if (clip.rows.some(r => r.on)) {
+    let at = [0, 0],
+      face = 0;
+    clip = {
+      ...clip,
+      rows: clip.rows.map(r => {
+        at = r.at ?? at;
+        face = r.face?.[0] ?? face;
+        if (!r.on) return r;
+        const v = { ...r.v },
+          q = qaxis(Y, face),
+          o = add(add(c0, mul(X, (at[0] ?? 0) / 100)), mul(F, (at[1] ?? 0) / 100));
+        for (const { k, v: name } of r.on)
+          for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
+            // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
+            overs.add(c);
+            const root = J[c.joints[0]].rest,
+              from = add(add(o, qrot(q, [root[0] - c0[0], 0, root[2] - c0[2]])), [0, root[1], 0]),
+              thick = thickAt(B, c);
+            let p = placeOn(B, name, from, thick);
+            // Berührt wird das Ding dort, wo das letzte Glied herkommt, nicht dort, wo die Wurzel der Kette es sieht:
+            // Eine Kette im Bogen kam sonst schräg an und steckte mit der Seite im Ding. Von dort her nähert sie sich auch
+            if (p && !/\.top$/.test(name)) {
+              const f = { p: J.map(j => add(o, qrot(q, sub(j.rest, c0)))), W: J.map(() => q) },
+                e = c.joints.length - 1,
+                far = sub(p, f.p[c.joints[0]]),
+                arm = sub(c.tip, root),
+                side = c.side === 'r' ? -1 : c.side || arm[2] * far[0] - arm[0] * far[2] >= 0 ? 1 : -1;
+              let wrist = from;
+              for (let n = 0; n < 3; n++) {
+                const W = reachTo(B, c, f, p, { side, low: B.floor, over: true });
+                wrist = c.joints
+                  .slice(1)
+                  .reduce(
+                    (a, j, k) => add(a, qrot(W[k], sub(J[j].rest, J[c.joints[k]].rest))),
+                    f.p[c.joints[0]],
+                  );
+                const g = placeOn(B, name, e ? wrist : from, thick);
+                if (dist(g, p) < 1e-4 * B.size) break;
+                p = g;
+              }
+              const d = sub(wrist, p);
+              if (len(d) > 1e-6)
+                grabs.push({ c, p, out: norm(add(norm(d), mul(Y, Math.max(0, d[1] / len(d))))) });
+            }
+            if (!p)
+              fail(
+                r.ln,
+                `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
+              );
+            v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
+          }
+        return { ...r, v };
+      }),
+    };
+  }
+  const wings = all.filter(c => !c.sub && c.kind === 'wing'),
+    style =
+      clip.go?.kind ??
+      (B.legs.length
+        ? 'walk'
+        : !B.lies && wings.length
+          ? 'fly'
+          : !B.lies || all.some(c => c.kind === 'fin')
+            ? 'swim'
+            : B.line.length >= 5
+              ? 'slither'
+              : 'glide');
+  const rows = timed(B, clip, NB, fail, walkTime, reachTime),
+    dur = rows.at(-1).t;
+  if (!(dur > 0)) fail(rows.at(-1).ln, 'the last row sets the length: give it a time above 0');
+  const N = Math.max(2, Math.round(dur * FPS)),
+    times = Array.from({ length: N + 1 }, (_, i) => (i / N) * dur),
+    loop = clip.loop;
+
+  // Endet der Clip mit `hold`, ist die Figur am Schluss wirklich ruhig: Atmen, Wellen und Nachziehen klingen vorher aus
+  let last = rows.length - 1;
+  while (last > 0 && rows[last].hold && !Object.keys(rows[last].v).length) last--;
+  const rests = dur - rows[last].t,
+    still = rests > 0.4 ? dur - Math.min(0.35, 0.4 * rests) : dur;
+
+  // Spalten zu Kurven
+  const keyed = {},
+    put = (k, r, i, v) => ((keyed[k] ??= rows.map(q => ({ t: q.t, hit: q.hit, v: null })))[i].v = v);
+  // Vorn und hinten heißt an einem Rückgrat: Richtung Kopf, Richtung Schwanz
+  const part = (c, p) =>
+    p === '.front'
+      ? dot(c.along, F) >= 0
+        ? '.end'
+        : '.base'
+      : p === '.back'
+        ? dot(c.along, F) >= 0
+          ? '.base'
+          : '.end'
+        : (p ?? '');
+  const val = (r, i) => {
+    const out = {};
+    for (const [k, v] of Object.entries(r.v)) {
+      const m = /^(.*?)(\.(?:curl|tip|to|base|mid|end|front|back))?$/.exec(k);
+      if (m[1] === 'body') out.body = v;
+      else for (const c of pick(B, m[1], q => fail(r.ln, q))) out[c.name + part(c, m[2])] = v;
+    }
+    for (const { w, who, k } of r.words) {
+      if (w === 'crouch' || w === 'rise') {
+        // Wer flach liegt, duckt sich bis auf den Boden, nicht hinein
+        const h =
+          100 * (w === 'crouch' ? -Math.min(0.38 * B.tall, bellyOf(B, B.lies).clear) : 0.12 * B.tall) * k;
+        out.body = [...(out.body ?? [])];
+        for (let q = 0; q < 6; q++) out.body[q] ??= 0;
+        out.body[1] += h;
+      } else {
+        const L = who
+          ? pick(B, who, q => fail(r.ln, q))
+          : all.filter(c => !c.sub && /^(wing|fin|tentacle|arm|tail)/.test(c.kind));
+        for (const c of L) {
+          if (w === 'curl') out[c.name + '.curl'] = [(out[c.name + '.curl']?.[0] ?? 0) + 180 * k];
+          else
+            out[c.name] = add3(
+              out[c.name],
+              c.mid
+                ? [0, w === 'spread' ? 25 * k : -25 * k]
+                : [w === 'spread' ? 10 * k : -75 * k, w === 'spread' ? 22 * k : -12 * k],
+            );
+        }
+      }
+    }
+    void i;
+    return out;
+  };
+  let prev = {},
+    at = [0, 0],
+    face = 0;
+  const base = [];
+  rows.forEach((r, i) => {
+    const v = r.hold ? { ...prev, ...val(r, i) } : val(r, i);
+    prev = v;
+    for (const [k, x] of Object.entries(v)) put(k, r, i, x);
+    at = r.at ? [r.at[0] ?? 0, r.at[1] ?? 0] : at;
+    face = r.face ? r.face[0] : face;
+    base.push({ t: r.t, at, face });
+  });
+  const chan = {};
+  for (const [k, L] of Object.entries(keyed)) {
+    const name = k.replace(/\.(curl|tip|to|base|mid|end)$/, ''),
+      kind = k.slice(name.length + 1),
+      n = Math.max(...L.map(q => q.v?.length ?? 0)),
+      C = B.chains[name],
+      // Ein Fuß holt nicht nach unten aus, dort ist der Boden
+      own =
+        name === 'body'
+          ? NB
+          : C.ground && (kind === 'tip' || kind === 'to')
+            ? { ...NC.get(C), ant: 0, over: 0 }
+            : NC.get(C),
+      cmAxis = name === 'body' ? 3 : kind === 'tip' || kind === 'to' ? 3 : 0;
+    const vs = Array.from({ length: n }, (_, q) => {
+      const K = L.map((x, i) => {
+        let v = x.v?.[q];
+        // Ein Ort in der Welt hat keinen Ruhewert: davor und danach gilt der nächste genannte, das Gewicht blendet
+        if (v === undefined && kind === 'to')
+          v = (
+            L.slice(i).find(o => o.v) ??
+            L.slice(0, i)
+              .reverse()
+              .find(o => o.v)
+          )?.v[q];
+        return { t: x.t, hit: x.hit, v: v ?? 0 };
+      });
+      return curve(K, own, {
+        big: q < cmAxis ? 6 * size : 12,
+        plain: kind === 'to',
+        arc: name === 'body' && q === 1 ? 12 * B.tall : 0,
+        size,
+        // Ein Bein, das auf dem Boden steht, schlägt auf den Boden: Es läuft nicht aus, sonst drückt es sich hinein
+        impact: !!C?.ground,
+        // Der Rumpf ist schwer: Vor dem Ducken oder Vorschnellen holt er höchstens mit gut einem halben g aus, in cm oder Grad je s²
+        // Ein Glied ist leichter, an seiner Spitze sind es höchstens 3 g: Ein langer Flügel zuckt nicht wie ein kurzer Kopf
+        most:
+          name === 'body'
+            ? q < 3
+              ? 600
+              : 700
+            : kind === 'to'
+              ? 0
+              : kind === 'tip'
+                ? 2900
+                : 1700 / Math.max(0.05, len(sub(C.tip, J[C.joints[0]].rest))),
+      });
+    });
+    const has = curve(
+      L.map(x => ({ t: x.t, v: x.v ? 1 : 0 })),
+      { ...own, kind: 'organic' },
+      { plain: true },
+    );
+    chan[k] = { v: t => vs.map(f => f(t)), w: t => clamp(has(t), 0, 1) };
+  }
+  const calmN = { ...NB, ant: 0, over: 0 },
+    go = [0, 1].map(q =>
+      curve(
+        base.map(b => ({ t: b.t, v: b.at[q] / 100 })),
+        calmN,
+        { plain: true, walk: true },
+      ),
+    ),
+    turn = curve(
+      base.map(b => ({ t: b.t, v: b.face })),
+      calmN,
+      { plain: true },
+    ),
+    ground = t => {
+      const q = qaxis(Y, turn(t)),
+        o = add(add(c0, mul(X, go[0](t))), mul(F, go[1](t)));
+      return { q, o, put: p => add(o, qrot(q, [p[0] - c0[0], p[1], p[2] - c0[2]])) };
+    };
+  // Wann die Figur unterwegs ist
+  const moves = [];
+  for (let i = 1; i < base.length; i++) {
+    const [p, q] = [base[i - 1], base[i]],
+      d = Math.hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) / 100,
+      a = Math.abs(q.face - p.face);
+    if (d < 0.004 * size && a < 1) continue;
+    const last = moves.at(-1);
+    if (last && Math.abs(last.b - p.t) < 1e-6) {
+      last.b = q.t;
+      last.way += d;
+      last.turn += a;
+    } else moves.push({ a: p.t, b: q.t, way: d, turn: a });
+  }
+  const bodyKeys = chan.body?.v ?? (() => []),
+    // So hoch springt der Körper, dass kein Bein mehr am Boden bleibt
+    high = m => times.some(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.22 * B.tall);
+  for (const m of moves) {
+    m.hop = B.legs.length && high(m);
+    m.least = m.hop ? 0 : walkTime(m.way, m.turn);
+  }
+  // `go walk speed 120`: auf der Stelle, für Spiele, die die Figur selbst verschieben
+  let belt = null;
+  const tread = (clip.go?.speed ?? 0) / 100;
+  const laid = B.lies && !tread;
+  if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
+  if (tread && moves.length) fail(clip.go.ln, '`speed` keeps it in place: leave out `at` and `face`');
+  const amount = t => {
+      if (tread) return 1;
+      // Wie sehr sie gerade unterwegs ist, 0 bis 1
+      let v = 0;
+      for (const m of moves) {
+        if (m.still) continue;
+        const r = Math.min(0.35, 0.3 * (m.b - m.a));
+        v = Math.max(v, smooth(clamp((t - m.a) / r, 0, 1)) * smooth(clamp((m.b - t) / r, 0, 1)));
+      }
+      return v;
+    },
+    steps = plan(),
+    root = Math.sqrt(size),
+    edge = t => (loop ? 1 : smooth(clamp(t / 0.4, 0, 1)) * smooth(clamp((still - t) / 0.4, 0, 1))),
+    // In einer Schleife muss jede Schwingung aufgehen
+    hz = f => (loop ? Math.max(1, Math.round(f * dur)) / dur : f);
+
+  // Kleinster Abstand zweier Beinreihen
+  function apartRows(L) {
+    const Z = [...new Set(L.map(c => Math.round(100 * dot(c.foot, F))))].sort((a, b) => a - b),
+      gap = Z.slice(1)
+        .map((z, k) => z - Z[k])
+        .filter(d => d > 3 * size);
+    return gap.length ? Math.min(...gap) / 100 : Infinity;
+  }
+  // Wie viele Schritte es für einen Weg braucht und welches Bein wann dran ist
+  function gait(way, T, far = way) {
+    const L = B.legs,
+      rows = new Set(L.filter(c => c.ring === undefined).map(c => c.row)).size,
+      most = 2.3 / Math.sqrt(Math.max(0.05, B.tall)) / (NB.kind === 'mech' ? 1.5 : 1),
+      // Ein kleines Tier mit hohem Tempo trabt, sonst wären es zu viele hastige Schritte
+      fast = (far / T) ** 2 / (9.8 * Math.max(0.05, B.tall)) > 0.08,
+      soft = L.some(c => c.kind === 'tentacle'),
+      trot = style === 'trot' || (rows === 2 && fast && !clip.go),
+      // Reihen von Beinen kommen sich nicht in die Quere
+      room = (rows > 2 ? 0.8 : 0.85) * apartRows(L),
+      long = clip.go?.stride
+        ? clip.go.stride / 100
+        : Math.min(
+            room,
+            (soft ? 0.55 : style === 'hop' ? 1.3 : trot ? 1 : 0.92) *
+              Math.sqrt(B.tall * 0.95 * L[0].len) *
+              clamp(NB.pace, 0.7, 1.15),
+          ),
+      // Vom Stand in den Stand: Ein einziger großer Schritt je Bein wäre ein Satz
+      // Nach dem Anlaufen ist er schneller als im Mittel, dort sind die Schritte am längsten
+      top = far / (1 - clamp(0.4 / T, 0.1, 0.5)) + 1.9 * (way - far),
+      want = Math.max(
+        way > 0.55 * long ? 2 : 1,
+        Math.ceil(way / long - 0.1),
+        Math.ceil(top / (1.15 * long) - 0.3),
+      ),
+      n = clip.go?.rate
+        ? Math.max(1, Math.round(clip.go.rate * T))
+        : clamp(want, 1, Math.max(1, Math.floor(most * T))),
+      // Schwungphase: wer langsam und schwer geht, lässt mehr Beine stehen
+      swing =
+        style === 'hop'
+          ? 0.5
+          : L.length < 3
+            ? 0.42
+            : trot
+              ? 0.45
+              : rows >= 3
+                ? 0.42
+                : clamp(0.3 * NB.pace, 0.28, 0.34);
+    L.filter(c => c.ring !== undefined).forEach((c, k) => (c.ix = k));
+    const phase = c => {
+      // Beim Hüpfen gehen alle zusammen, die hinteren einen Hauch später
+      if (style === 'hop') return c.ring !== undefined ? 0 : 0.05 * c.row;
+      if (c.ring !== undefined) return ((c.ix ?? 0) * (L.length % 2 ? 2 / L.length : 0.5)) % 1;
+      const k = rows - 1 - c.row,
+        side = c.side === 'r' ? 0.5 : 0;
+      if (rows === 1) return side;
+      if (rows === 2) return (side + k * (trot ? 0.5 : 0.25)) % 1;
+      // Sechs und mehr Beine: benachbarte wechseln sich ab, bei sehr vielen läuft eine Welle nach vorn
+      return (side + k * (rows > 4 ? 0.22 : 0.5)) % 1;
+    };
+    return { n, want, swing, phase, top, long };
+  }
+  // Wie lange ein Weg dauert, damit kein Bein hetzen muss
+  function walkTime(way, turned = 0) {
+    if (!way && !turned) return 0;
+    const L = B.legs,
+      T0 = way / (0.42 * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
+    if (!L.length || !/^(walk|trot|hop)$/.test(style)) return T0;
+    const all = way + turned * D * footReach(),
+      // Ein Bein schwingt wie ein Pendel: lange Beine langsamer
+      least = (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25);
+    let T = Math.max(T0, 0.2);
+    for (let k = 0; k < 140; k++) {
+      const { n, want, swing, phase, top } = gait(all, T, way),
+        ph = L.map(phase),
+        P = T / (n - 1 + Math.max(...ph) - Math.min(...ph) + swing + (style === 'hop' ? 0.4 : 0));
+      const quick = top / T / swing > 1.35 * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
+      if (!quick && P * swing >= least && (n >= want || clip.go?.rate)) break;
+      T *= 1.05;
+    }
+    return T;
+  }
+  // Wie lange eine Kette bis zu einem Ort braucht: nach Weg und danach, wie weit sie sich dafür einrollt
+  function reachTime(name, v, from, ln) {
+    let T = 0;
+    for (const c of pick(B, name.slice(0, -3), m => fail(ln, m))) {
+      const root = J[c.joints[0]].rest,
+        a = from ? spot(from) : c.tip,
+        b = spot(v),
+        curl = p => clamp(1 - dist(root, p) / c.len, 0, 1);
+      T = Math.max(T, dist(a, b) / size / 0.9, 0.9 * Math.abs(curl(b) - curl(a)));
+    }
+    return (T * Math.sqrt(size)) / NB.pace;
+  }
+  function footReach() {
+    return Math.max(...B.legs.map(c => len(sub([c.foot[0], 0, c.foot[2]], c0))));
+  }
+  // Schritte für jede Zahl von Beinen
+  // So hoch geht ein Sprung, der so lange dauert
+  function rise(t) {
+    return Math.min(0.5 * B.tall, 0.85 * ((9.8 * t * t) / 8)) * clamp(NB.bounce, 0.7, 1.4);
+  }
+  function plan() {
+    const L = B.legs,
+      out = new Map(L.map(c => [c, []])),
+      own = clip.lines.filter(q => q.type === 'step');
+    if (own.length) {
+      for (const q of own)
+        for (const c of pick(B, q.who, m => fail(q.ln, m))) {
+          if (!c.ground) fail(q.ln, `${c.name} does not stand on the ground`);
+          out.get(c).push({
+            a: q.a,
+            b: q.b,
+            up: (q.up ?? 0) / 100 || null,
+            to: q.to
+              ? add(add(c.foot, mul(X, q.to[0] / 100)), mul(F, (q.to[1] ?? 0) / 100))
+              : ground(q.b).put(c.foot),
+            q: qaxis(Y, turn(q.b)),
+          });
+        }
+      for (const S of out.values()) S.sort((a, b) => a.a - b.a);
+      return out;
+    }
+    if (!L.length || !/^(walk|trot|hop)$/.test(style)) return out;
+    const reach = footReach();
+    if (tread) {
+      const g = gait(tread * dur, dur);
+      belt = { ...g, rise: rise((dur / g.n) * g.swing), P: dur / g.n, long: (tread * dur) / g.n };
+      return out;
+    }
+    for (const m of moves) {
+      if (m.hop) continue;
+      const T = m.b - m.a,
+        { n, swing, phase, long } = gait(m.way + m.turn * D * reach, T, m.way);
+      // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
+      if (style !== 'hop' && m.way < Math.min(0.12 * long, 0.04 * size) && m.turn < 6) {
+        m.still = true;
+        continue;
+      }
+      const ph = L.map(phase),
+        first = Math.min(...ph),
+        last = Math.max(...ph) - first,
+        // Vor dem ersten Sprung geht sie in die Knie
+        lead = style === 'hop' ? 0.4 : 0,
+        P = T / (n - 1 + last + swing + lead);
+      m.P = P;
+      m.phase = c => phase(c) - first;
+      m.rise = rise(P * swing);
+      m.n = n;
+      L.forEach((c, i) => {
+        const S = [];
+        for (let k = 0; k < n; k++) {
+          const a = m.a + P * (k + ph[i] - first + lead),
+            b = a + P * swing,
+            when = k === n - 1 ? m.b : Math.min(m.b, b + (P * (1 - swing)) / 2);
+          S.push({ a, b, up: null, to: ground(when).put(c.foot), q: qaxis(Y, turn(when)) });
+        }
+        // Winzige Schritte tippeln nur. Der Fuß wartet, bis sich ein Schritt lohnt: beim Anlaufen, beim Auslaufen und innen in einer Kurve.
+        // Ans Ziel kommt er immer: Ist der letzte Schritt zu klein, geht schon der davor bis dorthin
+        const keep = [];
+        let p = out.get(c).at(-1)?.to ?? c.foot;
+        S.forEach((q, k) => {
+          const last = k === n - 1,
+            tiny = dist(q.to, p) < 0.3 * long,
+            // Warten kann er nur, solange ihm der Körper bis zum nächsten Schritt nicht davonläuft
+            waits = !last && dist(ground(S[k + 1].a).put(c.foot), p) < 0.5 * long;
+          if (style === 'hop' || !tiny || (last ? !keep.length : !waits)) {
+            keep.push(q);
+            p = q.to;
+          } else if (last) {
+            // Der längere Schritt bekommt auch länger Zeit: bis dorthin, wo der gesparte geendet hätte
+            const w = keep.at(-1),
+              from = keep.at(-2)?.to ?? out.get(c).at(-1)?.to ?? c.foot,
+              longer = dist(q.to, from) / Math.max(1e-6, dist(w.to, from));
+            Object.assign(w, { to: q.to, q: q.q, b: Math.min(q.b, w.a + (w.b - w.a) * Math.max(1, longer)) });
+          }
+        });
+        out.get(c).push(...keep);
+      });
+    }
+    return out;
+  }
+  const lift = c =>
+      clip.go?.lift
+        ? clip.go.lift / 100
+        : 0.16 * Math.sqrt(Math.min(B.tall, c.len) * c.len) * NB.lift +
+          (style === 'hop' ? (belt?.rise ?? moves.find(m => m.rise)?.rise ?? 0) : 0),
+    // Erst hoch, dann nach vorn, sonst schleift er
+    high1 = u =>
+      NB.kind === 'mech'
+        ? smooth(clamp(u / 0.25, 0, 1)) * smooth(clamp((1 - u) / 0.25, 0, 1))
+        : // Er setzt weich auf, sonst schnappt ein gestrecktes Knie
+          Math.sin(Math.PI * u ** 0.85) ** (2 + 0.5 * u),
+    // Ab wann im Schwung der Fuß frei über dem Boden ist
+    free = new Map(),
+    clear = (c, h) => {
+      const k = c.name + h.toFixed(4);
+      if (!free.has(k)) {
+        const low = Math.min(0.01 * size, 0.03 * c.len) * 1.3;
+        let u = 0.05;
+        while (u < 0.3 && h * high1(u) < low) u += 0.01;
+        let e = 1;
+        while (e > 0.75 && h * high1(e) < low) e -= 0.01;
+        free.set(k, [u, 0.6 * e + 0.4]);
+      }
+      return free.get(k);
+    },
+    swung = (u, c, h) => {
+      const [a, b] = clear(c, h);
+      return NB.kind === 'mech'
+        ? smooth(clamp((u - Math.max(0.2, a)) / (0.8 - Math.max(0.2, a)), 0, 1))
+        : ease(clamp((u - a) / (b - a), 0, 1));
+    },
+    // Wo der Fuß steht oder gerade schwingt
+    foot = (c, t) => {
+      if (belt) {
+        // Der Boden läuft unter ihr durch
+        const x = (((t / belt.P - belt.phase(c)) % 1) + 1) % 1,
+          half = 0.5 * belt.long * (1 - belt.swing),
+          swings = x < belt.swing,
+          u = swings ? x / belt.swing : 0,
+          z = swings
+            ? half * (2 * swung(u, c, lift(c)) - 1)
+            : half * (1 - (2 * (x - belt.swing)) / (1 - belt.swing)),
+          air = swings ? high1(u) : 0;
+        return {
+          p: add(add(c.foot, mul(F, z)), mul(Y, lift(c) * air)),
+          q: QI,
+          air,
+          u,
+          h: lift(c) * air,
+          on: !swings,
+        };
+      }
+      const S = steps.get(c);
+      let p = c.foot,
+        q = QI,
+        air = 0,
+        u = 0;
+      for (const s of S) {
+        if (t >= s.b) [p, q] = [s.to, s.q];
+        else if (t > s.a) {
+          u = (t - s.a) / (s.b - s.a);
+          const up = s.up ?? lift(c),
+            e = swung(u, c, up),
+            // Nur wer vorwärts geht, rollt über die Zehen ab
+            go = sub(s.to, p),
+            roll = len(go) > 1e-6 ? clamp(dot(norm(go), qrot(s.q, F)), 0, 1) : 0;
+          air = high1(u);
+          return {
+            p: add(mix(p, s.to, e), mul(Y, up * air)),
+            q: slerp(q, s.q, e),
+            air,
+            u,
+            h: up * air,
+            roll,
+            on: false,
+          };
+        } else break;
+      }
+      // Wer ohne Schritte woanders hinkommt, etwa im Sprung, landet dort
+      const hop = [...moves].reverse().find(m => m.hop && t > m.a);
+      if (hop && !S.some(s => s.a >= hop.a && t > s.a)) {
+        // Erst wenn der Körper sich hebt, lösen sich die Füße. Kommt er unterwegs herunter, landen sie dort und bleiben stehen, bis er
+        // wieder abhebt: Jeder Flug hat seinen Absprung und seine Landung. Vorher glitten sie vom ersten Absprung bis zur letzten
+        // Landung durch und rutschten bei jedem Aufsetzen dazwischen über den Boden
+        const flights = (hop.flights ??= (() => {
+            const R = [];
+            for (const x of times) {
+              if (x < hop.a || x > hop.b || (bodyKeys(x)[1] ?? 0) / 100 <= 0.12 * B.tall) continue;
+              if (R.length && x - R.at(-1)[1] < 0.08) R.at(-1)[1] = x;
+              else R.push([x, x]);
+            }
+            return R.length ? R : [[hop.a, hop.b]];
+          })()),
+          n = flights.findIndex(r => t <= r[1]),
+          // Zwischen zwei Flügen stehen sie dort, wo der Körper in der Mitte dieser Zeit ist
+          stand = k =>
+            k <= 0
+              ? ground(hop.a)
+              : k >= flights.length
+                ? ground(hop.b)
+                : ground((flights[k - 1][1] + flights[k][0]) / 2),
+          [a, b] = n < 0 ? [stand(flights.length), stand(flights.length)] : [stand(n), stand(n + 1)],
+          k = n < 0 ? 1 : smooth(clamp((t - flights[n][0]) / (flights[n][1] - flights[n][0] || 1), 0, 1));
+        p = mix(a.put(c.foot), b.put(c.foot), k);
+        q = slerp(a.q, b.q, k);
+      }
+      return { p, q, air, u, on: true };
+    };
+
+  // Der Winkel jeder Kette, auf ihre Knochen verteilt
+  const dirs = new Map(
+    all.map(c => {
+      const d = c.along,
+        out = c.mid || !c.side ? X : mul(X, c.side === 'l' ? 1 : -1),
+        flat = Math.abs(d[1]) > 0.8,
+        v1 = c.mid || (c.kind === 'spine' && !c.side) ? X : F,
+        away = c.ring !== undefined ? norm(sub([c.tip[0], 0, c.tip[2]], c0)) : out,
+        v2 = flat ? (c.mid ? mul(F, d[1] > 0 ? -1 : 1) : away) : Y,
+        ax = v => {
+          const a = cross(d, v);
+          return len(a) > 0.05 ? norm(a) : norm(cross(d, Math.abs(d[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1]));
+        };
+      // Bei einem Ring heißt die erste Zahl: gegen den Uhrzeigersinn herum
+      if (c.axis) {
+        const up = Math.abs(dot(c.axis, X)) < 0.9 ? mul(X, -1) : Y;
+        return [c, { side: c.axis, up, twist: cross(c.axis, up) }];
+      }
+      return [c, { side: ax(c.ring !== undefined ? cross(Y, away) : v1), up: ax(v2), twist: d }];
+    }),
+  );
+  const parts = c => {
+      const n = c.joints.length;
+      if (/^(leg|arm|wing|fin)$/.test(c.kind)) {
+        const g = c.joints.map((_, k) => 0.42 ** k),
+          s = g.reduce((a, b) => a + b, 0);
+        return g.map(v => v / s);
+      }
+      return Array(n).fill(1 / n);
+    },
+    share = new Map(all.map(c => [c, parts(c)])),
+    along = new Map(
+      all.map(c => {
+        let s = 0;
+        return [c, c.joints.map((i, k) => (s += k ? dist(J[i].rest, J[c.joints[k - 1]].rest) : 0))];
+      }),
+    );
+  // Wellen, die jemand schreibt, und die, die eine Art von selbst hat
+  const waves = [];
+  for (const q of clip.lines) {
+    if (q.type === 'step') continue;
+    for (const c of pick(B, q.who, m => fail(q.ln, m))) {
+      const n = NC.get(c),
+        many = c.joints.length >= 5;
+      waves.push({
+        c,
+        type: q.type,
+        dir: q.dir,
+        amp: q.amp ?? (q.type === 'flap' ? 38 : n.kind === 'fluid' ? 35 : 22),
+        rate: hz(
+          q.rate ?? (q.type === 'flap' ? 2.4 / Math.sqrt(Math.max(0.1, 2 * c.len)) : (n.freq * 0.6) / root),
+        ),
+        waves: q.waves ?? (many ? 1 : 0.3),
+        a: q.a ?? 0,
+        b: q.b ?? dur,
+        ends: q.a === undefined && loop,
+      });
+    }
+  }
+  const speed = t => {
+    if (tread) return tread;
+    const h = 0.03,
+      [a, b] = [Math.max(0, t - h), Math.min(dur, t + h)];
+    return Math.hypot(go[0](b) - go[0](a), go[1](b) - go[1](a)) / (b - a);
+  };
+  if (style === 'fly' && (moves.length || clip.go) && !waves.some(w => w.type === 'flap'))
+    for (const c of wings)
+      waves.push({
+        c,
+        type: 'flap',
+        dir: 'up',
+        amp: clip.go?.amp ?? 38,
+        rate: hz(clip.go?.rate ?? (2.4 * NB.pace ** 0.5) / Math.sqrt(Math.max(0.1, 2 * c.len))),
+        waves: 0.3,
+        a: 0,
+        b: dur,
+        ends: true,
+      });
+  for (const c of all) {
+    const n = NC.get(c);
+    if (!n.wave || !clip.life || waves.some(w => w.c === c) || (c.ground && c.kind === 'leg')) continue;
+    waves.push({
+      c,
+      type: 'wave',
+      dir: hash(c.name) > 0.5 || c.mid ? 'side' : 'up',
+      amp: n.wave * 1.6 * clip.life,
+      rate: hz((0.45 * n.pace) / root),
+      waves: 0.9,
+      a: 0,
+      b: dur,
+      ends: false,
+      own: true,
+    });
+  }
+  const fade = (w, t) => {
+      const r = Math.min(0.35 / Math.max(0.3, w.rate), 0.4 * (w.b - w.a));
+      return w.ends
+        ? 1
+        : loop && w.a <= 0 && w.b >= dur
+          ? 1
+          : smooth(clamp((t - w.a) / r, 0, 1)) * smooth(clamp((w.b - t) / r, 0, 1));
+    },
+    small = (c, t) => {
+      // Atmen und kleine Regungen, je Kette anders
+      const n = NC.get(c),
+        k = n.idle * clip.life * edge(t);
+      if (!k) return [0, 0, 0];
+      const h = hash(c.name),
+        a =
+          { head: 1.6, tail: 4, tentacle: 4, wing: 1.2, fin: 6, arm: 1.2, spine: 0.7, bit: 2.5 }[c.kind] ?? 0,
+        s = (f, p) => Math.sin(2 * Math.PI * (hz((f * n.pace ** 0.5) / root) * t + p));
+      let x = [a * (0.7 * s(0.31, h) + 0.4 * s(0.53, 2.3 * h)), 0.6 * a * s(0.24, 0.3 + h), 0];
+      if (n.twitch && /^(head|tail|bit)$/.test(c.kind))
+        for (let q = 0; q < 2; q++) {
+          // Kurzes Zucken in unregelmäßigen Abständen
+          const P = 0.9 + 0.7 * q,
+            m = Math.floor(t / P),
+            z = hash(c.name + m + q),
+            u = (t - (m + 0.6 * z) * P) / 0.16;
+          if (u > 0 && u < 1) x[q] += n.twitch * (z > 0.5 ? 1 : -1) * Math.sin(Math.PI * u) ** 2;
+        }
+      if (c.kind === 'head' && n.tilt) x = [x[0], x[1], n.tilt * s(0.4, 0.1)];
+      return x.map(v => v * k);
+    };
+  // Verzögerung entlang der Kette. Am Ende des Clips kommt alles an
+  const late = (c, k, t) => {
+    const n = NC.get(c),
+      d = Math.min((n.lag * along.get(c)[k]) / root, n.kind === 'fluid' ? 0.6 : 0.22);
+    return t - d * (loop ? 1 : smooth(clamp((still - t) / (3 * d + 0.12), 0, 1)));
+  };
+  const wrap = t => (loop ? ((t % dur) + dur) % dur : Math.max(0, t));
+
+  // Nur ein Stück der Kette: Anfang, Mitte oder Ende
+  function zone(z, n) {
+    const mid = { base: 0.18, mid: 0.5, end: 0.82 }[z],
+      g = Array.from(
+        { length: n },
+        (_, k) => Math.max(0, 1 - Math.abs((n > 1 ? (k + 0.5) / n : mid) - mid) / 0.26) + 1e-6,
+      ),
+      s = g.reduce((a, b) => a + b, 0);
+    return g.map(v => v / s);
+  }
+  function bends(c, t) {
+    const A = dirs.get(c),
+      P = share.get(c),
+      n = c.joints.length,
+      keys = chan[c.name],
+      curl = chan[c.name + '.curl'],
+      nat = NC.get(c),
+      calm = small(c, t),
+      droop = c.kind === 'head' ? nat.droop * edge(t) : 0,
+      mine = waves.filter(w => w.c === c),
+      zones = ['base', 'mid', 'end']
+        .filter(z => chan[c.name + '.' + z])
+        .map(z => [chan[c.name + '.' + z], zone(z, n)]);
+    return c.joints.map((_, k) => {
+      if (c.kind === 'prop' || (c.axis && k !== c.pivot)) return QI;
+      const tk = wrap(late(c, k, t)),
+        v = keys ? keys.v(tk) : [];
+      const shareAtJoint = c.axis ? 1 : P[k];
+      let a = ((v[0] ?? 0) + calm[0]) * shareAtJoint,
+        b = ((v[1] ?? 0) + calm[1] - droop) * shareAtJoint,
+        tw = ((v[2] ?? 0) + calm[2]) * shareAtJoint;
+      for (const [w, at] of zones) {
+        const v = w.v(tk),
+          g = at[k];
+        a += (v[0] ?? 0) * g;
+        b += (v[1] ?? 0) * g;
+        tw += (v[2] ?? 0) * g;
+      }
+      if (curl) b += (curl.v(tk)[0] ?? 0) * ((0.6 + (0.8 * (k + 0.5)) / n) / n);
+      for (const w of mine) {
+        const f = fade(w, t);
+        if (!f) continue;
+        if (w.type === 'flap') {
+          // Abschlag schneller als Aufschlag, die Spitze hinkt nach
+          const x = 2 * Math.PI * (w.rate * t - (0.16 * k) / Math.max(1, n - 1)),
+            y = Math.sin(x + 0.35 * Math.sin(x)),
+            r = n > 1 ? ([0.62, 0.38][k] ?? 0.3) : 1;
+          b += f * w.amp * y * r;
+          a += f * 0.22 * w.amp * Math.cos(x) * (k ? 0.3 : 1);
+        } else {
+          const x = Math.sin(2 * Math.PI * (w.rate * t - (w.waves * k) / n)),
+            r = (w.amp * 2 * (0.5 + k / n)) / n;
+          if (w.dir === 'side') a += f * r * x;
+          else b += f * r * x;
+        }
+      }
+      return qmul(qmul(qaxis(A.side, a), qaxis(A.up, b)), qaxis(A.twist, tw));
+    });
+  }
+
+  // Schlängeln und Schwimmen: Die Mittellinie folgt einer Welle. Auf dem Boden steht sie fest im Raum, im Wasser läuft sie nach hinten
+  const line = B.line,
+    lineAt = (() => {
+      const s = [0];
+      for (let i = 1; i < line.length; i++) s.push(s[i - 1] + dist(J[line[i]].rest, J[line[i - 1]].rest));
+      const o = s[Math.max(0, line.indexOf(B.body))];
+      return new Map(line.map((i, k) => [i, s[k] - o]));
+    })(),
+    // Ein Gelenk dreht das Stück bis zum nächsten, vom Körper aus gesehen: nach vorn hin oder nach hinten hin
+    piece = k => {
+      const b = Math.max(0, line.indexOf(B.body)),
+        a = k < b ? k - 1 : k;
+      return a < 0
+        ? [line[0], line[1]]
+        : a >= line.length - 1
+          ? [line.at(-2), line.at(-1)]
+          : [line[a], line[a + 1]];
+    },
+    midAt = new Map(
+      line.length > 1 ? line.map((j, k) => [j, (lineAt.get(piece(k)[0]) + lineAt.get(piece(k)[1])) / 2]) : [],
+    ),
+    long = line.length > 1 ? Math.abs(lineAt.get(line.at(-1)) - lineAt.get(line[0])) : size,
+    waving = /^(slither|swim)$/.test(style) && (moves.length > 0 || tread > 0);
+  // Die Welle setzt dort an, wo die Ruhehaltung schon eine hat
+  const restWave = (() => {
+    const P = line.map(i => [lineAt.get(i), B.off(J[i].rest)]),
+      amp = (Math.max(...P.map(p => p[1])) - Math.min(...P.map(p => p[1]))) / 2;
+    if (amp < 0.02 * long || line.length < 5) return null;
+    let best = [Infinity];
+    for (let w = 0.3; w <= 1.6; w += 0.05)
+      for (let ph = 0; ph < 1; ph += 0.05) {
+        const e = P.reduce(
+          (a, [s, y]) => a + (y - amp * Math.sin(2 * Math.PI * ((s / long) * w + ph))) ** 2,
+          0,
+        );
+        if (e < best[0]) best = [e, w, ph];
+      }
+    return { amp, waves: best[1], ph: best[2], err: Math.sqrt(best[0] / P.length) };
+  })();
+  const sl = {
+    waves: clip.go?.waves ?? (style === 'slither' ? (restWave?.waves ?? 1.4) : 0.85),
+    amp: clip.go?.amp ? Math.tan(clip.go.amp * D) : style === 'slither' ? 0.75 : 0.42,
+    ph: restWave?.ph ?? 0,
+  };
+  // Winkel der Mittellinie an der Stelle s (m, + vorn) zur Zeit t
+  const way = t => go[1](t) * 1,
+    beat = hz(clip.go?.rate ?? (1.5 * NB.pace) / root),
+    phase = [];
+  if (waving) {
+    let x = 0;
+    times.forEach((t, i) => {
+      // In der Schleife muss die Welle aufgehen
+      if (tread) x = (Math.max(1, Math.round((tread * dur * sl.waves) / long)) * t) / dur;
+      else if (i) x += (speed(t) * (times[i] - times[i - 1]) * sl.waves) / long;
+      phase.push(style === 'slither' ? x : beat * t);
+    });
+  }
+  const heading = (s, i) => {
+    const t = times[i],
+      on = amount(t);
+    if (!on && !(style === 'swim')) return 0;
+    const k = 2 * Math.PI * sl.waves,
+      u = s / long;
+    if (style === 'slither') {
+      const x = k * u + 2 * Math.PI * (phase[i] + sl.ph),
+        front = clamp((lineAt.get(line.at(-1)) - s) / (0.25 * long), 0.35, 1);
+      return (on * front * Math.atan(sl.amp * Math.cos(x))) / D;
+    }
+    // Der Schwanz schlägt am weitesten, der Kopf fast nicht
+    const back = clamp((lineAt.get(line.at(-1)) - s) / long, 0, 1);
+    return (
+      ((on *
+        (0.12 + 0.88 * back ** 1.5) *
+        Math.atan(1.3 * sl.amp * Math.sin(k * u + 2 * Math.PI * phase[i]))) /
+        D) *
+      (dur > 0 ? 1 : 0)
+    );
+  };
+
+  // Ein Bild ohne Nachziehen
+  const loads = B.legs.map(c => c);
+  // Wie hoch der Bauch in Ruhe über dem Boden ist
+  let room;
+  const belly = () =>
+    (room ??= (() => {
+      const trunk = new Set([B.body, ...(B.chains.spine?.joints ?? [])]),
+        ys = [...trunk].flatMap(j => J[j].skin.map(([m, i]) => B.meshes[m].pos[i][1]));
+      return ys.length ? Math.max(0.02 * size, Math.min(...ys) - (B.floor ?? 0)) : B.tall;
+    })());
+  // Wie hoch die Unterseite des Rumpfs in einem Bild über dem Boden ist
+  const bellyAt = f => {
+    const H = bellyOf(B, laid);
+    let y = Infinity;
+    for (const o of H.L) for (const p of o.P) y = Math.min(y, f.p[o.j][1] + qrot(f.W[o.j], p)[1]);
+    return y - (B.floor ?? 0) + H.deep;
+  };
+  // Wippen im Takt der Schritte. Folgen sie zu schnell aufeinander, trägt die Masse das nicht mit: Dann wippt er einmal je Doppelschritt
+  const bobAt = t => {
+    const m = belt ?? moves.find(q => q.P && t >= q.a - 1e-6 && t <= q.b + 1e-6);
+    if (!m) return { k: 1, slow: 0 };
+    m.bob ??= (() => {
+      const many = new Set(loads.map(c => Math.round((((m.phase(c) % 1) + 1) % 1) * 12) % 12)).size,
+        w = (2 * Math.PI * many) / m.P,
+        A = 0.045 * B.tall * NB.bounce * (many > 2 ? 0.45 : 0.8),
+        most = f => (0.4 * 9.8 * Math.max(0.6, NB.bounce)) / f ** 2,
+        k = many > 2 ? clamp(most(w) / Math.max(1e-6, A), 0, 1) : 1;
+      return { k, A2: many > 2 ? (1 - k) * Math.min(0.05 * B.tall * NB.bounce, most(w / many)) : 0 };
+    })();
+    return { k: m.bob.k, slow: -m.bob.A2 * Math.cos((2 * Math.PI * (t - (m.a ?? 0))) / m.P) };
+  };
+  // Der Takt der Schritte als weiche Welle um null: hoch, wo gerade ein Fuß schwingt. Ihm folgt, was lose am Körper hängt
+  const beats = (() => {
+    const soft = (L, sec) => {
+        const r = Math.max(1, Math.round((2.5 * sec * N) / Math.max(1e-6, dur))),
+          w = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-0.5 * (((k - r) * dur) / N / sec) ** 2)),
+          all = w.reduce((a, b) => a + b, 0);
+        return L.map((_, i) => w.reduce((sum, x, k) => sum + x * L[clamp(i + k - r, 0, N)], 0) / all);
+      },
+      raw = times.map(t => {
+        let v = 0;
+        for (const c of loads)
+          for (const s of steps.get(c) ?? []) {
+            const u = (t - s.a) / Math.max(1e-6, s.b - s.a);
+            if (u > 0 && u < 1) v += Math.sin(Math.PI * u) ** 2;
+          }
+        return loads.length ? v : 0;
+      }),
+      now = soft(raw, 0.06),
+      mean = soft(raw, 0.4);
+    return now.map((v, i) => v - mean[i]);
+  })();
+  // Bei schnellen Schritten oder langen Gliedern wird das Wippen kleiner: Die Spitze soll schwingen, nicht flattern
+  const sharp =
+      (Math.max(1e-6, ...beats.slice(2).map((v, i) => Math.abs(v - 2 * beats[i + 1] + beats[i]))) /
+        (dur / N)) *
+      Math.min(1, N / dur / 60),
+    calm = new Map(),
+    gentle = (c, deg) => {
+      if (!calm.has(c)) {
+        const reach = len(sub(c.tip, J[c.joints[0]].rest));
+        calm.set(c, (0.6 * Math.sqrt(B.size / 1.5)) / Math.max(1e-6, reach * sharp * (Math.PI / 180)));
+      }
+      return Math.min(1, calm.get(c) / Math.max(1e-6, Math.abs(deg)));
+    };
+  // Was der Gang dem Rumpf mitgibt: zur Seite auf die Beine, die stehen, und das Wippen. [seitlich, hoch] in m
+  const gaitRaw = i => {
+    const t = times[i],
+      on = amount(t),
+      feet = loads.map(c => ({ c, ...foot(c, t) }));
+    let [dx, dy] = [0, 0];
+    // Gehen: Der Körper verlagert sich auf die Beine, die stehen, und wippt
+    if (feet.length && on > 0) {
+      const { k: firm, slow } = bobAt(t),
+        stand = feet.filter(f => f.on),
+        mean = L =>
+          mul(
+            L.reduce((a, b) => add(a, b), [0, 0, 0]),
+            1 / L.length,
+          );
+      if (stand.length && stand.length < feet.length) {
+        const w = feet.map(f => 1 - 0.9 * f.air),
+          sum = w.reduce((a, b) => a + b, 0),
+          now = mul(
+            feet.reduce((a, f, k) => add(a, mul(sub(f.c.foot, c0), w[k])), [0, 0, 0]),
+            1 / sum,
+          ),
+          rest = mean(feet.map(f => sub(f.c.foot, c0)));
+        dx +=
+          on *
+          0.35 *
+          Math.min(1, 1.6 * firm) *
+          NB.sway *
+          dot(sub(now, rest), X) *
+          (feet.length > 2 ? 0.6 : 0.45);
+      }
+      const air = feet.reduce((a, f) => a + f.air, 0) / feet.length;
+      if (style === 'hop') {
+        const m = moves.find(q => t >= q.a && t <= q.b && q.P),
+          h = belt?.rise ?? m?.rise ?? 0;
+        dy += on * (h * air - 0.1 * B.tall * NB.dip ** 0.5 * (1 - Math.min(1, 2 * air)));
+      } else dy += on * (firm * 0.09 * B.tall * NB.bounce * (air - 0.25) + slow);
+      // Wer geht, streckt die Beine nie ganz durch
+      if (!moves.some(m => m.hop && t > m.a && t < m.b)) dy -= on * 0.045 * B.tall;
+    }
+    if (style !== 'hop' || on > 0) {
+      // Beim Auftreten sackt ein schwerer Körper kurz ein
+      for (const c of loads)
+        for (const s of steps.get(c)) {
+          const x = ((t - s.b) * (NB.freq * 2.2)) / root;
+          if (x > 0 && x < 1)
+            dy -=
+              ((0.04 * B.tall * NB.dip * (NB.kind === 'mech' ? 0.4 : 1)) / Math.sqrt(loads.length / 2)) *
+              Math.sin(Math.PI * x) ** 2 *
+              Math.exp(-0.8 * x);
+        }
+    }
+    return [dx, dy];
+  };
+  // Masse: Das Tempo ändert sich nur so schnell, wie cap es zulässt (Einheit je s²). Wo eine Bahn mehr verlangt, rundet sie sich,
+  // der Rest bleibt, wie er ist. Zahlen oder Vektoren je Bild
+  const eased = (S, cap) => {
+    const vec = Array.isArray(S[0]),
+      n = S.length,
+      lim = cap * (dur / N) ** 2,
+      at = (P, i) => P[loop ? ((i % N) + N) % N : clamp(i, 0, n - 1)];
+    let P = S.map(v => (vec ? [...v] : [v]));
+    for (let pass = 0; pass < 900; pass++) {
+      const over = P.map((p, i) => {
+        if (!loop && (i === 0 || i === n - 1)) return 0;
+        const [a, b] = [at(P, i - 1), at(P, i + 1)];
+        return (2 * Math.hypot(...p.map((x, k) => (a[k] + b[k]) / 2 - x))) / lim;
+      });
+      if (Math.max(...over) <= 1.03) break;
+      P = P.map((p, i) => {
+        if (!loop && (i === 0 || i === n - 1)) return p;
+        const o = Math.max(over[i], 0.7 * (at(over, i - 1) ?? 0), 0.7 * (at(over, i + 1) ?? 0));
+        if (o <= 1) return p;
+        const [a, b] = [at(P, i - 1), at(P, i + 1)],
+          k = 0.5 * Math.min(1, o - 0.9);
+        return p.map((x, q) => x + k * ((a[q] + b[q]) / 2 - x));
+      });
+      if (loop) P[n - 1] = P[0];
+    }
+    return vec ? P : P.map(p => p[0]);
+  };
+  // Erdbeschleunigung für diesen Körper: Ein großer wirkt bei gleichen Zahlen träger, ein kleiner flinker
+  const G1 = 9.8 * Math.sqrt(Math.max(B.hi[1] - B.lo[1], 0.6 * size)),
+    quick = clamp(Math.sqrt(NB.freq / 1.9), 0.8, 1.25);
+  let gaitAll;
+  const gaitOff = i =>
+    (gaitAll ??= (() => {
+      const raw = times.map((_, k) => gaitRaw(k));
+      if (NB.kind === 'mech' || !raw.some(v => v[0] || v[1])) return raw;
+      // Kein Rumpf schwankt in jedem schnellen Schritt hin und her: zur Seite ein Drittel der Erdbeschleunigung, im Wippen die Hälfte
+      const x = eased(
+          raw.map(v => v[0]),
+          0.3 * G1 * quick * Math.sqrt(clamp(NB.sway, 0.6, 1.6)),
+        ),
+        y =
+          style === 'hop'
+            ? raw.map(v => v[1])
+            : eased(
+                raw.map(v => v[1]),
+                0.5 * G1 * quick * Math.sqrt(clamp(NB.bounce, 0.6, 1.8)),
+              );
+      return raw.map((_, k) => [x[k], y[k]]);
+    })())[i];
+  // Anfahren drückt nach hinten, Bremsen nach vorn: Grad nach vorn je Bild, weich wie alles, was der Gang dem Rumpf gibt
+  let leanAll;
+  const leanOff = i =>
+    (leanAll ??= eased(
+      times.map(t => {
+        const h = 0.08,
+          a = (go[1](Math.min(dur, t + h)) - 2 * go[1](t) + go[1](Math.max(0, t - h))) / h ** 2,
+          // Ein langer flacher Körper darf dabei nicht mit dem Kopf in den Boden
+          long = 0.5 * Math.abs(dot(sub(B.hi, B.lo), F)),
+          most = B.lies ? Math.min(9, Math.atan((0.25 * B.tall) / long) / D) : 9;
+        return clamp(a * 2.2 * (style === 'fly' || style === 'swim' ? 2 : 1), -most, most) * edge(t);
+      }),
+      // Im Hüpfen und Springen gehört das Nicken dazu, im Gehen bleibt es ruhig
+      ((style === 'hop' || moves.some(m => m.hop) ? 1.2 : 0.5) * G1 * quick) / (0.35 * size) / D,
+    ))[i];
+  let mass = null;
+  const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const pose = (i, extra) => {
+    const t = times[i],
+      W = [],
+      p = [],
+      G = ground(t),
+      v = bodyKeys(t),
+      on = amount(t),
+      feet = loads.map(c => ({ c, ...foot(c, t) }));
+    let off = [(v[0] ?? 0) / 100, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100],
+      rot = qmul(qmul(qaxis(Y, v[3] ?? 0), qaxis(X, v[4] ?? 0)), qaxis(F, v[5] ?? 0));
+    const y0 = off[1],
+      walk = gaitOff(i);
+    off[0] += walk[0];
+    off[1] += walk[1];
+    // Ein flacher Körper hat nach unten kaum Platz
+    if (off[1] < y0) off[1] = y0 - 0.4 * belly() * Math.tanh((y0 - off[1]) / (0.4 * belly()));
+    // Anfahren drückt nach hinten, Bremsen nach vorn
+    if (moves.length && NB.kind !== 'mech' && style !== 'slither') rot = qmul(rot, qaxis(X, leanOff(i)));
+    if (style === 'fly' && waves.length) {
+      const w = waves.find(q => q.type === 'flap');
+      if (w) {
+        const x = 2 * Math.PI * w.rate * t;
+        off[1] +=
+          -0.055 *
+          w.c.len *
+          Math.cos(x + 0.4) *
+          fade(w, t) *
+          (w.ends ? edge(t) : 1) *
+          (NB.kind === 'mech' ? 0 : 1);
+      }
+    }
+    if (style === 'roll' && moves.length)
+      rot = qmul(qaxis(X, go[1](t) / Math.max(0.02, (B.hi[1] - B.lo[1]) / 2) / D), rot);
+    // Atmen
+    off[1] +=
+      0.004 *
+      B.tall *
+      NB.idle *
+      clip.life *
+      edge(t) *
+      Math.sin(2 * Math.PI * hz((0.28 * NB.pace) / root) * t);
+    let Wb = qmul(G.q, rot),
+      mid = add(
+        G.put([pivot[0], pivot[1], pivot[2]]),
+        qrot(G.q, add(add(mul(X, off[0]), mul(Y, off[1])), mul(F, off[2]))),
+      );
+    if (mass) [mid, Wb] = [mass.mid[i], mass.W[i]];
+    const h0 = waving ? heading(midAt.get(B.body) ?? 0, i) : 0;
+    p[B.body] = add(mid, qrot(Wb, sub(J[B.body].rest, pivot)));
+    if (waving && style === 'slither') {
+      // Seitlich dort, wo die Welle im Raum gerade ist
+      const x = 2 * Math.PI * (phase[i] + sl.ph),
+        a = (sl.amp * long) / (2 * Math.PI * sl.waves);
+      p[B.body] = add(p[B.body], qrot(G.q, mul(X, on * a * (Math.sin(x) - Math.sin(2 * Math.PI * sl.ph)))));
+    }
+    const restYaw = new Map();
+    if (waving && style === 'slither')
+      // Unterwegs streckt sich die Ruhekrümmung, die Welle ersetzt sie
+      line.forEach((j, k) => {
+        const [o, q] = piece(k),
+          d = sub(J[q].rest, J[o].rest);
+        restYaw.set(j, (Math.atan2(dot(d, X), dot(d, F)) / D) * on);
+      });
+    W[B.body] = qmul(Wb, qaxis(Y, h0 - (restYaw.get(B.body) ?? 0)));
+    let seen = h0 - (restYaw.get(B.body) ?? 0);
+    const yaw = new Map([[B.body, seen]]);
+    const L = extra ?? {};
+    const local = new Map();
+    for (const c of all) bends(c, t).forEach((q, k) => local.set(c.joints[k], q));
+    // Beim Gehen schwingt der ganze Körper mit: Schultern gegen die Beine, Kopf ruhig nach vorn, Schwanz hinterher
+    if (on > 0 && NB.kind !== 'mech' && feet.length && style !== 'hop') {
+      const home = G.put(c0),
+        z = s => {
+          const L = feet.filter(f => f.c.side === s);
+          return L.length
+            ? L.reduce((a, f) => a + dot(qrot(qinv(G.q), sub(f.p, home)), F) - dot(sub(f.c.foot, c0), F), 0) /
+                L.length
+            : 0;
+        },
+        d = clamp((z('l') - z('r')) / (0.8 * B.tall), -1, 1) * on * NB.sway,
+        up = (feet.reduce((a, f) => a + f.air, 0) / feet.length - 0.25) * on * NB.bounce;
+      for (const [n, yaw, nod] of [
+        ['spine', 5 * d, 0],
+        ['head', -5 * d, 7 * up],
+        ['tail', 11 * d, -5 * up],
+      ]) {
+        const c = B.chains[n];
+        if (c && !c.ground)
+          c.joints.forEach(j =>
+            local.set(
+              j,
+              qmul(qmul(qaxis(Y, yaw / c.joints.length), qaxis(X, nod / c.joints.length)), local.get(j)),
+            ),
+          );
+      }
+    }
+    // Was lose an der Seite hängt, wippt im Takt der Schritte mit: Flügel, Flossen, Arme. Was in der Mitte hängt, pendelt wie ein Schwanz.
+    // Wie sehr, sagen `loose`, `playful` und die Art der Kette, nicht eine eigene Zeile
+    if (on > 0 && NB.kind !== 'mech' && feet.length && style !== 'hop') {
+      const loud = Math.min(1.8, Math.sqrt(NB.bounce)),
+        beat = beats[i] * on * loud,
+        home = G.put(c0),
+        z = s => {
+          const L = feet.filter(f => f.c.side === s);
+          return L.length
+            ? L.reduce((a, f) => a + dot(qrot(qinv(G.q), sub(f.p, home)), F) - dot(sub(f.c.foot, c0), F), 0) /
+                L.length
+            : 0;
+        },
+        d = clamp((z('l') - z('r')) / (0.8 * B.tall), -1, 1) * on * NB.sway;
+      for (const c of all) {
+        const nat = NC.get(c),
+          A = dirs.get(c),
+          P = share.get(c);
+        if (c.ground || c.kind === 'prop' || c.kind === 'spine' || c.axis || !nat.drag || !A || !P) continue;
+        if (['spine', 'head', 'tail'].includes(c.name)) continue;
+        const k = Math.min(2.2, nat.drag),
+          top = (c.mid ? 12 : 36) * k,
+          [yaw, nod] = [c.mid ? 7 * d * k : 0, -top * beat * gentle(c, top * loud)];
+        c.joints.forEach((j, i) =>
+          local.set(j, qmul(qmul(qaxis(A.side, yaw * P[i]), qaxis(A.up, nod * P[i])), local.get(j))),
+        );
+      }
+    }
+    // Wer sich dreht, schaut zuerst hin und zieht den Schwanz nach
+    if (NB.kind !== 'mech' && moves.some(m => m.turn > 5)) {
+      const look = 0.28 * root,
+        a = turn(Math.min(dur, t + look)) - turn(t),
+        b = turn(t) - turn(Math.max(0, t - look));
+      for (const [n, x] of [
+        ['head', clamp(a * 1.1, -50, 50)],
+        ['spine', clamp(a * 0.4, -22, 22)],
+        ['tail', clamp(b * 0.9, -55, 55)],
+      ]) {
+        const c = B.chains[n];
+        if (c && (c.kind !== 'spine' || !Object.values(B.chains).every(k => k === c)))
+          c.joints.forEach(j => local.set(j, qmul(qaxis(Y, x / c.joints.length), local.get(j))));
+      }
+    }
+    const run = j => {
+      const P = J[j].parent;
+      if (P >= 0 && W[P]) {
+        p[j] = add(p[P], qrot(W[P], sub(J[j].rest, J[P].rest)));
+        let q = local.get(j) ?? QI;
+        if (waving && lineAt.has(j)) {
+          const h = heading(midAt.get(j), i) - (restYaw.get(j) ?? 0),
+            from = yaw.get(P) ?? seen;
+          yaw.set(j, h);
+          q = qmul(qaxis(Y, h - from), q);
+        }
+        if (L[j]) q = qmul(L[j][i], q);
+        W[j] = qmul(W[P], q);
+      }
+      for (const k of J[j].kids) run(k);
+    };
+    const above = [];
+    for (let j = J[B.body].parent; j >= 0; j = J[j].parent) above.push(j);
+    for (const j of above) {
+      W[j] = QI;
+      p[j] = J[j].rest;
+    }
+    run(B.body);
+    J.forEach(j => {
+      if (W[j.i]) return;
+      // Lose Knochen neben dem Körper gehen mit ihm
+      W[j.i] = j.parent >= 0 && W[j.parent] && !above.includes(j.parent) ? W[j.parent] : Wb;
+      p[j.i] = add(mid, qrot(Wb, sub(j.rest, pivot)));
+    });
+    return { W, p, feet, G, off, mid, Wb, yRaw: (v[1] ?? 0) / 100 };
+  };
+  const again = (f, from) => {
+    for (const k of J[from].kids) {
+      const l = qmul(qinv(f.old[from]), f.old[k]);
+      f.p[k] = add(f.p[from], qrot(f.W[from], sub(J[k].rest, J[from].rest)));
+      f.W[k] = qmul(f.W[from], l);
+      again(f, k);
+    }
+  };
+  // Neue Drehungen für eine Kette, samt allem, was unterwegs an ihr hängt
+  const bendAll = (f, c, W) => {
+    f.old = [...f.W];
+    c.joints.forEach((j, k) => {
+      const P = J[j].parent;
+      if (k) f.p[j] = add(f.p[P], qrot(f.W[P], sub(J[j].rest, J[P].rest)));
+      f.W[j] = W[k];
+    });
+    c.joints.forEach((j, k) => {
+      for (const q of J[j].kids) {
+        if (q === c.joints[k + 1]) continue;
+        f.p[q] = add(f.p[j], qrot(f.W[j], sub(J[q].rest, J[j].rest)));
+        f.W[q] = qmul(f.W[j], qmul(qinv(f.old[j]), f.old[q]));
+        again(f, q);
+      }
+    });
+  };
+  const tipOf = (f, c) => {
+    const e = c.joints.at(-1);
+    return add(f.p[e], qrot(f.W[e], sub(c.tip, J[e].rest)));
+  };
+  // Der Bogen geht im ganzen Clip zur selben Seite, sonst klappt er unterwegs um
+  const bows = new Map(),
+    sideOf = c => {
+      if (!bows.has(c)) {
+        const v = keyed[c.name + '.to']?.find(q => q.v)?.v;
+        let s = c.side === 'r' ? -1 : 1;
+        if (v && !c.side) {
+          const d = sub(spot(v), J[c.joints[0]].rest),
+            a = sub(c.tip, J[c.joints[0]].rest);
+          s = a[2] * d[0] - a[0] * d[2] >= 0 ? 1 : -1;
+        }
+        bows.set(c, s);
+      }
+      return bows.get(c);
+    };
+  // Wie dick eine Kette an ihrer Spitze ist, halb. Wer nicht am Boden lebt, den hält er auch nicht auf
+  const ends = new Map(),
+    endOf = c => {
+      if (!ends.has(c))
+        ends.set(
+          c,
+          B.lies && !tread
+            ? Math.max(0, Math.min(c.tip[1] - B.floor, across(B, c.joints.at(-1), c.tip)))
+            : null,
+        );
+      return ends.get(c);
+    };
+  const reachFor = (f, i, c, want, w) => {
+    const r = endOf(c),
+      e = c.joints.at(-1),
+      W0 = [...f.W],
+      p0 = [...f.p],
+      solve = (goal, w) => {
+        W0.forEach((q, k) => (f.W[k] = q));
+        p0.forEach((q, k) => (f.p[k] = q));
+        // Zu einem Ding führt der Weg von außen heran
+        const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
+        bendAll(f, c, reachTo(B, c, f, via, { side: sideOf(c), w, low: B.floor, over: overs.has(c) }));
+        return tipOf(f, c);
+      },
+      out = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3)?.out ?? Y;
+    let goal = want,
+      low;
+    // Unter den Boden greift niemand: Die Spitze geht so tief, wie ihre Haut es zulässt, und `check` sagt, was fehlt.
+    // Zeigt sie auf den Boden, kommt sie bis an ihn heran, liegt sie, bleibt sie um ihre halbe Dicke darüber
+    if (r !== null && want[1] - B.floor < r)
+      for (let n = 0; n < 3; n++) {
+        const end = solve(goal, 1),
+          d = norm(sub(end, f.p[e]));
+        low = B.floor + r * Math.sqrt(Math.max(0, 1 - d[1] ** 2));
+        if (end[1] >= low - 1e-4) break;
+        goal = [want[0], Math.max(goal[1], low), want[2]];
+      }
+    const end = solve(goal, w);
+    (f.ends ??= []).push({ c, goal: want, w, miss: dist(end, want), low });
+  };
+  let frames = times.map((_, i) => pose(i));
+  const short = [];
+  // Der Rumpf hat Masse: Kein Schlag, kein Sprung und keine Zeile hält ihn in einem Bild an. Eine Maschine darf das
+  if (NB.kind !== 'mech') {
+    const cap = 1.6 * G1 * quick,
+      raw = frames.map(f => f.Wb),
+      turned = raw.map((q, i) => (i && dot4(q, raw[i - 1]) < 0 ? (raw[i] = q.map(v => -v)) : q)),
+      mid = eased(
+        frames.map(f => f.mid),
+        cap,
+      ),
+      W = eased(turned, (0.75 * cap) / (0.35 * size) / 2).map(q => {
+        const l = Math.hypot(...q);
+        return q.map(v => v / l);
+      });
+    if (frames.some((f, i) => dist(f.mid, mid[i]) > 1e-5 * size || Math.abs(dot4(f.Wb, W[i])) < 1 - 1e-9)) {
+      // Wo er einer Zeile deshalb nicht folgen kann, sagt es `check`: wie weit er fehlt und wie viel Zeit ihm dafür fehlt
+      const at = t => frames[Math.round((t / dur) * N)].mid;
+      rows.forEach((r, k) => {
+        const d = dist(at(r.t), mid[Math.round((r.t / dur) * N)]);
+        // Bei einem Schlag gehört es dazu, dass der Rumpf später ankommt als das Glied
+        if (!(r.t > 0 && r.t < dur && d > (r.hit ? 0.08 : 0.04) * size)) return;
+        // Auf welcher Seite der Zeile die Zeit fehlt: dort, wo der Weg für seine Zeit am größten ist
+        const need = (a, b) => dist(at(a.t), at(b.t)) / (b.t - a.t) ** 2,
+          after = rows[k + 1] && need(r, rows[k + 1]) > 1.15 * need(rows[k - 1], r);
+        short.push({ t: r.t, miss: d, more: Math.sqrt((2 * d) / cap), row: after ? rows[k + 1].t : r.t });
+      });
+      mass = { mid, W };
+      frames = times.map((_, i) => pose(i));
+    }
+  }
+
+  // Nachziehen: Was lose an der Figur hängt, folgt träge
+  const extra = {};
+  for (const c of all) {
+    const n = NC.get(c);
+    if (!n.drag || c.ground || c.kind === 'spine' || !clip.life) continue;
+    const m = c.joints.length,
+      pts = frames.map(f => [
+        ...c.joints.map(j => f.p[j]),
+        add(f.p[c.joints.at(-1)], qrot(f.W[c.joints.at(-1)], sub(c.tip, J[c.joints.at(-1)].rest))),
+      ]);
+    const X0 = pts.map(q => q.map(v => v));
+    for (let k = 1; k <= m; k++) {
+      const f = (2.6 * Math.sqrt(n.freq / 1.9)) / Math.sqrt(Math.max(0.12, c.len)) / (0.6 + 0.7 * (k / m)),
+        w = 2 * Math.PI * f,
+        z = clamp(n.damp + 0.15, 0.2, 1),
+        dt = dur / N;
+      let x = pts[0][k],
+        vel = [0, 0, 0];
+      for (let r = 0; r < (loop ? 2 : 1); r++)
+        for (let i = 0; i <= N; i++) {
+          const g = pts[i][k],
+            o = pts[Math.max(0, i - 1)][k],
+            vg = mul(sub(g, o), i ? 1 / dt : 0);
+          for (let q = 0; q < 4; q++) {
+            const acc = add(mul(sub(g, x), w * w), mul(sub(mul(vg, 0.55), vel), 2 * z * w));
+            vel = add(vel, mul(acc, dt / 4));
+            x = add(x, mul(vel, dt / 4));
+          }
+          X0[i][k] = x;
+        }
+    }
+    c.joints.forEach((j, k) => {
+      extra[j] = frames.map((f, i) => {
+        const a = sub(pts[i][k + 1], pts[i][k]),
+          b = sub(X0[i][k + 1], X0[i][k]);
+        if (len(a) < 1e-6 || len(b) < 1e-6) return QI;
+        let q = qfromto(a, b);
+        const ang = (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D,
+          most = n.most / Math.sqrt(m),
+          // Weich begrenzt
+          to = most * Math.tanh((n.drag * ang) / most),
+          e = loop ? 1 : smooth(clamp((still - times[i]) / 0.35, 0, 1));
+        if (ang < 0.01) return QI;
+        q = slerp(QI, q[3] < 0 ? q.map(v => -v) : q, (to / ang) * e);
+        const P = J[j].parent,
+          R = P >= 0 ? f.W[P] : QI;
+        return qmul(qmul(qinv(R), q), R);
+      });
+      // Jeder Knochen trägt nur bei, was sein Vorgänger nicht schon getan hat
+      if (k) {
+        const was = extra[c.joints[k - 1]].raw;
+        extra[j].raw = extra[j];
+        extra[j] = extra[j].map((q, i) => {
+          const f = frames[i],
+            P = J[j].parent,
+            Q = J[P].parent,
+            up = qmul(qmul(f.W[Q] ?? QI, was[i]), qinv(f.W[Q] ?? QI)),
+            me = qmul(qmul(f.W[P], q), qinv(f.W[P]));
+          return qmul(qmul(qinv(f.W[P]), qmul(qinv(up), me)), f.W[P]);
+        });
+        extra[j].raw = extra[j].raw ?? extra[j];
+      } else extra[j].raw = extra[j];
+    });
+  }
+  if (Object.keys(extra).length) {
+    // raw hält die ungeteilten Drehungen, gerechnet wird mit den geteilten
+    frames = times.map((_, i) => pose(i, extra));
+  }
+
+  // Beine: Fuß an seinem Platz, der Körper geht so weit hinunter, wie sie reichen
+  // Die Bilder rundum. In einer Schleife geht es am Ende vorn weiter
+  const around = (A, i, a, b) => {
+    const L = [];
+    for (let j = i - a; j <= i + b; j++)
+      if (loop || (j >= 0 && j <= N)) L.push(A[loop ? ((j % N) + N) % N : j]);
+    return L;
+  };
+  // Mittel über die Bilder rundum, zum Rand hin immer leichter: So ändert sich auch das Tempo weich
+  const bell = (i, r, get, zero, plus, times1) => {
+    let sum = zero,
+      all = 0;
+    for (let k = -r; k <= r; k++) {
+      const j = i + k;
+      if (!loop && (j < 0 || j > N)) continue;
+      const w = Math.cos((Math.PI * k) / (2 * (r + 1))) ** 2;
+      sum = plus(sum, times1(get(loop ? ((j % N) + N) % N : j), w));
+      all += w;
+    }
+    return times1(sum, 1 / all);
+  };
+  const edge0 = t => (loop ? 1 : smooth(clamp(t / 0.15, 0, 1)) * smooth(clamp((dur - t) / 0.15, 0, 1)));
+  const reach = new Map(B.legs.map(c => [c, legShape(B, c, F, X)]));
+  // Der Rumpf geht nicht von selbst in den Boden: Neigt er sich, federt er im Gang oder landet er, hebt er sich so weit, dass seine
+  // Unterseite aufliegt. Ein Kriecher drückte sonst bei jeder Neigung ein Ende hinein. Was die Zeilen mit ihrer eigenen Höhe
+  // verlangen, bleibt, und `check` meldet es mit der Zahl, die es heilt
+  if (laid && style !== 'fly' && style !== 'swim') {
+    // So tief verlangen die Zeilen selbst den Rumpf: die Kurve, aber nicht tiefer als die Zeilen davor und danach. Was sie darüber
+    // hinaus ausholt oder nachfedert, hat niemand verlangt
+    const K = (keyed.body ?? []).map(q => ({ t: q.t, y: (q.v?.[1] ?? 0) / 100 })),
+      asked = (t, y) => {
+        const k = K.findIndex(q => q.t >= t),
+          [a, b] = k < 0 ? [K.at(-1), K.at(-1)] : [K[Math.max(0, k - 1)], K[k]];
+        return a ? clamp(y, Math.min(a.y, b.y), Math.max(a.y, b.y)) : 0;
+      },
+      { clear } = bellyOf(B, laid),
+      up = frames.map((f, i) => Math.max(0, -bellyAt(f) - Math.max(0, -asked(times[i], f.yRaw) - clear)));
+    if (up.some(v => v > 1e-5)) {
+      const r = Math.round(0.1 * FPS),
+        wide = up.map((_, i) => Math.max(...around(up, i, r, r)));
+      frames.forEach((f, i) => {
+        f.up = bell(
+          i,
+          r,
+          j => wide[j],
+          0,
+          (a, b) => a + b,
+          (a, w) => a * w,
+        );
+        if (f.up > 1e-5) f.p = f.p.map(q => add(q, [0, f.up, 0]));
+      });
+    }
+  }
+  // Wer den Rumpf nur ein Stück hebt und oben hält, streckt sich und springt nicht: Für die Höhe wäre er längst wieder unten.
+  // Die Füße bleiben dann stehen, und der Rumpf steigt so weit, wie die Beine reichen. Vorher schwebte er, und `check` meldete FLOATS
+  if (B.legs.length && B.lies && style !== 'fly' && style !== 'swim') {
+    const [lo, hi] = [0.02 * B.tall, 0.06 * B.tall];
+    for (let a = 0; a <= N; a++) {
+      if (frames[a].yRaw <= lo) continue;
+      let b = a;
+      while (b < N && frames[b + 1].yRaw > lo) b++;
+      const run = frames.slice(a, b + 1),
+        air = (run.filter(f => f.yRaw > hi).length * dur) / N,
+        top = Math.max(...run.map(f => f.yRaw));
+      if (air > 0.2 && top < (0.35 * 9.8 * air * air) / 8) for (const f of run) [f.yRaw, f.tall] = [lo, true];
+      a = b;
+    }
+  }
+  if (B.legs.length) {
+    // Steigt der Körper gleich über die Beine hinaus? Dann lösen sie sich schon vorher weich
+    const near = Math.round(0.22 * FPS),
+      soon = frames.map((_, i) =>
+        Math.max(
+          ...frames
+            .slice(Math.max(0, i - (near >> 1)), i + near + 1)
+            .map((f, k, L) => f.yRaw * (1 - 0.3 * Math.abs(k / L.length - 0.35))),
+        ),
+      );
+    // Wie weit der Körper seinen Füßen je Bild schon ausweichen soll, ungeglättet, und wohin er ausgewichen ist
+    const used = frames.map(() => 0),
+      gone = frames.map(() => [0, 0, 0]);
+    for (let round = 0; round < 3; round++) {
+      const pull = frames.map((f, i) => {
+        let [a, b] = [
+          [0, 0],
+          [0, 0],
+        ];
+        if (f.yRaw > 0.06 * B.tall) return [0, 0, 0];
+        for (const { c, p, on } of f.feet) {
+          const R = reach.get(c),
+            own = Math.max(...['', '.tip', '.to'].map(k => chan[c.name + k]?.w(times[i]) ?? 0));
+          if (!on || own > 0.3 || R.soft) continue;
+          const b0 = c.base >= 0 ? c.base : B.body,
+            hip = add(f.p[b0], qrot(f.W[b0], sub(J[c.joints[0]].rest, J[b0].rest))),
+            goal = R.goal(p, f.G.q),
+            d = sub(goal, hip),
+            side = Math.hypot(d[0], d[2]),
+            // Ein gebeugtes Bein soll nicht ganz durchgestreckt stehen, ein starres steht immer so
+            most = R.stiff
+              ? 1.001 * Math.sqrt(Math.max(0, R.most ** 2 - Math.min(-d[1], R.most) ** 2))
+              : Math.sqrt(Math.max(0.05, 0.94 - (Math.min(-d[1], 0.9 * R.most) / R.most) ** 2)) * R.most;
+          if (side <= most) continue;
+          // In jede Richtung zählt der Fuß, der am weitesten fehlt
+          [0, 2].forEach((k, q) => {
+            const v = (d[k] * (side - most)) / side;
+            a[q] = Math.min(a[q], v);
+            b[q] = Math.max(b[q], v);
+          });
+        }
+        return [a[0] + b[0], 0, a[1] + b[1]];
+      });
+      if (!pull.some(v => len(v) > 1e-3 * size)) break;
+      {
+        // Mehr als ein Stück weicht der Körper nicht aus. Das gilt schon vor dem Glätten und für das, was jedes Bild selbst verlangt,
+        // nicht für den geglätteten Weg: Zogen erst die Füße der einen, gleich darauf die der anderen Seite weit über dieses Stück
+        // hinaus, sprang der Rumpf sonst in einem Bild von einer Grenze zur anderen
+        const r = Math.round(0.12 * FPS),
+          most = 0.35 * B.tall,
+          peak = [],
+          near = pull.map((v, j) => {
+            const l = len(v),
+              go = Math.min(l, Math.max(0, most - used[j]));
+            used[j] += go;
+            return l > go ? mul(v, go / Math.max(l, 1e-9)) : v;
+          }),
+          big = j => around(near, j, r, r).reduce((a, v) => (len(v) > len(a) ? v : a), [0, 0, 0]);
+        frames.forEach((f, i) => {
+          // Erst auf den größten Wert der Umgebung, dann weich
+          const v = mul(
+            bell(i, r, j => (peak[j] ??= big(j)), [0, 0, 0], add, mul),
+            edge0(times[i]),
+          );
+          if (len(v) < 1e-6) return;
+          gone[i] = add(gone[i], v);
+          f.moved = len(gone[i]);
+          f.p = f.p.map(q => add(q, v));
+        });
+      }
+    }
+    const need = frames.map(f => {
+      let y = 0;
+      for (const { c, p, on } of f.feet) {
+        const own = chan[c.name]?.w(times[frames.indexOf(f)]) ?? 0;
+        // Auch wer schwingt, zählt: Er setzt gleich auf
+        if ((!on && style === 'hop') || own > 0.3 || reach.get(c).soft) continue;
+        const R = reach.get(c),
+          b = c.base >= 0 ? c.base : B.body,
+          hip = add(f.p[b], qrot(f.W[b], sub(J[c.joints[0]].rest, J[b].rest))),
+          goal = R.goal(p, f.G.q),
+          d = sub(hip, goal),
+          most = (R.stiff ? 1.001 : 0.985) * R.most,
+          side = Math.hypot(d[0], d[2]);
+        if (f.yRaw > 0.06 * B.tall) continue;
+        const h = Math.sqrt(Math.max(0, most ** 2 - side ** 2));
+        y = Math.max(y, Math.min(d[1] - h, 0.35 * B.tall));
+      }
+      return y;
+    });
+    // Wer sich streckt, bis die Beine gerade sind, kommt weich dort an
+    const r = Math.round((frames.some(f => f.tall) ? 0.2 : 0.1) * FPS),
+      top = need.map((_, i) => Math.max(...around(need, i, r, r))),
+      soft = top.map((_, i) =>
+        bell(
+          i,
+          r,
+          j => top[j],
+          0,
+          (a, b) => a + b,
+          (a, w) => a * w,
+        ),
+      );
+    // Den Beinen zuliebe geht der Rumpf nicht in den Boden: Liegt der Bauch auf, bleibt er liegen, und das Bein greift zu kurz.
+    // Ein Kriecher mit langen Schritten drückte sonst sein Ende hinein. Zurückgenommen wird weich, über die Bilder rundum
+    const cut = soft.map((v, i) => (v > 1e-5 ? Math.max(0, v - Math.max(0, bellyAt(frames[i]))) : 0));
+    if (cut.some(v => v > 1e-5)) {
+      const wide = cut.map((_, i) => Math.max(...around(cut, i, r, r)));
+      soft.forEach((v, i) => {
+        const back = bell(
+          i,
+          r,
+          j => wide[j],
+          0,
+          (a, b) => a + b,
+          (a, w) => a * w,
+        );
+        frames[i].kept = Math.min(v, back);
+        soft[i] = v - frames[i].kept;
+      });
+    }
+    frames.forEach((f, i) => {
+      if (soft[i] > 1e-5) f.p = f.p.map(q => sub(q, [0, soft[i], 0]));
+      f.low = soft[i];
+      for (const x of f.feet) {
+        const { c } = x,
+          R = reach.get(c),
+          tip = chan[c.name + '.tip'],
+          own = chan[c.name]?.w(times[i]) ?? 0;
+        let goal = x.p;
+        if (tip) {
+          const v = tip.v(times[i]);
+          goal = add(
+            goal,
+            qrot(
+              f.G.q,
+              add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100)),
+            ),
+          );
+          x.free = tip.w(times[i]);
+          // Auf dem Weg dorthin schleift er nicht über den Boden
+          const far = Math.hypot(v[0] ?? 0, v[2] ?? 0) / 100;
+          goal[1] += Math.min(0.7 * lift(c), far) * hump(x.free);
+        }
+        const to = chan[c.name + '.to'];
+        if (to && !R.soft) {
+          const v = to.v(times[i]);
+          goal = mix(goal, spot(v), to.w(times[i]));
+          x.free = Math.max(x.free ?? 0, to.w(times[i]));
+        }
+        // Zwischen Stand und eigener Haltung hebt er sich, statt zu schleifen
+        goal = add(goal, mul(Y, 0.8 * lift(c) * hump(own)));
+        // Ausholen und Nachschwingen drücken keinen Fuß in den Boden
+        if (goal[1] < c.foot[1]) goal = [goal[0], c.foot[1], goal[2]];
+        x.goal = goal;
+        if (R.soft) {
+          // Nie ganz ausgestreckt, sonst schnappt er
+          goal = mix(goal, [f.p[c.joints[0]][0], goal[1], f.p[c.joints[0]][2]], 0.1 * amount(times[i]));
+          // Ein Fangarm am Boden behält seine Haltung, nur die Spitze bleibt, wo sie liegt
+          f.old = [...f.W];
+          x.miss = bendTo(J, c, f, mix(goal, tipOf(f, c), own), B.floor + R.thick);
+          x.on &&= false;
+          again(f, c.joints.at(-1));
+          const w = to?.w(times[i]) ?? 0;
+          if (w > 1e-4) reachFor(f, i, c, spot(to.v(times[i])), w);
+          continue;
+        }
+        x.own = own;
+        x.soft = smooth(clamp((soon[i] - 0.02 * B.tall) / (0.1 * B.tall), 0, 1));
+        f.old = [...f.W];
+        R.solve(f, goal, x, own);
+        if (own > 0.01 && B.lies) {
+          const e = c.joints.at(-1),
+            now = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));
+          if (now[1] < c.foot[1] - 1e-4) bendTo(J, { ...c, tip: c.foot }, f, [now[0], c.foot[1], now[2]]);
+        }
+        again(f, c.joints.at(-1));
+      }
+    });
+  }
+  // Spitze einer anderen Kette an einen Punkt
+  function spot(v) {
+    return B.point(v.map(q => q / 100));
+  }
+  for (const c of all) {
+    if (c.ground) continue;
+    const tip = chan[c.name + '.tip'],
+      to = chan[c.name + '.to'];
+    if (!tip && !to) continue;
+    frames.forEach((f, i) => {
+      const t = times[i];
+      if (tip) {
+        const v = tip.v(t),
+          by = add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100));
+        if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
+      }
+      const w = to?.w(t) ?? 0;
+      if (w > 1e-4) reachFor(f, i, c, spot(to.v(t)), w);
+    });
+  }
+  // Was auf den Boden trifft, legt sich darauf, statt darin zu verschwinden
+  if (laid) {
+    const lay = () => {
+      const hit = new Set();
+      for (const c of all) {
+        if ((c.ground && c.kind === 'leg') || c.sub) continue;
+        const pts = [...c.joints.slice(1).map(j => J[j].rest), c.tip],
+          thick = pts.map((p, k) => Math.max(0, Math.min(p[1] - B.floor, across(B, c.joints[k], p))));
+        for (const f of frames)
+          c.joints.forEach((j, k) => {
+            const o = f.p[j],
+              v = sub(pts[k], J[j].rest),
+              to = add(o, qrot(f.W[j], v)),
+              l = len(v),
+              r = thick[k],
+              a = o[1] - B.floor,
+              dy = l < 1e-6 ? 0 : (to[1] - o[1]) / l;
+            // Ein Glied, das liegt, bleibt um seine halbe Dicke über dem Boden. Eines, das auf ihn zeigt, kommt mit dem Ende bis an ihn heran
+            if (l < 1e-6 || to[1] - B.floor >= r * Math.sqrt(Math.max(0, 1 - dy * dy)) - 1e-5) return;
+            const h = clamp(
+                (-a * l + r * Math.sqrt(Math.max(0, l * l + r * r - a * a))) / (l * l + r * r),
+                -1,
+                1,
+              ),
+              flat = [to[0] - o[0], 0, to[2] - o[2]],
+              side = len(flat) > 1e-6 ? norm(flat) : F,
+              go = add(mul(side, l * Math.sqrt(1 - h * h)), [0, l * h, 0]);
+            f.old = [...f.W];
+            f.W[j] = qmul(qfromto(sub(to, o), go), f.W[j]);
+            again(f, j);
+            hit.add(c);
+          });
+      }
+      return hit;
+    };
+    const before = frames.map(f => [...f.W]),
+      was = frames.map(f => [...f.p]),
+      hit = lay(),
+      own = (W, j) => qmul(qinv(W[J[j].parent]), W[j]);
+    // Sobald ein Glied den Boden berührt oder verlässt, klappte es in einem Bild um. Die Korrektur kommt und geht jetzt über die
+    // Nachbarbilder, danach hebt ein zweiter Durchgang heraus, was dadurch wieder im Boden steckt
+    for (const c of hit) {
+      if (c.joints.some(j => J[j].parent < 0)) continue;
+      const half = Math.max(1, Math.round((0.035 * N) / dur)),
+        turn = c.joints.map(j => {
+          const raw = frames.map((f, i) => qmul(own(f.W, j), qinv(own(before[i], j)))),
+            size = raw.map(q => Math.abs(q[3])),
+            // Erst gilt in jedem Bild die größte Korrektur aus seiner Nähe, dann wird gemittelt: So bleibt nach dem Glätten keiner im Boden
+            wide = raw.map((_, i) => {
+              let at = i;
+              for (let k = Math.max(0, i - 2 * half); k <= Math.min(N, i + 2 * half); k++)
+                if (size[k] < size[at]) at = k;
+              return raw[at];
+            });
+          let L = wide;
+          for (let round = 0; round < 2; round++)
+            L = L.map((q, i) => {
+              const v = [0, 0, 0, 0];
+              for (let k = i - half; k <= i + half; k++) {
+                const x = L[clamp(k, 0, N)],
+                  sign = x[0] * q[0] + x[1] * q[1] + x[2] * q[2] + x[3] * q[3] < 0 ? -1 : 1;
+                for (let n = 0; n < 4; n++) v[n] += sign * x[n];
+              }
+              return qnorm(v);
+            });
+          return L;
+        });
+      frames.forEach((f, i) => {
+        c.joints.forEach((j, k) => {
+          const P = J[j].parent;
+          f.old = [...f.W];
+          if (k) f.p[j] = add(f.p[P], qrot(f.W[P], sub(J[j].rest, J[P].rest)));
+          f.W[j] = qmul(f.W[P], qmul(turn[k][i], own(before[i], j)));
+          again(f, j);
+        });
+      });
+    }
+    if (hit.size) lay();
+    // Hat sich dabei die Hüfte eines Beins bewegt, greift es noch einmal nach seinem Fuß. Es hinge sonst so gebeugt in der Luft, wie es
+    // für den Rumpf im Boden gestanden hatte
+    if (hit.size)
+      frames.forEach((f, i) => {
+        for (const x of f.feet ?? []) {
+          const { c } = x,
+            R = reach.get(c),
+            b = c.base >= 0 ? c.base : B.body;
+          if (!x.goal || R.soft || (x.own ?? 0) > 0.01) continue;
+          if (dist(f.p[b], was[i][b]) < 1e-7 && Math.abs(dot4(f.W[b], before[i][b])) > 1 - 1e-12) continue;
+          const kept = c.joints.map(j => f.W[j]);
+          f.old = [...f.W];
+          R.solve(f, x.goal, x, 0);
+          // Reicht es auch gestreckt bei weitem nicht hinunter, bleibt es, wie es war, statt steif auf seinen Fuß zu zeigen
+          const w = 1 - smooth(clamp(x.miss / (0.3 * R.most), 0, 1)),
+            W = c.joints.map((j, k) => (w < 1 ? slerp(kept[k], f.W[j], w) : f.W[j]));
+          c.joints.forEach((j, k) => (f.W[j] = kept[k]));
+          bendAll(f, c, W);
+        }
+      });
+  }
+  // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
+  for (const f of frames) {
+    const seen = new Set();
+    for (const x of [...(f.ends ?? [])].reverse()) {
+      if (!seen.has(x.c)) x.miss = dist(tipOf(f, x.c), x.goal);
+      seen.add(x.c);
+    }
+  }
+  for (const f of frames) {
+    f.W = f.W.map(qnorm);
+    delete f.old;
+  }
+  return {
+    name: clip.name,
+    clip,
+    dur,
+    times,
+    frames,
+    loop,
+    move: tread,
+    style,
+    moves,
+    steps,
+    rows,
+    late: short,
+    // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
+    held: frames.reduce(
+      (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
+      null,
+    ),
+    ground,
+    natures: { body: NB, chains: NC },
+  };
+}
+// Wie dick die Haut am sichtbaren Ende einer Kette ist, halb: So weit bleibt die Spitze von dem weg, wonach sie greift.
+// Trifft sie gerade auf, liegt sie fast an, trifft sie schräg auf, steckt ihre Kante höchstens ebenso weit darin
+function thickAt(B, c) {
+  const j = B.J[c.joints.at(-1)],
+    d = norm(sub(c.tip, j.rest)),
+    P = j.skin.map(([m, i]) => sub(B.meshes[m].pos[i], c.tip)),
+    end = P.filter(p => dot(p, d) > -0.12 * dist(c.tip, j.rest));
+  return 0.5 * end.reduce((a, p) => Math.max(a, len(sub(p, mul(d, dot(p, d))))), 0);
+}
+// Die Unterseite des Rumpfs als wenige Punkte je Knochen: nach unten und schräg nach unten der jeweils äußerste. Rumpf ist der
+// Rumpfknochen und was starr an ihm hängt, also ohne Kette dazwischen. Ein Knochen, der an einer Kette hängt, geht mit ihr, und wer am
+// Boden steht oder liegt, dessen Ketten legen sich später selbst auf ihn, auch die Wirbelsäule.
+// clear: so hoch liegt sie in Ruhe über dem Boden. deep: so tief steckt sie in Ruhe schon darin, das zählt nie als Fehler
+function bellyOf(B, laid) {
+  return ((B.belly ??= [])[+laid] ??= (() => {
+    const stop = new Set(
+        Object.values(B.chains)
+          .filter(c => c.kind !== 'spine' || laid)
+          .flatMap(c => c.joints),
+      ),
+      own = [],
+      walk = i => {
+        own.push(i);
+        for (const k of B.J[i].kids) if (!stop.has(k)) walk(k);
+      },
+      dirs = [[0, -1, 0]];
+    walk(B.body);
+    for (const t of [0.35, 0.8, 1.25])
+      for (let k = 0; k < 8; k++)
+        dirs.push([
+          Math.sin(t) * Math.cos((k * Math.PI) / 4),
+          -Math.cos(t),
+          Math.sin(t) * Math.sin((k * Math.PI) / 4),
+        ]);
+    const L = own
+        .map(i => B.J[i])
+        .filter(j => j.skin.length)
+        .map(j => {
+          const P = j.skin.map(([m, i]) => B.meshes[m].pos[i]),
+            far = new Set(dirs.map(d => P.reduce((b, p, i) => (dot(p, d) > dot(P[b], d) ? i : b), 0)));
+          return {
+            j: j.i,
+            P: [...far].map(i => sub(P[i], j.rest)),
+            y: P.reduce((y, p) => Math.min(y, p[1]), Infinity),
+          };
+        }),
+      low = Math.min(...L.map(o => o.y)) - (B.floor ?? 0);
+    return { L, deep: Math.max(0, -low), clear: Math.max(0, low) };
+  })());
+}
+
+// Wie dick ein Glied an seinem Ende ist, halb: quer zum Knochen gemessen, nicht nach seiner Höhe in der Ruhe.
+// Ein schräg stehender Schwanz galt sonst als doppelt so dick und blieb über dem Boden hängen
+function across(B, j, end) {
+  const o = B.J[j].rest,
+    v = sub(end, o),
+    l = len(v);
+  if (l < 1e-6) return 0;
+  const d = mul(v, 1 / l),
+    S = B.J[j].skin.map(([m, i]) => sub(B.meshes[m].pos[i], o)),
+    E = S.filter(p => dot(p, d) > 0.5 * l),
+    P = E.length > 2 ? E : S,
+    wide = a => {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const p of P) {
+        const x = dot(p, a);
+        lo = Math.min(lo, x);
+        hi = Math.max(hi, x);
+      }
+      return P.length ? (hi - lo) / 2 : 0;
+    },
+    up = sub(Y, mul(d, d[1]));
+  if (len(up) > 0.3) return wide(norm(up));
+  const a = norm(cross(d, [0, 0, 1]));
+  return Math.min(wide(a), wide(cross(d, a)));
+}
+const mix1 = (a, b, u) => a + (b - a) * u;
+// Auf dem Weg von 0 nach 1 hebt sich ein Ende und kommt wieder herunter, früh am höchsten. An beiden Enden beginnt und endet es ohne
+// Sprung und ohne Knick: Eine Schwelle davor ließ das Ende in einem Bild um ein Fünftel der Höhe springen
+const hump = w => (w > 0 && w < 1 ? Math.sin(Math.PI * w ** (2 / 3)) : 0);
+const add3 = (a, b) => [0, 1, 2].map(i => (a?.[i] ?? 0) + (b[i] ?? 0));
+
+// Kette zu einem Punkt ziehen, ausgehend von der jetzigen Haltung (FABRIK). Gibt zurück, was fehlt
+function bendTo(J, c, f, goal, low = -Infinity) {
+  const e = c.joints.at(-1),
+    P = [...c.joints.map(j => f.p[j]), add(f.p[e], qrot(f.W[e], sub(c.tip, J[e].rest)))],
+    was = P.map(v => v),
+    L = P.slice(1).map((v, k) => dist(v, P[k])),
+    o = P[0];
+  let loose = null,
+    firm = 1;
+  const down = Q => {
+    // Die Längen von der Wurzel aus wieder herstellen
+    Q[0] = o;
+    for (let k = 1; k < Q.length; k++) {
+      if (Q[k][1] < low) Q[k] = [Q[k][0], low, Q[k][2]];
+      Q[k] = add(Q[k - 1], mul(norm(sub(Q[k], Q[k - 1])), L[k - 1]));
+    }
+    return Q;
+  };
+  if (P.length > 4) {
+    // Ein langer Arm verteilt den Weg auf alle Knochen. Was er zu lang ist, wird eine Schlangenlinie
+    const go = sub(goal, was.at(-1)),
+      all = L.reduce((a, b) => a + b, 0);
+    let sum = 0;
+    const s = L.reduce((a, l) => [...a, (sum += l) / all], [0]),
+      // Der Bogen geht zur Seite: Nach oben würde ein durchhängender Arm erst kürzer
+      line = sub(goal, o),
+      flat = [line[2], 0, -line[0]],
+      side = len(flat) > 0.1 * all ? norm(flat) : [1, 0, 0],
+      put = h =>
+        was.map((p, k) =>
+          add(
+            add(p, mul(go, s[k] ** 1.3)),
+            mul(side, h * Math.sin(Math.PI * s[k]) * (L.length < 9 ? 1 : 2 * Math.cos(Math.PI * s[k]))),
+          ),
+        ),
+      size = Q => Q.slice(1).reduce((a, v, k) => a + dist(v, Q[k]), 0);
+    let [lo, hi] = [0, 0.6 * all];
+    if (size(put(0)) < all)
+      for (let r = 0; r < 18; r++) {
+        const h = (lo + hi) / 2;
+        if (size(put(h)) < all) lo = h;
+        else hi = h;
+      }
+    // Kurz vor ganz gestreckt wächst der Bogen schlagartig. Dort bleibt er flach, und die Spitze liegt ein wenig daneben
+    firm = lo / (lo + 0.1 * all);
+    loose = down(put(lo * firm));
+    put(lo).forEach((p, k) => (P[k] = p));
+  }
+  for (let r = 0; r < 24; r++) {
+    P[P.length - 1] = goal;
+    for (let k = P.length - 2; k >= 0; k--) P[k] = add(P[k + 1], mul(norm(sub(P[k], P[k + 1])), L[k]));
+    down(P);
+    if (dist(P.at(-1), goal) < 1e-4) break;
+  }
+  if (loose) down(P.map((p, k) => mix(loose[k], p, firm))).forEach((p, k) => (P[k] = p));
+  c.joints.forEach((j, k) => {
+    f.p[j] = P[k];
+    f.W[j] = qmul(qfromto(sub(was[k + 1], was[k]), sub(P[k + 1], P[k])), f.W[j]);
+  });
+  return dist(P.at(-1), goal);
+}
+
+// Ein Bein mit beliebig vielen Knochen: Es beugt sich so, wie es in der Ruhehaltung schon gebeugt ist
+function legShape(B, c, F, X) {
+  if (c.kind === 'tentacle') return { soft: true, thick: Math.max(0, c.tip[1] - B.floor) };
+  const { J } = B,
+    n = c.joints.length,
+    last = J[c.joints.at(-1)].rest,
+    // Hat es einen kurzen Fuß am Ende, bleibt der flach. Sonst reicht der letzte Knochen bis zum Boden
+    paw = n >= 3 && last[1] - B.floor < 0.32 * c.len && dist(last, c.foot) < 0.4 * c.len,
+    P = [...c.joints.map(j => J[j].rest), ...(paw ? [] : [c.foot])],
+    m = P.length - 1,
+    bone = P.slice(1).map((v, k) => sub(v, P[k])),
+    L = bone.map(len),
+    chord = norm(sub(P[m], P[0])),
+    out = mul(X, c.side === 'r' ? -1 : 1),
+    away = c.ring !== undefined ? norm(sub([c.tip[0], 0, c.tip[2]], [P[0][0], 0, P[0][2]])) : out,
+    flat = Math.hypot(chord[0], chord[2]),
+    // Das Knie geht nach vorn, bei seitlich abstehenden Beinen nach oben
+    pole = norm(add(mul(F, Math.max(0, 1 - 1.6 * flat)), mul([0, 1, 0], flat))),
+    side = norm(cross(pole, chord)),
+    ang = [],
+    axis = [];
+  for (let k = 1; k < m; k++) {
+    const [a, b] = [norm(bone[k - 1]), norm(bone[k])],
+      x = cross(a, b),
+      w = Math.atan2(len(x), dot(a, b)) / D;
+    axis.push(
+      w > 6
+        ? norm(x)
+        : k > 1 && axis.length
+          ? axis.at(-1)
+          : len(side) > 0.1
+            ? side
+            : norm(cross(chord, away)),
+    );
+    ang.push(w > 6 ? w : 0);
+  }
+  // Wie weit der Fuß über sein Gelenk hinausragt
+  const toe = Math.max(
+    dist(last, c.foot),
+    ...J[c.joints.at(-1)].skin.map(([m, i]) => {
+      const p = B.meshes[m].pos[i];
+      return Math.hypot(p[0] - last[0], p[2] - last[2]);
+    }),
+  );
+  const shape = th => {
+      const R = [QI];
+      let p = P[0];
+      const at = [p];
+      for (let k = 0; k < m; k++) {
+        if (k) {
+          const w = clamp(ang[k - 1] + th * Math.max(ang[k - 1], 14), 0, 155);
+          R.push(qmul(R[k - 1], qaxis(axis[k - 1], w - ang[k - 1])));
+        }
+        p = add(p, qrot(R[k], bone[k]));
+        at.push(p);
+      }
+      return { R, end: p, d: dist(p, P[0]) };
+    },
+    most = shape(-1).d,
+    // Ein Bein aus einem einzigen Knochen kann sich nicht verkürzen: Steht der Fuß näher, als es lang ist, zeigte es durch den Boden.
+    // Es setzt ihn auf seiner Höhe so weit hinaus, wie es reicht, und rutscht dabei lieber ein Stück. Das gilt auch in der Luft und
+    // über der Hüfte, sonst spränge der Fuß, wenn er im Schritt an ihr vorbei steigt
+    stiff = (f, b, inv, to, t) => {
+      if (m > 1 || len(t) >= most) return t;
+      const hip = add(f.p[b], qrot(f.W[b], sub(P[0], J[b].rest))),
+        drop = hip[1] - to[1];
+      if (Math.abs(drop) >= most) return t;
+      // Die Richtung: zum Fuß hin, mit Zug dorthin, wohin das Bein in Ruhe zeigt. Steht die Hüfte fast über dem Fuß, drehte sich das
+      // Bein sonst im Kreis um sie. Der Zug wächst mit dem, was zu nah ist: Reicht das Bein gerade, zieht nichts, und der Fuß springt
+      // nicht, wenn die Regel beginnt oder endet
+      const ring = Math.sqrt(most * most - drop * drop),
+        way = qrot(f.W[b], [chord[0], 0, chord[2]]),
+        home = len([way[0], 0, way[2]]) > 1e-6 ? norm([way[0], 0, way[2]]) : [0, 0, 0],
+        near = clamp((most - len(t)) / (0.25 * most), 0, 1),
+        aim = add([to[0] - hip[0], 0, to[2] - hip[2]], mul(home, 0.6 * ring * near)),
+        put = add([hip[0], to[1], hip[2]], mul(len(aim) > 1e-9 ? norm(aim) : home, ring));
+      return sub(qrot(inv, sub(put, f.p[b])), sub(P[0], J[b].rest));
+    },
+    solve = (f, goal, x, own) => {
+      const b = c.base >= 0 ? c.base : B.body,
+        inv = qinv(f.W[b]),
+        to = R0(goal, x.q),
+        t = stiff(f, b, inv, to, sub(qrot(inv, sub(to, f.p[b])), sub(P[0], J[b].rest))),
+        far = len(t),
+        // Beim Abspringen streckt es sich weich durch, statt am Anschlag zu schnappen
+        from = 0.86 * most,
+        rest = 0.138 * most,
+        yields = far > from ? from + rest * (1 - Math.exp(-(far - from) / rest)) : far,
+        d = clamp(mix1(far, yields, x.soft ?? 0), 0.12 * most, 0.998 * most);
+      let lo = -1,
+        hi = 12;
+      if (m > 1)
+        for (let r = 0; r < 26; r++) {
+          const mid = (lo + hi) / 2;
+          if (shape(mid).d > d) lo = mid;
+          else hi = mid;
+        }
+      const S = shape((lo + hi) / 2),
+        turn = qfromto(sub(S.end, P[0]), t);
+      x.miss = Math.max(0, far - 0.998 * most);
+      x.hang = x.miss > 0.004 * B.size;
+      c.joints.forEach((j, k) => {
+        const par = J[j].parent;
+        let W = k < m ? qmul(f.W[b], qmul(turn, S.R[k])) : null;
+        if (paw && k === n - 1) {
+          const hangs = clamp(x.miss / (0.12 * most), 0, 1),
+            // Im Schwung zeigen die Zehen erst nach unten, dann nach vorn
+            // Hebt er sich nur wenig, neigt er sich auch nur wenig, sonst schleift die Spitze
+            dip = Math.min(26, Math.asin(clamp((0.55 * (x.h ?? 1)) / toe, 0, 1)) / D),
+            roll = x.air ? (x.roll ?? 1) * Math.sin(2 * Math.PI * Math.min(1, 1.15 * x.u)) : 0,
+            pitch = (roll > 0 ? dip : Math.min(dip, 26 * x.air)) * roll,
+            stand = qmul(x.q, qaxis(X, pitch)),
+            loose = qmul(f.W[b], qmul(turn, S.R[m - 1]));
+          W = slerp(stand, loose, 0.6 * hangs);
+        }
+        const was = f.old[j];
+        if (own > 0) W = slerp(W, was, own);
+        f.p[j] = add(f.p[par], qrot(f.W[par], sub(J[j].rest, J[par].rest)));
+        f.W[j] = W;
+      });
+    },
+    // Wohin das Fußgelenk muss, damit die Sohle am Punkt steht
+    R0 = (goal, q) => (paw ? sub(goal, qrot(q, sub(c.foot, last))) : goal);
+  // Ein Bein aus einem einzigen Knochen kann sich nicht beugen: Es reicht genau so weit, wie es lang ist
+  return { most, solve, goal: R0, paw, stiff: m === 1 };
+}
+
+// `~` statt einer Zeit: Das Werkzeug wählt sie nach Größe, Weg und Charakter
+function timed(B, clip, N, fail, walkTime, reachTime) {
+  const out = [];
+  let t = 0,
+    was = { v: {}, at: [0, 0], face: 0 };
+  for (const r of clip.rows) {
+    const now = { ...r, at: r.at, face: r.face };
+    if (r.t === null) {
+      if (!out.length) fail(r.ln, 'the first row needs a time: 0');
+      const root = Math.sqrt(B.size),
+        a = r.at ?? was.at,
+        f = r.face?.[0] ?? was.face,
+        turn = Math.abs(f - was.face);
+      let need = Math.max(
+        walkTime(Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100, turn),
+        turn / (95 * N.pace),
+      );
+      for (const k of new Set([...Object.keys(r.v), ...Object.keys(was.v)]))
+        (r.v[k] ?? [0, 0, 0]).forEach((v, i) => {
+          if (/\.to$/.test(k)) return;
+          const d = Math.abs(v - (was.v[k]?.[i] ?? 0)),
+            cm = (k === 'body' && i < 3) || /\.(tip|to)$/.test(k);
+          need = Math.max(need, ((cm ? d / (100 * B.size) / 0.9 : d / 150) * root) / N.pace);
+        });
+      for (const [k, v] of Object.entries(r.v))
+        if (/\.to$/.test(k)) need = Math.max(need, reachTime(k, v, was.v[k], r.ln));
+      if (r.words.length) need = Math.max(need, (0.4 * root) / N.pace);
+      now.t = +(t + Math.max(0.25 * root, need, 0.12)).toFixed(2);
+    }
+    if (out.length && now.t <= t) fail(r.ln, `row ${now.t} comes after ${t}: times must grow`);
+    t = now.t;
+    was = { v: r.hold ? was.v : r.v, at: r.at ?? was.at, face: r.face?.[0] ?? was.face };
+    out.push(now);
+  }
+  if (out[0].t > 0) out.unshift({ t: 0, v: {}, words: [], ln: out[0].ln });
+  return out;
+}

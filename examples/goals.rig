@@ -1,0 +1,22 @@
+name Goals
+figure h 1.8 top #3a6ea5
+mat holz #8a5a3a
+mat crate #c08a4a
+part Chair box .44,.04,.42 at 2.6,.485,3.2 rot 0,-120,0 mat holz
+part leg1 box .04,.46,.04 < Chair at Chair.center+.19,-.25,.14 mat holz
+part leg2 box .04,.46,.04 < Chair at Chair.center+-.19,-.25,.14 mat holz
+part leg3 box .04,.46,.04 < Chair at Chair.center+.14,-.25,-.19 mat holz
+part leg4 box .04,.46,.04 < Chair at Chair.center+-.14,-.25,-.19 mat holz
+part backrest box .44,.42,.03 < Chair at Chair.center+.17,.31,.1 rot 0,-120,0 mat holz
+part Crate box 1.1,.7,.7 at 0,.35,2 mat crate
+part Shelf box 1,1.6,.35 at -1.4,.8,4.6 mat holz
+clip Walk 1.05 loop
+gait walk
+clip Stand 5 loop
+idle
+clip Sit_down 1.7
+sit
+clip Sit 6 loop
+sit stay look 1
+clip Scene 10
+chain Stand .6 Walk to Shelf Stand .8 Walk to Chair Sit_down Sit 2

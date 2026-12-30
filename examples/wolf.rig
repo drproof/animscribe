@@ -1,0 +1,25 @@
+name Wolf
+beast wolf
+clip stand 5 loop
+idle
+clip walk .95 loop
+gait walk head -6
+clip gallop .45 loop
+gait gallop
+clip howl 4
+howl
+clip bite 1
+bite power 1.1
+clip jump 1.6
+jump height .6 forward 2.4
++jaw.flex 0:0 .35:4 .6:30 .85:30 .98:0
+clip hurt .6
+hit left
+clip sleep 2.4
+lie sleep
+clip breathe 4 loop
+lie sleep stay
+clip wake 2
+lie sleep back
+clip die 1.8
+death

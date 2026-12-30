@@ -1,0 +1,10 @@
+name Stand, run, jump
+figure h 1.75 top #3c7a57
+clip stand 7.2 loop
+idle
+clip run .7 loop
+gait run speed 3.2
+clip jump 1.8
+jump height .4
+clip long_jump 1.9
+jump height .35 forward 1.2

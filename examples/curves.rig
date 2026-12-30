@@ -1,0 +1,20 @@
+name Curves and turns
+figure h 1.8 top #7a4a9a
+clip Stand 5 loop
+idle
+clip Walk 1.05 loop
+gait walk
+clip Curve 1.05 loop
+gait walk turn 45
+clip Run .7 loop
+gait run
+clip Run_curve .7 loop
+gait run turn -80
+clip Turn_around 2.4
+turn right 180
+clip Left 1.4
+turn left 90
+clip Zombie 1.5 loop
+gait walk style zombie
+clip Movie 24
+chain Stand .6 Walk 1.5 Curve 1.8 Walk .5 Run 1 Run_curve 2 Run .7 Stand .3 Turn_around Stand .3 Left Zombie 3

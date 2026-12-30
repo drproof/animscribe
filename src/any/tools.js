@@ -1,0 +1,124 @@
+// Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
+import { applyEdits } from '../cure.js';
+import { loadBody, describe } from './body.js';
+import { parseBody, isBody } from './parse.js';
+import { moveBody } from './move.js';
+import { checkBody, pathBody, tellBody } from './check.js';
+import { clipNames, readClips, writeClips } from './clips.js';
+import { picture } from './view.js';
+
+export { isBody, loadBody, describe, checkBody, pathBody, tellBody, picture, clipNames };
+
+// Aus einer .rig-Datei oder einer fertigen GLB: der Körper und seine gerechneten Clips
+export function openBody(src, read, names = []) {
+  if (typeof src !== 'string') {
+    const B = loadBody(src);
+    return { B, clips: readClips(B, names) };
+  }
+  const spec = parseBody(src),
+    lost = names.find(n => !spec.clips.some(c => c.name === n));
+  if (lost) throw new Error(`clip "${lost}" not found: ${spec.clips.map(c => c.name).join(' ')}`);
+  return bodyFor(spec, read, B => ({
+    B,
+    spec,
+    clips: spec.clips.filter(c => !names.length || names.includes(c.name)).map(c => moveBody(B, spec, c)),
+  }));
+}
+
+// Der Körper zu einer Tabelle. Seit 0.52 ist die Spitze einer Kette ihr sichtbares Ende, und manche Körper werden dadurch anders
+// und richtiger gelesen: mehr Beine, ein längerer Rumpf, andere Namen. Nennt eine Tabelle Ketten, die es so nicht mehr gibt,
+// aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. `check` sagt das dazu
+export function bodyFor(spec, read, use = B => B) {
+  const load = legacy =>
+    use(
+      loadBody(read(spec.file), {
+        names: spec.names,
+        faces: spec.faces,
+        roles: spec.roles,
+        pivots: spec.pivots,
+        legacy,
+      }),
+    );
+  try {
+    return load(false);
+  } catch (e) {
+    if (!/no (such )?chain|needs an existing/.test(e.message)) throw e;
+    try {
+      return load(true);
+    } catch {
+      // Alte und neue Namen in einer Tabelle: Der Fehler nennt die von heute und sagt, woher der fremde Name kommt
+      const m = /no chain "([^"]+)"|(?:kind|rename) (\S+): no such chain/.exec(e.message),
+        name = (m?.[1] ?? m?.[2] ?? '').replace(/\.(tip|to)$/, '');
+      let was = [];
+      try {
+        was = Object.keys(loadBody(read(spec.file), { faces: spec.faces, legacy: true }).chains);
+      } catch {
+        was = [];
+      }
+      if (name && was.some(k => k === name || k === name.replace(/\.lr$/, '.l')))
+        e.message += `. "${name}" is a name from animscribe 0.51 or earlier: a table uses either those or the names of today, not both`;
+      throw e;
+    }
+  }
+}
+
+export const exportBody = (B, clips, keep) => writeClips(B, clips, keep);
+
+// Wie schlimm ein Bericht ist: erst die Zahl der Fehler, dann ihre Größe
+const bad = r =>
+  r.problems.reduce((s, l) => s + 10 + Math.min(9, +(/([\d.]+)(?:cm|°)/.exec(l)?.[1] ?? 0) / 10), 0);
+
+// Eine Zeile und alle danach später beginnen lassen. Aus `~` wird dabei eine Zahl
+function moveRows(src, S, from, d) {
+  const L = src.split('\n');
+  for (const r of S.rows)
+    if (r.t >= from.t - 1e-6 && r.ln)
+      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(2));
+  return L.join('\n');
+}
+
+// Die Vorschläge des Berichts der Reihe nach versuchen. Es bleibt nur, was hilft
+export function fixBody(src, read, names = [], tries = 24) {
+  const out = [];
+  for (const { name } of parseBody(src).clips.filter(c => !names.length || names.includes(c.name))) {
+    const run = s => {
+      const { B, clips } = openBody(s, read, [name]);
+      return { r: checkBody(B, clips[0]), S: clips[0] };
+    };
+    let now = run(src),
+      more = true;
+    const first = now,
+      did = [],
+      seen = new Set();
+    while (more && tries > 0) {
+      more = false;
+      for (const l of now.r.problems) {
+        const shift = /`\+([\d.]+)s` for row ([\d.]+) and all later/.exec(l),
+          m = shift ?? /`([^`]+=[^`]+)` in row ([\d.]+)/.exec(l),
+          row = m && now.S.rows.find(r => Math.abs(r.t - +m[2]) < 0.006);
+        if (!row || seen.has(m[0]) || tries-- <= 0) continue;
+        seen.add(m[0]);
+        let text, next;
+        try {
+          text = shift ? moveRows(src, now.S, row, +m[1]) : applyEdits(src, [{ ln: row.ln, token: m[1] }]);
+          next = run(text);
+        } catch {
+          continue;
+        }
+        if (bad(next.r) < bad(now.r) - 0.3) {
+          did.push(m[0]);
+          [now, src, more] = [next, text, true];
+          break;
+        }
+      }
+    }
+    const n = first.r.problems.length;
+    out.push(
+      `${name}: ${n} issue${n === 1 ? '' : 's'} before, ${now.r.problems.length} left`,
+      ...did.map(s => `  done: ${s}`),
+      ...(n && !did.length ? ['  no change of a single row made it better'] : []),
+      now.r.text,
+    );
+  }
+  return { src, text: out.join('\n') };
+}

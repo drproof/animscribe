@@ -1,0 +1,6 @@
+node_modules/
+out/
+*.tgz
+
+# Written by `node examples/make-lio.mjs`
+examples/Lio.glb

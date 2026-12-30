@@ -1,0 +1,16 @@
+# Balance on a line, lose it, step back onto the line. Exactly 9 seconds.
+name balance
+figure h 1.8 top #2f6f9f
+part Line box .06,.01,8 at 0,-.004,2.5 mat white
+part Ball ball .12 at 1.6,.12,2.2 mat red
+ok * Line
+
+clip Stand 4 loop
+idle
+clip Walk_line 1.7 loop
+gait walk line 1
+clip Lose_balance 2.2
+stumble right line 1 return 1
+clip Scene 9
+chain Walk_line 2 Lose_balance Walk_line 1.5 Stand fit
+look 7.6-9:Ball

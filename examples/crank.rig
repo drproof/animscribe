@@ -1,0 +1,26 @@
+name Crank drive with gears
+ground off
+mat stahl #aab2bb metal .7 rough .35
+mat rot #c8402f rough .5
+mat messing #c9a24a metal .7 rough .35
+mat rahmen #39424e rough .6
+part Base box .34,.02,.14 at .06,-.11,0 mat rahmen
+part post box .035,.39,.02 < Base at 0,-.10,-.05 pivot bottom mat rahmen
+part bearing box .035,.12,.02 < Base at .12,-.10,-.05 pivot bottom mat rahmen
+part holder box .03,.06,.02 < Base at 0,.225,-.033 mat rahmen
+part cylinder tube .040,.0315,.13 < Base at 0,.225,.013 mat stahl
+part Crank box .022,.075,.012 pivot 0,-.0265,0 hinge z mat rot
+part shaft cyl .008,.066 < Crank at 0,0,-.028 axis z mat stahl
+part pin cyl .006,.022 < Crank at 0,.05,.012 axis z mat stahl
+part Rod box .014,.20,.010 < Crank at 0,.05,.013 pivot 0,-.09,0 hinge z mat stahl
+part Piston cyl .030,.05 at 0,.23,.013 slide y mat messing
+part GearA gear .04,.016,12 < Crank at 0,0,-.02 axis z mat messing
+part GearB gear .08,.016,24 at .12,0,-.02 axis z rot 0,0,7.5 hinge z mat stahl
+part shaftB cyl .008,.052 < GearB at .12,0,-.035 axis z mat stahl
+clip Run 4 loop
+Crank 0:0 4:720 lin
+GearB = -Crank/2
+pin Rod+0,.18,0 Piston
+ok Rod Piston
+ok post shaft
+ok bearing shaftB

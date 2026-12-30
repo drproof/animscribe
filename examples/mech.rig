@@ -1,0 +1,26 @@
+# Two-legged walking robot, 4.3 m tall: free trunk, hinged legs, heavy gait
+name Mech
+mat panzer #56683f rough .55
+mat dunkel #2c3036 metal .5 rough .5
+part pelvis box 1.1,.4,.7 at 0,2.35,0 free mat dunkel
+part hip.l cyl .24,.34 < pelvis at .72,2.3,0 axis x hinge z -20..20 mat dunkel
+bar schenkel.l .32,.44 from .78,2.3,0 to .78,1.35,.3 < hip.l hinge x -70..60 mat panzer
+part knee.l cyl .2,.42 < schenkel.l at schenkel.l.end axis x hinge x -20..95 mat dunkel
+bar wade.l .3,.4 from schenkel.l.end to .78,.4,-.12 < knee.l mat panzer
+part ankle.l ball .15 < wade.l at wade.l.end hinge x -60..60 mat dunkel
+part foot.l box .62,.24,1.1 < ankle.l at .78,.4,-.12 pivot 0,.28,-.22 hinge z -20..20 mat panzer
+part tower box 1.7,.95,1.35 < pelvis at 0,2.68,0 pivot bottom hinge y -120..120 mat panzer
+part cockpit box .8,.42,.5 < tower at 0,3.18,.68 rot 20,0,0 mat glass
+part cannon.l cyl .17,1.7 < tower at 1.08,3.23,.35 axis z pivot 0,0,-.35 hinge x -35..35 mat dunkel
+part rocket box .6,.35,.7 < tower at -.4,3.79,-.2 mat dunkel
+part antenna cone .035,.008,1.3 < tower at .6,3.63,-.45 pivot bottom ball mat dunkel
+part neck cyl .3,.3 < pelvis at 0,2.55,0 mat dunkel
+mirror
+ok knee.l schenkel.l
+clip walk 1.6 loop
+march pelvis foot.lr
+loose antenna
+clip stand 5 loop
+tower 0:0 1.2-2:28 3.2-4:-22 5:0
+cannon.lr 0:0 1.6-2:-12 3.2:4 5:0
+loose antenna

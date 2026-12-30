@@ -1,0 +1,16 @@
+# Picks up a ball, carries it to the table and puts it down. Then the hand pushes the cup aside.
+figure h 1.8
+part Table box .9,.05,.5 at 0,.85,2.4 mat wood
+part Cup cyl .035,.11 at -.12,.93,2.24 free mat red
+part Ball ball .04 at .02,.04,.62 free mat ylw
+mat ylw #e0a020 rough .6
+clip Walk 1.1 loop
+gait walk
+clip Stand 4 loop
+idle
+clip Pick 2.9
+pickup
+clip Tidy_up 13.2
+chain Stand .8 Pick Walk to Table Stand 5.4
+grab hand.r Ball 2.9-8.6 to -.3,.915,2.24
+grab hand.r Cup 9.8-11.4 to .05,.93,2.26

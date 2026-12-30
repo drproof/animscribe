@@ -1,0 +1,20 @@
+# Six-legged walker: each leg turns at the hip and bends twice
+name Six-legged walker
+mat trunk #b5532a rough .5
+mat bein #2f3540 metal .4 rough .5
+part trunk cap .34,1.1 at 0,.85,0 axis z free mat trunk
+part head ball .24 < trunk at 0,.9,.62 hinge y -40..40 mat bein
+part eye ball .07 < head at 0,.95,.83 mat red
+part hip1.l ball .12 < trunk at .3,.85,.4 hinge y -45..45 mat bein
+bar ober1.l .1 from .3,.85,.4 to .85,1.15,.75 < hip1.l hinge z -50..50 mat bein
+bar unter1.l .07 from ober1.l.end to 1.25,0,1.05 < ober1.l hinge z -60..70 mat trunk
+part hip2.l ball .12 < trunk at .33,.85,0 hinge y -45..45 mat bein
+bar ober2.l .1 from .33,.85,0 to .98,1.15,0 < hip2.l hinge z -50..50 mat bein
+bar unter2.l .07 from ober2.l.end to 1.45,0,0 < ober2.l hinge z -60..70 mat trunk
+part hip3.l ball .12 < trunk at .3,.85,-.4 hinge y -45..45 mat bein
+bar ober3.l .1 from .3,.85,-.4 to .85,1.15,-.75 < hip3.l hinge z -50..50 mat bein
+bar unter3.l .07 from ober3.l.end to 1.25,0,-1.05 < ober3.l hinge z -60..70 mat trunk
+mirror
+clip walk 1 loop
+march trunk unter1.lr unter2.lr unter3.lr
+head 0:0 .25:14 .75:-14 1:0

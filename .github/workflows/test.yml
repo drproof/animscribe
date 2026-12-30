@@ -1,0 +1,29 @@
+name: test
+# Every pull request on Linux and Windows, macOS by hand (Actions > test > Run workflow).
+on:
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "test-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    if: github.event_name != 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 18 }
+          - { os: windows-latest, node: 22 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: &steps
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node || 22 }}" }
+      - run: node --test
+      - run: node bin/animscribe.js build examples/walk.rig -o out
+  macos:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps: *steps

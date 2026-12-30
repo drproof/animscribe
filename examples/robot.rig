@@ -1,0 +1,24 @@
+name Gripper robot
+mat orange #e8731a rough .45
+mat dunkel #2b3038 metal .6 rough .4
+mat stahl #aeb6bf metal .8 rough .3
+mat holz #c79a5b
+mat blau #3b6ea8
+part pedestal cyl .16,.10 pivot bottom mat dunkel
+part tower cyl .12,.20 < pedestal at pedestal.top pivot bottom hinge y -170..170 mat orange
+part upperarm box .09,.46,.11 < tower at tower.top pivot bottom hinge x -60..110 mat orange
+part joint cyl .075,.13 < upperarm at upperarm.top axis x mat dunkel
+part forearm box .07,.40,.08 < upperarm at upperarm.top pivot bottom hinge x -10..150 mat orange
+part hand cyl .045,.08 < forearm at forearm.top pivot bottom hinge x -120..120 mat stahl
+part jaw.l box .015,.09,.05 < hand at hand.top+.055,0,0 pivot bottom slide x -.05..0 mat dunkel
+mirror
+part tip point < hand at hand.top+0,.065,0
+part table1 box .26,.20,.26 at .55,0,0 pivot bottom mat blau
+part table2 box .26,.20,.26 at -.55,0,0 pivot bottom mat blau
+part crate box .06,.08,.06 at table1.top pivot bottom free mat holz
+
+clip move 10.6 loop
+ik tip 0:0,.45,.5 .9:.55,.42,0 1.3-1.6:.55,.24,0 2.1:.55,.42,0 3:0,.45,.5 3.9:-.55,.42,0 4.3-4.6:-.55,.24,0 5.1-5.4:-.55,.42,0 5.9-6.2:-.55,.24,0 6.7:-.55,.42,0 7.6:0,.45,.5 8.5:.55,.42,0 8.9-9.2:.55,.24,0 9.7:.55,.42,0 10.6:0,.45,.5 aim 0,-1,0
+jaw.lr 0-1.3:0 1.5-4.4:-.0175 4.6-5.9:0 6.1-9:-.0175 9.2-10.6:0
+hold crate hand 1.5-4.4
+hold crate hand 6.1-9

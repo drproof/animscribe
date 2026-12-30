@@ -1,0 +1,14 @@
+# Lifts a crate from the floor with both hands, carries it to the table and puts it down.
+figure h 1.75
+part Table box .9,.05,.5 at 0,.75,3 mat wood
+part Crate box .4,.3,.3 at 0,0,.45 pivot bottom free mat red
+ok foot.lr Crate
+ok toe.lr Crate
+ok knee.lr Crate
+clip Walk 1.1 loop
+gait walk
+clip Stand 3 loop
+idle
+clip Bring 11.6
+chain Stand 3.4 Walk to Table Stand 3.4
+grab hands Crate 1.4-8 to 0,.776,2.9

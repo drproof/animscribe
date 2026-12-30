@@ -1,0 +1,13 @@
+name Octopus
+mat haut #7a3f6d rough .45
+part head ball .32 at 0,.62,0 mat haut
+part eye.l ball .07 < head at .17,.72,.24 mat yellow
+part pup.l ball .035 < head at .195,.73,.295 mat black
+tentacle v.l .09,.018 from .16,.45,.18 via .5,.12,.55 to .75,.04,1.1 < head seg 14 suckers mat haut
+tentacle s.l .09,.018 from .22,.45,-.02 via .75,.12,.1 to 1.35,.04,.25 < head seg 14 suckers mat haut
+tentacle h.l .09,.018 from .15,.45,-.2 via .45,.12,-.6 to .8,.04,-1.1 < head seg 14 suckers mat haut
+mirror
+clip lurk 5 loop
+wave v.lr amp 18 rate 1 waves .8 both
+wave s.lr amp 14 rate 1 waves 1.1 both
+wave h.lr amp 16 rate 2 waves .9 side

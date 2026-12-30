@@ -1,0 +1,22 @@
+# A club that really hits: walk up, strike the barrel (stops on it), walk on, strike the crate (bounces off)
+name Club
+figure h 1.8
+part Club cone .02,.055,.7 mat wood
+weapon Club hand.r
+part Barrel cyl .25,.9 at 2.5,.45,2.5 mat red
+part Crate box .5,.5,.5 at -1.2,.25,3.2 mat wood
+
+clip Stands 4 loop
+idle
+
+clip Walks 1.05 loop
+gait walk
+
+clip Strike 1.3
+strike overhead at Barrel
+
+clip Sideways_cut 1.3
+strike slash at Crate bounce
+
+clip Scene 14
+chain Stands .4 Walks to Barrel Strike Walks to Crate Sideways_cut Stands 1

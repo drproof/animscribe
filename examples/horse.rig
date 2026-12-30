@@ -1,0 +1,31 @@
+name Horse
+beast horse
+
+clip Stand 5 loop
+idle
+
+clip Walk 1.15 loop
+gait walk
+
+clip Trot .7 loop
+gait trot
+
+clip Gallop .46 loop
+gait gallop
+
+clip Jump 2.4
+jump height 1 forward 3.4
+
+clip Rear 3.3
+rear
+
+clip Lie_down 3.5
+lie
+
+clip Sleep 4 loop
+lie sleep stay
+
+clip Get_up 3
+lie back
+clip Graze 5 loop
+eat

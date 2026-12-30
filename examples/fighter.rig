@@ -1,0 +1,38 @@
+# Ready-made game moves with a sword: model it upright (tip +y, edge +z), "weapon" puts it into the hand and closes the fist
+name Fighter
+figure top #7a2f2a pants #3a3a44
+mat stahl #c9d0d8 metal .8 rough .3
+mat leder #4a3020
+part Handle cyl .014,.2 axis y mat leder
+part Guard box .025,.03,.13 < Handle at Handle.top mat stahl
+part Blade box .012,.75,.045 < Handle at Handle.top pivot bottom mat stahl
+weapon Handle hand.r mass 1.2
+
+clip Sneak 1.4 loop
+gait sneak
+
+clip Sidestep .8 loop
+gait strafe left out 5
+
+clip Backwards 1.1 loop
+gait walk back out 7
+
+clip Overhead 1.2
+strike overhead
+
+clip Sideways_cut 1.1
+strike slash
+
+clip Stab 1.1
+strike thrust
+
+clip Block 1.2
+block
+
+clip Dodge .9
+dodge back out 6
+
+clip Hurt .7
+hit front
+clip Kick 1.2
+strike kick
