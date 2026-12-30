@@ -266,6 +266,9 @@ export function writeGLB(M, solved) {
       L.push({
         node: i,
         r: n.joint === 'slide' ? null : v.map(x => x[0]),
+        // Small angular errors compound along a planted leg. Retain the
+        // solved samples for continuous walkers, still sharing time arrays.
+        ...(S.clip?.march?.opt.continuous && { rtol: 0.001, tol: 0.000002 }),
         t: mv || n.joint === 'slide' || n.joint === 'free' ? tr : null,
       });
     });

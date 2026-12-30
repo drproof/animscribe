@@ -1,6 +1,7 @@
 import { beside, ducksBeside, leftHead } from './touch.js';
 import { cures } from './cure.js';
 import { measureContacts } from './contacts.js';
+import { contactPhases } from './phases.js';
 // Pruefungen mit einzeiliger Rueckmeldung pro Befund (Englisch, damit sie wenig Tokens kostet)
 import { cross, dot, norm, add, sub, qmul, qinv, qrot, dist, len, clamp, qang, mul } from './math.js';
 import { roundCone } from './shapes.js';
@@ -46,6 +47,7 @@ export const badness = problems =>
     return a + 1 + (over ? Math.min(6, Math.abs(over[1] - over[2]) / 10) : 0);
   }, 0);
 export function check(M, S) {
+  let phases = contactPhases([], []);
   const { nodes } = M,
     out = [],
     info = [],
@@ -536,6 +538,11 @@ export function check(M, S) {
       skidFrameTime,
       skidFoot,
     } = measureContacts(M, S);
+    phases = contactPhases(
+      nT,
+      contactFeet.map(e => [e.join('.'), grounded[e.join('.')]]),
+      S.loop,
+    );
     if (!S.gait?.falls && !S.gait?.collapse && (meanSpeed > speedLimit || skidDuration > 0.07))
       out.push(
         `SLIDE foot soles avg ${cm(meanSpeed)}/s${skidDuration > 0.07 ? `, ${skidFoot} skids ${r2(skidDuration)}s until ${r2(skidFrameTime)}` : ''}`,
@@ -710,10 +717,17 @@ export function check(M, S) {
   }
   if (clip.runs)
     info.push(`speed ${r2(clip.runs)}m/s, in place, would travel ${r2(clip.runs * S.dur)}m per loop`);
-  if (S.march)
+  if (S.march) {
+    if (S.march.plan) info.push('workspace: ' + S.march.plan + ' foot placement, stride preserved');
+    const tracks = S.march.feet.map(({ f, S: sole }) => [
+      f.name,
+      G.map(g => f.samples.some(s => add(g[f.i].p, qrot(g[f.i].q, s.p))[1] - s.r <= sole[1] + 0.01)),
+    ]);
+    phases = contactPhases(nT, tracks, S.loop);
     info.push(
       `speed ${r2(S.march.speed)}m/s, ${clip.march.opt.travel ? 'travels' : 'in place, would travel'} ${r2(S.march.stride)}m per loop; plants ${S.march.feet.map(q => `${q.f.name} ${r2((q.ph * S.dur) / (clip.march.opt.cycles ?? 1))}`).join(' ')}`,
     );
+  }
   // --- Lose Teile: schweben sie ohne Beruehrung?
   for (const n of body)
     if (n.joint === 'free' && n.parent < 0) {
@@ -1335,6 +1349,7 @@ export function check(M, S) {
     info.unshift('`animscribe fix FILE.rig` tries every change behind -> for you and keeps what helps');
   return {
     problems: out,
+    phases,
     cures: cure,
     expected: asked,
     restOverlaps,

@@ -703,7 +703,7 @@ export function parse(src) {
         const feet = [];
         while (t[i] && !(t[i] in MARCH) && t[i] !== 'travel') feet.push(...both(t[i++]));
         if (!t[1] || feet.length < 2)
-          fail('use: march BODY FOOT FOOT ... [stride m] [lift m] [weight 1] [duty .6] [sway 1] [travel]');
+          fail('use: march BODY FOOT FOOT ... [stride m] [lift m] [weight 1] [duty .6] [sway 1] [adaptive 1 dynamic 1 continuous 1 workspace 1] [travel]');
         clip.march = {
           body: t[1],
           feet,

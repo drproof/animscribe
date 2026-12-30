@@ -1,6 +1,7 @@
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
+import { contactPhases } from '../phases.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
 const r1 = v => +(+v).toFixed(1),
@@ -445,6 +446,11 @@ export function checkBody(B, S) {
   }
 
   // Was gut zu wissen ist
+  const phases = contactPhases(
+    T,
+    feet.map(c => [c.name, touch.get(c)]),
+    S.loop,
+  );
   if (feet.length) {
     const L = feet.map(
       c =>
@@ -518,7 +524,13 @@ export function checkBody(B, S) {
     ...out.map(l => '  ' + l),
     ...info.map(l => '  ' + l),
   ].join('\n');
-  return { text, open, problems: [...asked.filter(a => !a.ok && !a.open).map(a => a.line), ...out], info };
+  return {
+    text,
+    phases,
+    open,
+    problems: [...asked.filter(a => !a.ok && !a.open).map(a => a.line), ...out],
+    info,
+  };
 }
 
 function best(L, v, same) {

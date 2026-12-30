@@ -3,6 +3,7 @@ import { posedFrames } from './poses.js';
 import { parse, newClip, RigError } from './parse.js';
 import { build } from './model.js';
 import { solveClip } from './solve.js';
+import { alternatives } from './workspace.js';
 import { loadSkeleton } from './gltf.js';
 import { bridge, chain } from './bridge.js';
 import { planClimb } from './climb.js';
@@ -295,7 +296,25 @@ export function solveAll(model) {
         : clip.bridge || clip.chain
           ? compose(clip)
           : (choose(clip) ?? settle(clip, solveClip(model, clip)));
-      const whole = clip.end ? toEnd(clip, result) : result;
+      let selected = result;
+      if (clip.march?.opt.workspace && result.march) {
+        const issues = check(model, result).problems;
+        const hits = issues.filter(p => p.startsWith('HIT ')).flatMap(p => p.split(' ')[1].split('/'));
+        if (issues.some(p => /^(HIT|REACH|JUMP) /.test(p)))
+          for (const plan of alternatives) {
+            if (plan.edge && !hits.length) continue;
+            const option = {
+              ...clip,
+              march: { ...clip.march, opt: { ...clip.march.opt, plan: { ...plan, hits } } },
+            };
+            const trial = solveClip(model, option);
+            if (!check(model, trial).problems.length) {
+              selected = trial;
+              break;
+            }
+          }
+      }
+      const whole = clip.end ? toEnd(clip, selected) : selected;
       solved.set(clip, model.figure ? faceClip(model, clip, whole) : whole);
     }
     return solved.get(clip);

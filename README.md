@@ -4,7 +4,7 @@
 
 **Any body. Any engine, or none. Editable line by line.**
 
-- **Any body**: people, animals, dragons, tentacles, machines. Built from text, or your own `.glb` with a skeleton.
+- **Any body**: people, animals, dragons, tentacles, machines. Built from text, or your own `.glb`, with or without a skeleton.
 - **Any engine, or none**: the result is a standard `.glb` that depends on no engine. It is made to work wherever `.glb` files with animation load: a game engine, a web page, your own program. See [what we have tested](#where-it-runs).
 - **Editable line by line**: a motion is a short text, not a finished block. Change the line for the left arm and keep the rest.
 
@@ -50,9 +50,9 @@ OK Flight 11s
 | ![A wolf walks, trots, gallops and howls](docs/wolf.webp)<br>**Wolf**: `gait walk`, `trot`, `gallop`, `howl` | ![A griffin takes off, flies and lands](docs/griffin.webp)<br>**Griffin**: `takeoff`, `gait fly`, `land` |
 | ![An octopus floats, attacks and swims](docs/octopus.webp)<br>**Octopus**: `wave tentacle*` and a few poses | ![A dragon roars with its mouth open](docs/dragon-roar.webp)<br>**Dragon**: `roar` |
 
-The six models were made with [Tripo](https://www.tripo3d.ai) and came without a skeleton. Skeletons and motion were made with a **preview of the next version**. Three things you see here are coming soon and are not in this repository yet: giving a bare model its skeleton, flying with the wings of your own model, and opening its mouth.
+The six models were made with [Tripo](https://www.tripo3d.ai) and came without a skeleton. AnimScribe gave them their bones, their motion and, for the dragon's roar, a mouth that opens: the agent looks at pictures of the model and names the joints, `animscribe rig` does the rest. See `animscribe guide rig`.
 
-What runs today: the built-in bodies, and your own `.glb` if it already has a skeleton. See the [examples](examples): [walk and salute](examples/salute.rig), [face and hands](examples/greeting.rig), [wolf](examples/wolf.rig), [dragon](examples/dragon.rig), [octopus](examples/octopus.rig), [gripper robot](examples/robot.rig).
+More to try in the [examples](examples): [walk and salute](examples/salute.rig), [face and hands](examples/greeting.rig), [wolf](examples/wolf.rig), [dragon](examples/dragon.rig), [octopus](examples/octopus.rig), [gripper robot](examples/robot.rig).
 
 ## Why
 
@@ -76,7 +76,9 @@ To use it with an agent, give it this folder and one sentence: *"Read `node bin/
 - **People**: a built-in figure or your own two-legged `.glb`. Walking, running, fighting, sitting, kneeling, carrying, throwing, with face and fingers if the model has them.
 - **Animals**: dog, wolf, cat, bear, horse and dragon are built in.
 - **Any other body**: snake, bird, spider, octopus, walking machine. AnimScribe reads the skeleton and gives the limbs short names.
+- **Models without a skeleton**: `animscribe rig` builds the bones and decides which skin follows which bone. Mesh and texture stay as they are, unless you ask for a mouth that opens.
 - **Machines**: joints, gears, hydraulics, grippers.
+  Walkers with four or more feet can shift their weight before each step and look for better footholds by themselves, see `animscribe guide machines`.
 - **Poses from pictures** (optional): the agent reads joint positions off single frames of a real movement seen from the side, `trace` turns them into poses and timing. Hidden arms and legs are filled in by rule or by one line of text. See `animscribe guide trace`.
 - **Finished clips**: move them to another skeleton, change timing or target, join them into scenes.
 - **Checks**: ground contact, sliding, balance, joint limits, collisions, jolts. Your own demands are one line: `expect hand.r touches Table 1.2`.

@@ -32,6 +32,7 @@ import { makeBeastGait, BGROUPS } from './beast.js';
 import { foldAngles, wingShut, shutPose } from './wing.js';
 import { spring, noise } from './natural.js';
 import { makeMarch, sole } from './march.js';
+import { cyclicSeeds } from './cyclic.js';
 import { fall, liftOver, seat } from './drop.js';
 import { bodyConstraints } from './bodyik.js';
 import { prefer, preferAll } from './knowledge.js';
@@ -543,7 +544,7 @@ export function solveClip(M, clip) {
     march.b = b;
     const go = t => (opt.travel ? march.speed * t : 0);
     for (const q of march.feet) {
-      const r = sub(q.S, q.f.rest);
+      const r = sub(q.restSole ?? q.S, q.f.rest);
       // On a spherical foot the lowest point is always vertically below its centre.
       // Keep that offset in world space instead of rotating it with the shin.
       const sphere = q.f.geo?.kind === 'ball' && len(q.f.geo.off ?? [0, 0, 0]) < 1e-8;
@@ -553,10 +554,19 @@ export function solveClip(M, clip) {
         type: 'ik',
         march: true,
         n: q.f,
+        continuous: clip.march.opt.continuous,
+        cycleIds:
+          clip.loop &&
+          clip.march.opt.continuous &&
+          clip.march.opt.cyclic !== 0 &&
+          !q.flat &&
+          q.joints.length > 3
+            ? q.joints.map(n => n.i)
+            : null,
         tip: sphere ? [0, 0, 0] : r,
         from: undefined,
         ln,
-        aim: q.flat ? sub(q.S, j.rest) : undefined,
+        aim: q.flat ? sub(q.restSole ?? q.S, j.rest) : undefined,
         t0: 0,
         t1: clip.dur,
         k: [],
@@ -2776,7 +2786,21 @@ export function solveClip(M, clip) {
               ),
             });
         } else if (t >= T.t0 - 1e-9 && t <= T.t1 + 1e-9) {
+          const continuous = rec && T.continuous;
+          if (continuous && T.ring) {
+            const seed = T.ring[Math.round((t * N) / clip.dur) % N];
+            T.cycleIds.forEach((i, j) => (S[i].v = seed[j]));
+            fk(T.cycleIds.at(-1));
+          } else if (continuous && T.previous && t > 0) {
+            for (const [i, v] of T.previous) S[i].v = v;
+            if (T.previous.length) fk(T.previous.at(-1)[0]);
+          }
           const r = chainIK(T, target, T.aim);
+          if (continuous && !T.ring) {
+            T.previous = [];
+            for (let i = T.n.i; i >= 0 && i !== march.b.i; i = nodes[i].parent)
+              if (['hinge', 'slide'].includes(nodes[i].joint)) T.previous.push([i, S[i].v]);
+          }
           if (rec && r.miss > 0.003)
             note('REACH', T.n.name, t, r.miss, { d: sub(target, add(P(T.n.i), qrot(W(T.n.i), T.tip))) });
           if (rec && r.aim > (T.march ? 9 : 2)) note('AIM', T.n.name, t, r.aim);
@@ -3143,6 +3167,31 @@ export function solveClip(M, clip) {
     for (let i = 0; i < N; i++) frame((i / N) * clip.dur, false); // Vorlauf, damit der Bogen an der Naht passt
   const times = [],
     frames = [];
+  // Preview the unclosed trajectory once. Only redundant, position-only
+  // chains need a periodic joint preference. The final IK still solves
+  // the actual foot target (including root travel) at every sample.
+  // Don't advance stateful non-march constraints or overwrite authored
+  // joint curves during the preview.
+  const periodic =
+    march && !M.softs.length && !clip.holds.length && !pairs.length && tracks.every(T => T.continuous)
+      ? tracks.filter(T => T.cycleIds)
+      : [];
+  if (periodic.length) {
+    const saved = S.map(s => ({ ...s }));
+    const raw = periodic.map(() => []);
+    for (let k = 0; k <= N; k++) {
+      const sample = frame((k / N) * clip.dur, false);
+      periodic.forEach((T, j) => raw[j].push(T.cycleIds.map(i => sample.S[i].v)));
+    }
+    saved.forEach((s, i) => (S[i] = s));
+    periodic.forEach(
+      (T, j) =>
+        (T.ring = cyclicSeeds(
+          raw[j],
+          T.cycleIds.map(i => nodes[i].lim?.[0]),
+        )),
+    );
+  }
   for (let i = 0; i <= N; i++) {
     const t = (i / N) * clip.dur;
     times.push(t);

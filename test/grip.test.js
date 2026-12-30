@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, solveAll, check } from '../src/index.js';
 
-// Portalgreifer von Astra: senken, schließen, heben, 1,2 m fahren, auf der Platte ablegen
+// Portalgreifer: senken, schließen, heben, 1,2 m fahren, auf der Platte ablegen
 const rig = ({ L = '0-1:0 1.5-4.5:.08 5-6:0', R = '= -L', jaws = true, down = '-.4', hold = 'hold Box Hub 1.5-4.5' } = {}) => {
   const M = load(`part Rail box 2,.08,.18 at 0,1.1,0
 part X box .23,.14,.25 at -.6,.94,0 slide x
