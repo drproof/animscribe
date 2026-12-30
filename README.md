@@ -2,6 +2,12 @@
 
 **Animation and rigging for AI agents, from short text.** An agent writes a few lines, AnimScribe turns them into a rigged, animated `.glb` and answers in words what is wrong with the motion. No Blender, no GPU, no packages: only Node.js 18 or newer.
 
+**Any body. Any engine, or none. Editable line by line.**
+
+- **Any body**: people, animals, dragons, tentacles, machines. Built from text, or your own `.glb` with a skeleton.
+- **Any engine, or none**: the result is a standard `.glb` that depends on no engine. It is made to work wherever `.glb` files with animation load: a game engine, a web page, your own program. See [what we have tested](#where-it-runs).
+- **Editable line by line**: a motion is a short text, not a finished block. Change the line for the left arm and keep the rest.
+
 **Made for indie developers and hobby projects.** Many text-to-motion models learn from motion data that is licensed for non-commercial research only, such as [AMASS](https://amass.is.tue.mpg.de/license.html). AnimScribe contains no such data and no motion model: movement comes from rules, plus averaged walking and running values from [100STYLE](https://zenodo.org/record/8127870), a dataset whose CC BY 4.0 license allows commercial use with credit. Small companies can use AnimScribe for free, in games they sell too, see [License](#license).
 
 ![A man walks up, sinks to one knee for a salute, rises and walks on](docs/salute.gif)
@@ -134,7 +140,13 @@ To use it with an agent, give it this folder and one sentence: *"Read `node bin/
 - **Finished clips**: move them to another skeleton, change timing or target, join them into scenes.
 - **Checks**: ground contact, sliding, balance, joint limits, collisions, jolts. Your own demands are one line: `expect hand.r touches Table 1.2`.
 
-The result is a normal `.glb`. Tested with Godot 4. Unity and Unreal should import it, but we have not tested that ourselves.
+## Where it runs
+
+The result is a standard `.glb` (glTF 2.0) with skeleton and clips.
+
+- **Tested**: Godot 4. `animscribe build f.rig --godot` also writes each clip as a Godot animation.
+- **Without an engine, tested in Chromium**: `animscribe build f.rig` also writes a web page that plays the `.glb` with three.js.
+- **Not tested by us**: Unity, which needs a package such as [UnityGLTF](https://github.com/KhronosGroup/UnityGLTF) to import `.glb`, Unreal Engine 5, and other programs that load `.glb`.
 
 ## How good is it?
 
