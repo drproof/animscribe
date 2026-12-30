@@ -128,6 +128,7 @@ To use it with an agent, give it this folder and one sentence: *"Read `node bin/
 - **Animals**: dog, wolf, cat, bear, horse and dragon are built in.
 - **Any other body**: snake, bird, spider, octopus, walking machine. AnimScribe reads the skeleton and gives the limbs short names.
 - **Machines**: joints, gears, hydraulics, grippers.
+- **Poses from pictures** (optional): the agent reads joint positions off single frames of a real movement seen from the side, `trace` turns them into poses and timing. Hidden arms and legs are filled in by rule or by one line of text. See `animscribe guide trace`.
 - **Finished clips**: move them to another skeleton, change timing or target, join them into scenes.
 - **Checks**: ground contact, sliding, balance, joint limits, collisions, jolts. Your own demands are one line: `expect hand.r touches Table 1.2`.
 

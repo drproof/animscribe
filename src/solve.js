@@ -3384,6 +3384,7 @@ export function solveClip(M, clip) {
       },
       ...(motion.walks && !clip.motion.travel && { belt: motion.belt, beltX: motion.beltX }),
     }),
+    ...(clip.runs && !clip.motion && !gait && { belt: times.map(() => clip.runs), beltX: times.map(() => 0) }),
     spin: gait?.spin && !clip.gait.opt.travel ? gait.spin : 0,
     move: clip.motion
       ? motion.walks && !clip.motion.travel
@@ -3393,7 +3394,7 @@ export function solveClip(M, clip) {
         ? gait.speed
         : march && !clip.march.opt.travel
           ? march.speed
-          : 0,
+          : (clip.runs ?? 0),
     restPose,
     hands,
   };
