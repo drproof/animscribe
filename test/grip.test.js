@@ -53,3 +53,50 @@ hold Ball Floor 0-2
 `);
   assert.doesNotMatch(check(M, solveAll(M)[0]).text, /HOLD/);
 });
+
+const found = (src, change) => {
+  const M = load(src),
+    S = solveAll(M)[0];
+  change?.(M, S);
+  const r = check(M, S);
+  return { text: r.text, grip: r.problems.filter(l => /^(HOLD|GRIP)/.test(l)) };
+};
+const ARM =
+  'part sockel cyl .34,.8 at 0,.4,0\ntentacle arm .1,.03 from 0,.8,0 via 0,1.4,.6 to 0,1,2.3 < sockel seg 24\npart tonne cyl .2,.66 at 0,.33,1.3 free\nclip b 7\n';
+
+test('a tentacle carries what it winds round, not what it touches on one side or not at all', () => {
+  assert.deepEqual(found(ARM + 'grab arm tonne .3-6.7 snake 0\n').grip, []);
+  assert.match(
+    found(ARM + 'grab arm tonne .3-6.7 snake 0 turns .2\n').grip[0],
+    /HOLD tonne is carried by arm at 2\.\d+-5\.\d+, but arm touches it on one side only: .*turns \.6/,
+  );
+  assert.match(
+    found(ARM + 'hold tonne arm.tip 1-5\narm.curl 1:0 3:-30\n').grip[0],
+    /HOLD tonne is carried by arm .*does not touch it/,
+  );
+});
+
+const DESK = 'figure h 1.8\npart Tisch box .9,.05,.5 at 0,.8,.62\n',
+  GRAB = ' free\nclip A 4\nidle\ngrab hand.r D 1-3 to .18,.95,.5\n';
+test('fingers that close round a cup hold it, a flat book sticks to the palm and is named', () => {
+  const cup = found(`${DESK}part D cyl .035,.11 at -.12,.88,.5${GRAB}`);
+  assert.deepEqual(cup.grip, []);
+  assert.match(cup.text, /hand\.r closes around D/);
+  const book = found(`${DESK}part D box .2,.03,.14 at -.12,.84,.5${GRAB}`);
+  assert.match(book.grip[0], /GRIP D is carried .* the fingers of hand\.r do not close round it/);
+  assert.doesNotMatch(book.text, /closes around D/);
+});
+
+test('two hands: when one leaves the box on the way, check names the hand and the time', () => {
+  const src =
+    'figure h 1.75\npart K box .35,.25,.25 at 0,0,.42 pivot bottom free\nclip A 5\nidle\ngrab hands K 1.3-3.6 to 0,0,.45\n';
+  assert.deepEqual(found(src).grip, []);
+  const r = found(src, (M, S) => {
+    // Die linke Hand geht ab 2 s zur Seite, die Kiste fährt weiter mit
+    const mine = M.nodes.filter(n => n.name === 'hand.l' || n.finger?.c === 'l');
+    S.frames.forEach((f, i) => {
+      if (S.times[i] >= 2) for (const n of mine) f.p[n.i] = [f.p[n.i][0] + 0.3, ...f.p[n.i].slice(1)];
+    });
+  });
+  assert.match(r.grip.join(), /GRIP K is carried at 2\S*-3\.\d+, but hand\.l is \d+\S*cm away at 2/);
+});

@@ -1112,7 +1112,13 @@ export function check(M, S) {
         `${h.by} closes around ${h.part} at ${r2(h.t0)}${h.t1 < nT.at(-1) - 0.05 ? `, lets go at ${r2(h.t1)}` : ''}`,
       );
   }
-  out.push(...gripLines(M, S));
+  for (const l of gripLines(M, S, out)) {
+    out.push(l);
+    // Dann stimmt auch „closes around“ nicht
+    const part = /^GRIP (\S+) is carried/.exec(l)?.[1],
+      i = part ? info.findIndex(q => q.includes(` closes around ${part} at `)) : -1;
+    if (i >= 0) info.splice(i, 1);
+  }
   for (const h of clip.holds)
     if (h.fingers) continue;
     else if (out.some(l => l.startsWith(`HIT ${h.by}/${h.part}`) || l.startsWith(`HIT ${h.part}/${h.by}`))) {
