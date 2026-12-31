@@ -21,7 +21,7 @@ import {
 import { skinMesh } from './shapes.js';
 import { palmFrame } from './weapon.js';
 import { wantsShapes } from './fingers.js';
-import { opposition, approach, fitDigits } from './opposition.js';
+import { opposition, approach, fitDigits, thickness } from './opposition.js';
 
 // Fingergelenke in Metern bei 1,75 m Größe: entlang der Hand, nach unten aus der Handfläche, zur Daumenseite. Das letzte ist die Fingerspitze.
 const HAND = {
@@ -203,19 +203,7 @@ export function closeFingers(by, side, gap, external, ends = []) {
     const R = J.map(n => n.rest),
       last = R.length > 1 ? sub(R.at(-1), R.at(-2)) : mul(sub(R[0], by['hand.' + side].rest), 0.3);
     R.push(add(R.at(-1), mul(last, 0.85)));
-    const thick = J.map((n, i) => {
-      if (n.thick) return n.thick;
-      const d = [];
-      for (const m of external?.meshes ?? [])
-        m.pos.forEach((p, k) => {
-          if (!m.J[k].some((j, q) => j === n.name && m.W[k][q] > 0.6)) return;
-          const u = sub(R[i + 1], R[i]),
-            t = clamp(dot(sub(p, R[i]), u) / dot(u, u), 0, 1);
-          d.push(dist(p, add(R[i], mul(u, t))));
-        });
-      d.sort((a, b) => a - b);
-      return (n.thick = d.length > 5 ? d[d.length >> 1] : 0.3 * dist(R[i], R[i + 1]));
-    });
+    const thick = J.map((n, i) => (n.thick ||= thickness(external, n, R[i], R[i + 1])));
     const thumb = f === 'thumb',
       size = dist(R[0], R[1]) + dist(R[1], R.at(-1)),
       range = J.map((n, i) => (thumb ? THUMB[i] : [n.finger.lo, n.finger.hi])),
@@ -616,7 +604,12 @@ export function graspFingers(M, clip, frames, times) {
       spot = add(hand.rest, add(mul(g.out, g.along), mul(g.palm, g.skin)));
     const opposed =
       g.opposed && fitDigits(M, h, p => gap(add(f0.p[hand.i], qrot(f0.W[hand.i], p))), HAND, THICK);
-    h.palmGap = gap(add(f0.p[hand.i], qrot(f0.W[hand.i], sub(spot, hand.rest)))) - (h.extra ?? 0);
+    const near = p => gap(add(f0.p[hand.i], qrot(f0.W[hand.i], p)));
+    // Beim Gegenhalt steht die modellierte Hand schräg, dann zählt ihre wirkliche Haut
+    h.palmGap =
+      opposed && g.opposed.own
+        ? Math.min(...g.opposed.own.palm.map(near))
+        : near(sub(spot, hand.rest)) - (h.extra ?? 0);
     // Je Finger seine Glieder samt Platz in der Liste
     const digits = Object.values(
       fingers.reduce((o, n, i) => ((o[n.name.slice(0, -3)] ??= []).push([n, i]), o), {}),
@@ -655,7 +648,10 @@ export function graspFingers(M, clip, frames, times) {
           const thumb = n.name.startsWith('thumb');
           const active = !g.opposed.lateral || thumb || n.name.startsWith('pinky');
           const spread = active ? (thumb ? -28 : 28) * opening * shape : 0;
-          const axis = qrot(hand.M, g.opposed.lateral ? [1, 0, 0] : cross(g.opposed.down, g.opposed.out));
+          const axis = qrot(
+            hand.M,
+            g.opposed.lateral ? mul(g.opposed.out, g.opposed.side) : cross(g.opposed.down, g.opposed.out),
+          );
           f.W[n.i] = qnorm(qmul(qmul(X, qmul(qaxis(axis, spread), q)), n.M));
         } else f.W[n.i] = qnorm(qmul(qmul(X, q), n.M));
         f.p[n.i] = add(f.p[up.i], qrot(f.W[up.i], sub(n.rest, up.rest)));

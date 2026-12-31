@@ -1564,7 +1564,7 @@ export function solveClip(M, clip) {
         frame(t0, false);
         return excess();
       };
-    if (h.place) {
+    if (h.place || h.grip.opposed?.own) {
       // Ganze Wege vergleichen, damit die Beugeebene nicht mitten im Griff wechselt.
       const [hand, elbow, shoulder] = arm,
         obstacles = nodes.filter(n => !n.fig && n.sdf),
@@ -1625,7 +1625,7 @@ export function solveClip(M, clip) {
       const end = Math.floor(h.t1 / step + 1e-6) * step,
         o = h.grip.opposed,
         [x, , z] = h.n.geo.ext,
-        axes = o.ball ? [false] : [x < z, x >= z].filter(lateral => (lateral ? x : z) <= 0.075 * M.scale),
+        axes = o.ball || o.own ? [false] : [x < z, x >= z].filter(lateral => (lateral ? x : z) <= 0.075 * M.scale),
         i = hand.i,
         j = h.n.i,
         samples = [
@@ -1638,25 +1638,34 @@ export function solveClip(M, clip) {
         ].filter(t => t >= 0 && t <= clip.dur);
       let minimum = Infinity,
         chosen = winner;
-      for (const lateral of axes) {
-        const preferred = across ? (o.ball ? 20 : lateral ? 6 : 10) : 0;
-        for (const angle of [preferred, preferred + 9, preferred - 9]) {
-          h.route = { ...winner, angle, lateral };
-          let score = over() + 0.03 * Math.abs(angle - preferred) + (lateral !== (x < z) ? 2 : 0);
-          const inv = qinv(W(i));
-          h.rel = { W: qmul(inv, W(j)), p: qrot(inv, sub(P(j), P(i))) };
-          h.start = { W: W(j), p: P(j) };
-          for (const t of samples) {
-            if (score >= minimum) break;
-            frame(t, false);
-            score += excess();
-            if (t >= t0 && t <= end)
-              score += 1000 * Math.max(0, dist(P(i), add(h.way.spot, h.way.move)) - 0.000001);
-          }
-          h.rel = null;
-          if (score < minimum) {
-            minimum = score;
-            chosen = h.route;
+      // Eine eigene Figur darf auch schräg zufassen, wenn sich der Arm sonst überdreht
+      for (const swings of o.own
+        ? [
+            [0, 9, -9],
+            [-18, 18, -30, 30],
+          ]
+        : [[0, 9, -9]]) {
+        if (minimum < 1) break;
+        for (const lateral of axes) {
+          const preferred = across ? (o.ball ? 20 : lateral ? 6 : 10) : 0;
+          for (const angle of swings.map(v => preferred + v)) {
+            h.route = { ...winner, angle, lateral };
+            let score = over() + 0.03 * Math.abs(angle - preferred) + (lateral !== (x < z) ? 2 : 0);
+            const inv = qinv(W(i));
+            h.rel = { W: qmul(inv, W(j)), p: qrot(inv, sub(P(j), P(i))) };
+            h.start = { W: W(j), p: P(j) };
+            for (const t of samples) {
+              if (score >= minimum) break;
+              frame(t, false);
+              score += excess();
+              if (t >= t0 && t <= end)
+                score += 1000 * Math.max(0, dist(P(i), add(h.way.spot, h.way.move)) - 0.000001);
+            }
+            h.rel = null;
+            if (score < minimum) {
+              minimum = score;
+              chosen = h.route;
+            }
           }
         }
       }
@@ -3273,11 +3282,12 @@ export function solveClip(M, clip) {
     const [a, b] = [h.t0, h.t1].map(t => at(t).p[by.hips.i]);
     const stays = dist(a, b) < 0.35 * M.scale;
     h.carry = !!h.to && stays;
-    // Der Gegenhalt ist für den Stand geplant. Wer mit dem Ding losgeht, greift wie bisher, sonst knickt das Handgelenk beim Abstellen
-    if (!stays) h.grip.opposed = null;
+    // Der Gegenhalt ist fürs Umsetzen im Stand geplant. Wer mit dem Ding losgeht oder es am hängenden Arm trägt, greift wie bisher:
+    // Sonst knickt das Handgelenk beim Abstellen, und das Ding steht weiter vor der Hand und streift das Bein
+    if (!h.carry) h.grip.opposed = null;
     h.place = null;
     h.route = null;
-    if (h.grip.opposed && h.carry) {
+    if (h.grip.opposed) {
       const f = at(h.t0),
         // Gehalten bis zum Ende oder in der Luft weitergereicht: Dann bleibt es in der verlangten Höhe
         kept =
