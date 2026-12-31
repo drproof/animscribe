@@ -1595,6 +1595,14 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
   settle();
   let push = null,
     loose = null;
+  // Nur was an dem Gelenk hängt, bewegt sich mit ihm. `run(0)` rechnet alles
+  const trees = [],
+    tree = from => {
+      if (trees[from]) return trees[from];
+      const on = new Set([from]);
+      for (let k = from + 1; k < nodes.length; k++) if (!from || on.has(nodes[k].parent)) on.add(k);
+      return (trees[from] = [...on]);
+    };
   const pose = (i, drag) => {
     const t = times[i],
       ref = over ? over.frames[frameOf(times[i])] : base,
@@ -1604,7 +1612,7 @@ export function posedFrames(M, clip, poseAt, fail, tune = {}, over = null) {
       W = [],
       p = [],
       run = from => {
-        for (let k = from; k < nodes.length; k++) {
+        for (const k of tree(from)) {
           const h = nodes[k].parent;
           if (h < 0 || !under[k]) {
             if (k === by.hips.i) continue;

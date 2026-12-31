@@ -59,9 +59,10 @@ export function wristLine(M, S, bad = false) {
       if (w > twist.v) twist = { v: w, t: S.times[i] };
     });
     // Auf einer aufgestützten Hand steht der Unterarm fast senkrecht, das ist kein Fehler
-    const props = (S.touch ?? []).some(
-        q => q.limb === `hand.${c}` && !q.body && bend.t >= q.t0 && bend.t <= q.t1,
-      ),
+    const props =
+        (S.touch ?? []).some(q => q.limb === `hand.${c}` && !q.body && bend.t >= q.t0 && bend.t <= q.t1) ||
+        // Eine fertige Datei weiß nichts vom Aufstützen, dort zählt die Höhe
+        (!S.touch && M.ground && S.frames[S.times.indexOf(bend.t)]?.p[h.i][1] < 0.05 * M.scale),
       own = S.clip.poses && !S.clip.motion;
     if (bad) {
       if (own && bend.v > (props ? 115 : BENT))
@@ -90,7 +91,9 @@ export function wristLine(M, S, bad = false) {
 // `wave` ist nur die erhobene Hand. Ohne Zeilen, die sie hin und her führen, steht der Arm wie ein Stock
 export function waveLine(clip) {
   const rows = (clip.poses?.rows ?? []).filter(r => r.words?.some(w => w.word === 'wave')),
-    moved = rows.filter(r => [...Object.keys(r.plus ?? {}), ...Object.keys(r.v ?? {})].some(k => /^(hand|elbow)\./.test(k)));
+    moved = rows.filter(r =>
+      [...Object.keys(r.plus ?? {}), ...Object.keys(r.v ?? {})].some(k => /^(hand|elbow)\./.test(k)),
+    );
   return rows.length && moved.length < 2
     ? 'TIP WAVE the word only raises the hand, nothing waves: a clip of its own with `greet to DEG times 3` has gaze, chest, weight and forearm worked out (`chain` joins it to others), or swing it with `hand.r+=14,0,0` and `hand.r+=-10,0,0` every .2s'
     : null;

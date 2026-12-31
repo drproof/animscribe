@@ -1,4 +1,5 @@
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
+import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
 import { loadBody, describe } from './body.js';
 import { parseBody, isBody } from './parse.js';
@@ -117,7 +118,7 @@ export function fixBody(src, read, names = [], tries = 24) {
       `${name}: ${n} issue${n === 1 ? '' : 's'} before, ${now.r.problems.length} left`,
       ...did.map(s => `  done: ${s}`),
       ...(n && !did.length ? ['  no change of a single row made it better'] : []),
-      now.r.text,
+      brief(now.r.text),
     );
   }
   return { src, text: out.join('\n') };

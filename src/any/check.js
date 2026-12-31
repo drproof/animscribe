@@ -632,9 +632,14 @@ function balance(B, S, P, feet, touch) {
     // Wer sich bewegt, darf kippen
     const k = Math.min(S.frames.length - 1, i + 6);
     // auch wer auf der Stelle läuft: Dann zieht der Boden unter ihm durch
-    if (!on.length || dist(mass[k], mass[i]) + Math.abs(S.move ?? 0) * (S.times[k] - S.times[i]) > 0.01 * B.size) return;
+    if (
+      !on.length ||
+      dist(mass[k], mass[i]) + Math.abs(S.move ?? 0) * (S.times[k] - S.times[i]) > 0.01 * B.size
+    )
+      return;
     // Landung und Absprung: Eben noch oder gleich sind alle Füße in der Luft, und der Körper steigt oder fällt
-    const flies = j => mass[j] && !feet.some(c => touch.get(c)[j]) && Math.abs(mass[j][1] - mass[i][1]) > 0.02 * B.size,
+    const flies = j =>
+        mass[j] && !feet.some(c => touch.get(c)[j]) && Math.abs(mass[j][1] - mass[i][1]) > 0.02 * B.size,
       w = Math.round(0.3 / (S.times[1] - S.times[0]));
     for (let j = Math.max(0, i - w); j <= i + w; j++) if (flies(j)) return;
     const pts = on
@@ -919,6 +924,9 @@ const corners = it =>
   (it.corners ??= [...new Map(it.tris.flat().map(p => [p.map(v => v.toFixed(5)).join(), p])).values()]);
 
 function answer(B, S, e, P, floor) {
+  // `tentacle.tip.y` meint dasselbe wie `tentacle.y`: gemessen wird immer die Spitze
+  if (/\.tip\.(x|y|z|low|top)$/.test(e.a[0]))
+    e = { ...e, a: [e.a[0].replace('.tip.', '.'), ...e.a.slice(1)] };
   const [who, verb, x, when = 'any'] =
       /^(touches|planted|clear|still)$/.test(e.a[1]) || e.a[0] === 'length'
         ? e.a
@@ -938,7 +946,11 @@ function answer(B, S, e, P, floor) {
       let m = /^([<>])(-?\d*\.?\d+)$/.exec(s ?? '');
       if (m) return m[1] === '<' ? v < +m[2] : v > +m[2];
       m = /^(-?\d*\.?\d+)\.\.(-?\d*\.?\d+)$/.exec(s ?? '');
-      return m ? v >= +m[1] && v <= +m[2] : null;
+      if (m) return v >= +m[1] && v <= +m[2];
+      m = /^\.\.(-?\d*\.?\d+)$/.exec(s ?? '');
+      if (m) return v <= +m[1];
+      m = /^(-?(?:\d+\.?\d*?|\.\d+))\.\.$/.exec(s ?? '');
+      return m ? v >= +m[1] : null;
     };
   if (
     who === 'figure' &&

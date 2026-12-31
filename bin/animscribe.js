@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { verifyFile } from './verify.js';
+import { brief, plain, proved } from '../src/prove.js';
 import { spawn } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { load, solveAll } from '../src/index.js';
@@ -11,13 +12,23 @@ import { writeGLB, appendAnims } from '../src/gltf.js';
 import { godotAnims } from '../src/godot.js';
 import { sheet, drawables, bounds, render, VIEWS } from '../src/render.js';
 import { fixClips, fixReport } from '../src/fix.js';
-import { mendRig, mendReport } from '../src/mend.js';
+import { mendReport } from '../src/mend.js';
+import { mendFast } from '../src/mendfast.js';
 import { hasPattern, pickMotions } from '../src/pick.js';
 import { viewerHTML } from '../src/viewer.js';
 import { pathTable } from '../src/table.js';
 import { bodyCommand, isStrange } from '../src/any/command.js';
 import { loadBare, checkBare, takeClips, listClips, listBones, poseSheet } from '../src/bare.js';
 
+// Die kurze Hilfe reicht für fast alles: Agenten rufen sie auf, auch wenn die Anleitung schon alles sagt
+const SHORT = `animscribe guide pose   a new motion for a person or two-legged figure: this one page is all you need (any other body: guide body)
+animscribe pose   figure.glb   what the figure is, and the head of your file
+animscribe fix    f.rig   check, and writes in the small changes that help
+animscribe check  f.rig|out.glb [-e "hand.l touches Box 1.2"]   the full report
+animscribe sheet  f.rig|out.glb [CLIP] [--views side,front,3/4,top,back] [--times 0,.5,1 | --cols 8] [--focus hand.l,head] [-o x.png]   the picture
+animscribe export f.rig [CLIP] --keep -o out.glb   the figure's own file with the clip added
+animscribe tell   f.rig [CLIP]   the motion in words
+all commands: animscribe help all`;
 const HELP = `animscribe select file.rig CLIP [-o DIR] [--horizontal]   rank checked exports
 animscribe variants file.rig CLIP -o DIR   three readings of one poses table, same key times
 animscribe build/export --verify reopens the written file and checks expectations
@@ -30,7 +41,7 @@ animscribe look   file.rig t1,t2 [clip] [name ...]   positions in space
 animscribe trace  file.trace [-o file.rig]   optional: joints read off pictures of a real movement become a clip, see guide trace
 animscribe points model.glb|model.obj|f.bones [--height CM] [--faces -z] [--focus hand.l:14] [-o x.png]   a model without a skeleton: pictures with a ruler, to read off its joints
 animscribe rig    f.bones [-o out.glb]   optional: these joints become skeleton and skin of the model, see guide rig
-animscribe guide [pose|body|check|figure|creatures|machines|trace|rig]   format reference; a new motion for a person or two-legged character: read only guide pose; for any other body (snake, bird, spider, octopus, machine): read only guide body
+animscribe guide [pose|body|check|figure|creatures|machines|trace|rig|motion]   format reference; a new motion for a person or two-legged character: read only guide pose; for any other body (snake, bird, spider, octopus, machine): read only guide body
 You write the motion yourself, no .rig file:
 animscribe clips  motions.glb [word]        names and lengths
 animscribe pose   figure.glb [CLIP@SECONDS ...]   the character in five lines (size, reach, weapon, clips, start pose) and the head of a new clip; with CLIP@SECONDS that pose as a row
@@ -97,20 +108,31 @@ const out = flag('-o'),
   [cmd, file, ...rest] = args;
 try {
   if (cmd === 'guide') {
-    const T = { pose: 1, body: 1, check: 1, figure: 1, creatures: 1, machines: 1, trace: 1, rig: 1 };
+    const T = {
+      pose: 1,
+      body: 1,
+      check: 1,
+      figure: 1,
+      creatures: 1,
+      machines: 1,
+      trace: 1,
+      rig: 1,
+      motion: 1,
+    };
     if (file && !T[file]) throw new Error(`guide topics: ${Object.keys(T).join(' ')}`);
     for (const u of file ? [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`) : ['../GUIDE.md'])
       console.log(readFileSync(new URL(u, import.meta.url), 'utf8'));
     process.exit();
   }
-  if (!cmd || !file || args.includes('--help')) {
-    console.log(HELP);
+  if (!cmd || !file || cmd === 'help' || args.includes('--help')) {
+    console.log(file === 'all' || rest.includes('all') ? HELP : SHORT);
     process.exit(cmd ? 1 : 0);
   }
   if (cmd === 'trace') {
     const { traceRig } = await import('../src/trace.js');
     const o = out ?? file.replace(/\.\w+$/, '') + '.rig';
-    if (resolve(o) === resolve(file)) throw new Error('trace reads one file and writes another: animscribe trace move.trace -o move.rig');
+    if (resolve(o) === resolve(file))
+      throw new Error('trace reads one file and writes another: animscribe trace move.trace -o move.rig');
     const R = traceRig(readFileSync(file, 'utf8'), p => readFileSync(resolve(dirname(file), p)));
     writeFileSync(o, R.src);
     console.log(R.notes.join('\n'));
@@ -119,7 +141,15 @@ try {
   }
   if (cmd === 'points' || cmd === 'rig') {
     const { rigCommand } = await import('../src/rigcommand.js');
-    process.exitCode = rigCommand(cmd, file, { out, views: ownViews, height, faces, up, texture, focus: focus?.join(',') });
+    process.exitCode = rigCommand(cmd, file, {
+      out,
+      views: ownViews,
+      height,
+      faces,
+      up,
+      texture,
+      focus: focus?.join(','),
+    });
     process.exit();
   }
   if (cmd === 'select') {
@@ -165,7 +195,7 @@ try {
   }
   if (cmd === 'fix' && !/\.glb$/i.test(file)) {
     const was = readFileSync(file, 'utf8'),
-      R = mendRig(was, p => readFileSync(resolve(dirname(file), p)), rest),
+      R = await mendFast(was, dirname(file), rest, p => readFileSync(resolve(dirname(file), p))),
       o = out ?? file;
     console.log(mendReport(R));
     if (R.src === was) console.log(`${file} stays as it is`);
@@ -302,7 +332,7 @@ try {
     const R = SS.map(s => check(M, s)),
       o = out ?? `${base}.export.glb`;
     if (!/\.glb$/i.test(o)) throw new Error('export writes one file: -o NAME.glb');
-    if (R.length) console.log(R.map(r => r.text).join('\n'));
+    if (R.length) console.log(R.map(r => brief(plain(r))).join('\n'));
     mkdirSync(dirname(o), { recursive: true });
     writeFileSync(o, M.external ? appendAnims(M.external, M, SS, keep, !withParts) : writeGLB(M, SS));
     console.log(
@@ -312,7 +342,16 @@ try {
     if (R.some(r => r.problems.length)) process.exitCode = 2;
   } else if (cmd === 'check' || cmd === 'build') {
     const R = SS.map(s => check(M, s)),
-      rep = R.map(r => r.text).join('\n');
+      dir0 = dirname(file),
+      rep = (
+        await Promise.all(
+          R.map((r, i) =>
+            cmd === 'check' && !isGlb && SS[i].clip.poses
+              ? proved(r, { src, dir: dir0, name: SS[i].name, asks })
+              : r.text,
+          ),
+        )
+      ).join('\n');
     console.log(rep || 'OK (no clips)');
     if (M.external?.turned)
       console.log(
@@ -363,7 +402,7 @@ try {
       console.log(`wrote ${o('')}{${files.join(',')}}`);
     }
     if (R.some(r => r.problems.length)) process.exitCode = 2;
-  } else throw new Error(`unknown command "${cmd}"\n${HELP}`);
+  } else throw new Error(`unknown command "${cmd}"\n${SHORT}`);
 } catch (e) {
   console.error(process.env.DEBUG ? e : 'ERROR ' + e.message);
   process.exit(1);

@@ -1,10 +1,11 @@
 # A motion for any other body: snake, bird, spider, octopus, machine
-For everything that is neither a person nor a four-legged animal. **Dog, horse, dragon, griffin: `beast from FILE.glb` first** (`animscribe guide creatures`), its gaits, jump and flight are worked out; come here only for poses it does not have or if it refuses the skeleton. You write a few poses, animscribe finds the chains in the skeleton, makes the steps for any number of legs, lets tails and tentacles follow, keeps feet on the ground and checks itself. No bones, no script, no pictures.
+For everything that is neither a person nor a four-legged animal. **Dog, horse, dragon, griffin: `beast from FILE.glb` first** (`animscribe guide creatures`), its gaits, jump and flight are worked out; come here only for poses it does not have or if it refuses the skeleton. You write a few poses, animscribe finds the chains in the skeleton, makes the steps for any number of legs, lets tails and tentacles follow, keeps feet on the ground and checks itself. No bones, no script. **This page is all you need**, leave out `--help`, `GUIDE.md` and the examples. Write the file, `fix` it and draw the `sheet` in one command.
 ```
 animscribe pose  BODY.glb                         # its chains with short names: body spine head tail leg1.l wing.r tentacle3 ..., and the things in the file
 animscribe check f.rig                            # OK, or findings, each with -> the change that cures it
-animscribe fix   f.rig                            # tries those changes, keeps what helps, writes them into f.rig (old one: f.rig.old)
+animscribe fix   f.rig                            # check, and writes in the changes that help (before: f.rig.old)
 animscribe tell  f.rig                            # the motion in words, instead of a picture
+animscribe sheet f.rig CLIP --views side,3/4 --cols 8 -o x.png   # the picture
 animscribe export f.rig --keep -o out.glb         # the body's own file with these clips added, nothing else changed
 ```
 One to three rounds of `check` are normal. **Do not write your own script or turn bones by hand.** If the table cannot say something, deliver the nearest version and name what is missing. `check`, `path`, `tell` and `sheet` also take any finished .glb; `animscribe look f.rig 1.2,2.4 [CHAIN ...]` prints where body and tips are at these times. `export --verify` opens the written file again and checks it too: same `expect` lines, exit 2 and three pictures around the first finding.

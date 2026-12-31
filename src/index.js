@@ -356,12 +356,21 @@ export function solveAll(model) {
       { near: 1.3, round: 0.32 },
       { near: 2.4, round: 0.1 },
     ]) {
-      const S = make(tune),
-        bad = badness(check(model, S).problems);
-      if (!best || bad < best.bad) best = { S, bad };
-      // Andere Bögen ändern nur Schläge und eigene ik-Zeilen
-      if (!bad || !clip.poses.fill || under || !(S.blows.length || clip.tracks.some(T => T.type === 'ik')))
+      const S = make(tune);
+      // Andere Bögen ändern nur Schläge und eigene ik-Zeilen. Ohne sie braucht es hier keine Prüfung, die am Ende ohnehin kommt
+      if (!clip.poses.fill || under || !(S.blows.length || clip.tracks.some(T => T.type === 'ik'))) {
+        best ??= { S };
         break;
+      }
+      const { problems } = check(model, S),
+        bad = badness(problems);
+      if (!best || bad < best.bad) best = { S, bad };
+      // Ein anderer Bogen hilft nur gegen Befunde rund um den Schlag. Liegen alle woanders, kostet das Probieren nur Zeit
+      const near = p => {
+        const m = /t=([\d.]+)-([\d.]+)/.exec(p) ?? / at ([\d.]+)()/.exec(p);
+        return !m || S.blows.some(b => +m[1] < b.b + 0.8 && +(m[2] || m[1]) > b.a - 0.4);
+      };
+      if (!bad || !(clip.tracks.some(T => T.type === 'ik') || problems.some(near))) break;
     }
     if (!under) best.S.off = offPose(best.S);
     return best.S;

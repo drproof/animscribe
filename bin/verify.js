@@ -3,6 +3,7 @@ import { dist, qang, qinv, qmul, qnorm } from '../src/math.js';
 import { checkBare } from '../src/bare.js';
 import { check, solveAll } from '../src/index.js';
 import { sheet } from '../src/render.js';
+import { brief } from '../src/prove.js';
 import { checkBody, loadBody, picture } from '../src/any/tools.js';
 import { readClips } from '../src/any/clips.js';
 import { isStrange } from '../src/any/command.js';
@@ -177,7 +178,7 @@ export function verifyFile(file, sources, spec = {}, model = null, log = console
         asks.length +
         ' expectations)',
     );
-    log(result.text);
+    log(brief(result.text));
     if (!result.problems.length) continue;
     failed = true;
     const match = result.problems.map(p => /(?:at |t=)(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
