@@ -12,6 +12,29 @@ node --test test/body-stress.test.js
 
 Argumente sind Anzahl, Seed und Workerzahl. Die ID beginnt bei 0. Replay schreibt model.glb, stress.rig und motion.glb nach out/workflow/replay-SEED-ID. Die JSONL-Datei enthält auch sämtliche Meldungen und Tiefen in Metern.
 
+## Ausweichen mit weichem Ein- und Ausblenden
+
+Stand nach bf3eca5. Gleiche Seeds, gleiche Prüfschwellen, gleiche Szenen und Erfolgsregeln. Die Läufe auf bf3eca5 wurden vorher nachgerechnet: Seed 58173 vollständig mit demselben Ergebnis je Szene, Seed 904271 in den ersten 200 Szenen.
+
+| Gruppe | bf3eca5, 58173 | jetzt, 58173 | bf3eca5, 904271 | jetzt, 904271 |
+|---|---:|---:|---:|---:|
+| Hindernisse | 647/700 | 665/700 | 659/700 | 665/700 |
+| Seitenwechsel | 139/150 | 139/150 | 143/150 | 143/150 |
+| Kombination | 114/150 | 114/150 | 113/150 | 113/150 |
+| Gesamt | 900 | 918 | 915 | 921 |
+
+Auf beiden Seeds geht kein früherer Erfolg verloren. Seed 904271 diente nicht zur Entwicklung.
+
+- **Zeitlicher Verlauf** (`src/any/fade.js`): Körperversatz und Ausweichdrehungen gelten ganz, wo es klemmt, und kommen und gehen davor und danach weich. Die Dauer richtet sich nach dem Weg, langsame Charaktere bekommen mehr Zeit. Solange ein Fuß steht oder eine Spitze etwas berührt, ändert sich nichts. Fehlt am Anfang oder Ende die Zeit, gilt der Versatz bis dorthin. Findet sich so keine Lösung, gilt er wie bisher im ganzen Clip.
+- **Startpose**: In den ersten 280 Szenen von Seed 58173 bleibt die Startpose in 185 von 187 gelösten Fällen, in denen sie frei war. In den beiden anderen klemmt es schon nach 0,15 s. Größte zusätzliche Beschleunigung des Rumpfs 2,2 m/s². Messung: `node bench/body-workflow/ease.mjs 280 58173 4`.
+- **Boden**: Die globale Suche verwirft Beine, die tiefer als vorher in den Boden gehen. Vorher fiel das erst dem Prüfer auf, und die Suche brach nach vier Versuchen ab. Der Tausendfüßer profitiert davon am meisten.
+- **Beide Biegeseiten**: Die Paarplanung sprang nach einer blockierten Biegung zum nächsten Winkel und probierte die Gegenseite nie.
+- **Gewollte Berührung**: `KETTE.to=Ding` und `expect KETTE.tip touches Ding` machen das Ding für diese Kette bis zur Toleranz des Prüfers zu keinem Hindernis. Was unter den Füßen liegt, ist auch keins.
+- **Loslassen**: Der Bogen für `.top` galt in einem Bild und im nächsten nicht mehr. Ein langer Rüssel klappte dabei bis 162° in einem Bild um. Der Bogen läuft jetzt mit dem Abstand zum Ding aus.
+- **Tempo**: Jeder Entwurf wird einmal geprüft, `check` nutzt den Bericht aus der Planung. Abstände zwischen Hautpunkten überspringen Knochen, die zu weit weg sind. Über 60 Szenen kostet ein `check` ohne Prozessstart im Median 130 ms (829856c 93 ms ohne Planung, bf3eca5 190 ms).
+
+Offen bleiben die Kombinationen und Ziele, die knapp außer Reichweite liegen. Der Rumpf bekommt weiterhin eine Richtung je Clip, keine Bahn und keine Gleichgewichtsregelung. Ein Fünftel der gelösten Szenen mit Umweg, 356 aus beiden Seeds, bestand checkBody auch nach dem Export. Alle 486 Tests bestanden.
+
 ## Globale Planung mit Körperversatz
 
 Solver a28bbb7 und Tests 9ec7a05. Referenz 1e1c70a. Beide Läufe nutzen unveränderte Prüfschwellen, Generatoren und Erfolgsregeln. Seed 904271 wurde vorab gewählt und erst nach Abschluss der Entwicklung ausgeführt. Er variiert die Zufallsparameter innerhalb derselben Anatomie- und Bewegungsfamilien. Die Übertragbarkeit auf unbekannte Rigs ist damit offen.
