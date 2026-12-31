@@ -139,3 +139,25 @@ test('the report from planning is reused until a question is added', () => {
   S.clip.expect.push({ line: 'body.y >9', a: ['body.y', '>9'] });
   assert.equal(reportOf(B, S).problems.length, 1);
 });
+
+test('clear says how deep neighbours on one bone sink into each other, not how far their points are apart', () => {
+  const {
+      B,
+      clips: [S],
+    } = take(trunk(9, 1.3, 0.3), '2 at=0,45 hold\nexpect head clear leg1.l 1cm'),
+    [root, hip] = [B.chains.head.joints[0], B.chains['leg1.l'].joints[0]];
+  const says = () =>
+    checkBody(B, S)
+      .text.split('\n')
+      .find(l => / head clear /.test(l));
+  assert.match(says(), /^ +OK head clear leg1.l 1cm: [\d.]+cm at least/);
+  // The first link of the trunk pushed into the thigh, for a quarter of a second
+  for (const f of S.frames.slice(30, 46)) f.p[root] = f.p[hip].map((v, k) => v + [0.03, 0, 0][k]);
+  assert.match(
+    says(),
+    /^ +MISS head clear leg1.l 1cm: about [4-9]\.?\d*cm deep inside at 0\.\d+, where both start on one bone: .*`lift` and `stride`/,
+  );
+  // Without a distance nothing is asked beyond what the report finds anyway
+  S.clip.expect[0].a.pop();
+  assert.match(says(), /^ +OK/);
+});

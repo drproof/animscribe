@@ -845,6 +845,34 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     if (Z.floor && d < 0) [d, deep] = [0, -d];
     return { i, d, deep };
   };
+  // Punkte der Haut sagen nur, wie weit etwas weg ist, nie, dass es drinsteckt. Bei Nachbarn am selben Knochen sieht das auch `HIT` nicht:
+  // Dort misst `clear` mit Kapseln, wie tief sie über die Ruhelage hinaus ineinander stecken
+  const sunk = () => {
+    const near = (A.chains ?? []).flatMap(a =>
+      (Z.chains ?? [])
+        .filter(z => z !== a && B.J[a.joints[0]].parent === B.J[z.joints[0]].parent)
+        .map(z => [a, z]),
+    );
+    if (!near.length || A.caps || Z.caps) return null;
+    const C = capsules(B),
+      rest = { p: B.J.map(j => j.rest), W: B.J.map(() => [0, 0, 0, 1]) },
+      over = (f, x, y) =>
+        x.r +
+        y.r -
+        between(...[x, y].flatMap(c => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))])),
+      most = { d: 0 };
+    for (const [a, z] of near)
+      for (const x of C.filter(c => a.joints.includes(c.j)))
+        for (const y of C.filter(c => z.joints.includes(c.j))) {
+          const was = Math.max(0, over(rest, x, y)),
+            least = Math.max(0.5 * Math.min(x.r, y.r), 0.02 * B.size);
+          for (const i of I) {
+            const d = over(S.frames[i], x, y) - was;
+            if (d > least && d > most.d) Object.assign(most, { d, i });
+          }
+        }
+    return most.d ? most : null;
+  };
   const V = I.map(gap),
     lim = tol ?? 0.03 * B.size,
     most = tol === null ? 0.03 * B.size : Math.max(tol, 0.015 * B.size),
@@ -858,7 +886,13 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     const need = tol ?? 0;
     if (deepest.deep > (tol === null ? 0.006 * B.size : 0))
       return fail(`${cm(deepest.deep)} deep inside at ${at(deepest)}`);
-    const low = V.reduce((a, q) => (q.d < a.d ? q : a));
+    const low = V.reduce((a, q) => (q.d < a.d ? q : a)),
+      deep = tol && sunk();
+    // Was da hilft, ist nachgerechnet: Der Körper und die Schritte ändern es, die Zahlen der beiden Ketten nicht
+    if (deep)
+      return fail(
+        `about ${cm(deep.d)} deep inside at ${at(deep)}, where both start on one bone: their own numbers do not help, move \`body\` there (higher, turned away from it)${[...A.chains, ...Z.chains].some(c => c.ground) ? ' or make `lift` and `stride` smaller' : ''}`,
+      );
     return low.d >= need
       ? good(`${cm(low.d)} at least${one ? '' : `, at ${at(low)}`}`)
       : fail(`${cm(low.d)} at ${at(low)}`);
