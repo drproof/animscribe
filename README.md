@@ -52,6 +52,17 @@ OK Flight 11s
 
 The six models were made with [Tripo](https://www.tripo3d.ai) and came without a skeleton. AnimScribe gave them their bones, their motion and, for the dragon's roar, a mouth that opens: the agent looks at pictures of the model and names the joints, `animscribe rig` does the rest. See `animscribe guide rig`.
 
+### Two lines, two hands
+
+![The warrior moves a cube with her right hand and a ball with her left](docs/warrior-grab.webp)
+
+```
+grab hand.r Cube 1-2.8 to -.03,.95,.48
+grab hand.l Ball 4.4-6.2 to .11,.95,.48
+```
+
+The thumb closes on one side, the fingers on the other. Where they go is read off the model's own hand: length and thickness of each finger, and its skin. This works for boxes and balls about 8 to 15 cm wide while the figure stands, on the built-in figure and on models with three bones in each finger. The warrior was measured in 30 scenes with this grip, without a finding.
+
 More to try in the [examples](examples): [walk and salute](examples/salute.rig), [face and hands](examples/greeting.rig), [wolf](examples/wolf.rig), [dragon](examples/dragon.rig), [octopus](examples/octopus.rig), [gripper robot](examples/robot.rig).
 
 ## Why

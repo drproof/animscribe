@@ -158,3 +158,12 @@ test('at a hanging arm, or without finger bones, the grip stays the simple one',
   assert.ok(!run(glbOf('h 1.7 fingers 1'), ''));
   assert.ok(!run(glbOf('h 1.7 fingers 0'), ' to .18,.87,.5'));
 });
+test('a second grab later in the clip does not twist the hand of the first one', () => {
+  const M = load(
+      'figure h 1.75\npart Tisch box 1,.05,.5 at 0,.88,.6\npart D box .09,.09,.09 at -.25,.95,.46 free\npart Kugel ball .045 at .28,.95,.46 free\nclip A 7\nidle\ngrab hand.r D 1-2.8 to -.03,.95,.48\ngrab hand.l Kugel 4-5.8 to .11,.95,.48\n',
+    ),
+    { problems, text } = check(M, solveAll(M)[0]);
+  assert.deepEqual(problems, []);
+  assert.match(text, /hand\.r closes around D at 1/);
+  assert.match(text, /hand\.l closes around Kugel at 4/);
+});

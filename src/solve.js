@@ -1683,6 +1683,7 @@ export function solveClip(M, clip) {
     h.turn = best.turn;
     h.tilt = best.tilt;
     over();
+    h.seized = h.wrist;
     // Je weiter sich die Hand drehen muss, desto früher beginnt der Weg
     const swing = Math.max(
       ...wristOf(h.h).flatMap((a, k) => a.map((v, j) => (k && j < 2 ? 0 : Math.abs(v - loose[k][j])))),
@@ -3307,6 +3308,8 @@ export function solveClip(M, clip) {
   if (chain) for (let k = 0; k < 3; k++) frame(0, false); // Startlage einschwingen
   for (const h of clip.holds) {
     h.rel = h.end = h.way = h.put = h.cling = h.start = h.from = h.base = null;
+    // Die Planung eines späteren Griffs hat Bilder nach dem Loslassen gerechnet: Für den Weg hin zählt wieder die Haltung beim Zugreifen
+    if (h.seized) h.wrist = h.seized;
     S[h.n.i].world = null;
   }
   for (const c of M.softs) c.mem = {};
