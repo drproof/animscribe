@@ -17,7 +17,11 @@ function bounds(s) {
   let q = /^([<>])=?(.+)$/.exec(s ?? '');
   if (q && size(q[2]) !== null) return q[1] === '<' ? [-Infinity, size(q[2])] : [size(q[2]), Infinity];
   q = /^(-?(?:\d+\.?\d*?|\.\d+)(?:cm|m)?)\.\.(-?[\d.]+(?:cm|m)?)$/.exec(s ?? '');
-  return q && size(q[1]) !== null && size(q[2]) !== null ? [size(q[1]), size(q[2])] : null;
+  if (q && size(q[1]) !== null && size(q[2]) !== null) return [size(q[1]), size(q[2])];
+  // Offen nach einer Seite: `..-.4` und `1.3..`
+  q = /^\.\.(-?[\d.]+(?:cm|m)?)$|^(-?(?:\d+\.?\d*?|\.\d+)(?:cm|m)?)\.\.$/.exec(s ?? '');
+  if (q?.[1] && size(q[1]) !== null) return [-Infinity, size(q[1])];
+  return q?.[2] && size(q[2]) !== null ? [size(q[2]), Infinity] : null;
 }
 // Liest eine Zeile. `place` und `both` kommen aus parse.js, damit Orte und .lr überall gleich geschrieben werden
 export function parseExpect(tok, { fail, place, both }) {
@@ -55,7 +59,7 @@ export function parseExpect(tok, { fail, place, both }) {
     return { ...e, verb: 'length' };
   }
   // `morph.jawOpen >.4 .8`, `index.r.bend <25 2.9`, `head.yaw -15..15 2.2`: Gewicht 0 bis 1, Grad, Grad
-  if (/^(morph\.[\w.-]+|head\.yaw|(thumb|index|middle|ring|pinky)\.[lr]\.bend)$/.test(t[0])) {
+  if (/^(morph\.[\w.-]+|head\.(?:yaw|pitch)|(thumb|index|middle|ring|pinky)\.[lr]\.bend)$/.test(t[0])) {
     if (t.length !== 2 || !bounds(t[1]) || /m$/.test(t[1]))
       fail(`expect ${t[0]}: write a range without unit, like <25, >.4 or -15..15, then a time or a span`);
     return { ...e, verb: 'expression', channel: t[0], range: bounds(t[1]) };
@@ -206,12 +210,17 @@ export function surface(M) {
           let x = 0,
             y = 0,
             z = 0;
-          for (const { j, w, p } of v.k) {
-            const q = qrot(f.W[j], p),
-              o = f.p[j];
-            x += w * (o[0] + q[0]);
-            y += w * (o[1] + q[1]);
-            z += w * (o[2] + q[2]);
+          // Läuft je Bild über jeden Punkt der Haut: `qrot` ausgeschrieben, ohne neue Listen
+          for (let i = 0; i < v.k.length; i++) {
+            const { j, w, p } = v.k[i],
+              q = f.W[j],
+              o = f.p[j],
+              tx = 2 * (q[1] * p[2] - q[2] * p[1]),
+              ty = 2 * (q[2] * p[0] - q[0] * p[2]),
+              tz = 2 * (q[0] * p[1] - q[1] * p[0]);
+            x += w * (o[0] + (p[0] + q[3] * tx + q[1] * tz - q[2] * ty));
+            y += w * (o[1] + (p[1] + q[3] * ty + q[2] * tx - q[0] * tz));
+            z += w * (o[2] + (p[2] + q[3] * tz + q[0] * ty - q[1] * tx));
           }
           return [x, y, z];
         }),
@@ -374,8 +383,8 @@ function gap(M, A, B, f, deepOnly, rest, some = 150) {
   const P = A.skin.at(f),
     Q = B.skin.at(f),
     T = B.skin.tris,
-    lo = [0, 1, 2].map(k => Math.min(...Q.map(q => q[k]))),
-    hi = [0, 1, 2].map(k => Math.max(...Q.map(q => q[k]))),
+    lo = [0, 1, 2].map(k => Q.reduce((m, q) => Math.min(m, q[k]), Infinity)),
+    hi = [0, 1, 2].map(k => Q.reduce((m, q) => Math.max(m, q[k]), -Infinity)),
     // Kanten ändern ihre Länge kaum, etwas Zuschlag genügt
     size = (B.skin.size ??= T.map(([a, b, c]) => 1.3 * Math.max(dist(Q[a], Q[b]), dist(Q[a], Q[c])))),
     step = Math.max(1, Math.floor(P.length / some));
@@ -387,15 +396,26 @@ function gap(M, A, B, f, deepOnly, rest, some = 150) {
     const p = P[i],
       box = Math.hypot(...p.map((v, k) => Math.max(0, lo[k] - v, v - hi[k])));
     if (box > Math.min(d, deepOnly ? 0 : Infinity) || rest?.has(i)) continue;
-    const inside = box === 0 && winding(p, Q, T) > 0.5;
-    if (deepOnly && !inside) continue;
     let near = Infinity,
       side = 0;
-    T.forEach(([a, b, c], k) => {
-      if (dist(Q[a], p) - size[k] > near) return;
-      const v = toTri(p, Q[a], Q[b], Q[c]);
-      if (v < near) [near, side] = [v, k];
-    });
+    const [px, py, pz] = p;
+    for (let k = 0; k < T.length; k++) {
+      const t = T[k],
+        a = Q[t[0]],
+        x = a[0] - px,
+        y = a[1] - py,
+        z = a[2] - pz,
+        reach = near + size[k];
+      if (x * x + y * y + z * z > reach * reach) continue;
+      const v = toTri(p, a, Q[t[1]], Q[t[2]]);
+      if (v < near) {
+        near = v;
+        side = k;
+      }
+    }
+    // Ob er innen liegt, ist teuer zu messen und zählt nur, wenn er tiefer läge als der bisher tiefste
+    const inside = box === 0 && (near > deep || !deep) && winding(p, Q, T) > 0.5;
+    if (deepOnly && !inside) continue;
     if (inside && near > deep) {
       [deep, who] = [near, A.skin.pts[i]];
       out = { p, side };
@@ -595,13 +615,13 @@ export function expectations(M, S) {
             i = Math.floor(x);
           return w[i][k] + (x - i) * (w[Math.min(i + 1, w.length - 1)][k] - w[i][k]);
         };
-      } else if (key === 'head.yaw') {
+      } else if (/^head\.(yaw|pitch)$/.test(key)) {
         const head = M.by.head;
         if (!head) return no('no head');
         // Gegen die Ruhe gemessen: Der Knochen eines fremden Skeletts zeigt in Ruhe nicht nach +Z
         measure = t => {
-          const [x, , z] = qrot(qmul(pose(t).W[head.i], qinv(head.M ?? [0, 0, 0, 1])), [0, 0, 1]);
-          return Math.atan2(x, z) / D;
+          const [x, y, z] = qrot(qmul(pose(t).W[head.i], qinv(head.M ?? [0, 0, 0, 1])), [0, 0, 1]);
+          return key === 'head.yaw' ? Math.atan2(x, z) / D : Math.atan2(-y, Math.hypot(x, z)) / D;
         };
       } else {
         const [finger, side] = key.split('.'),

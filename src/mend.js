@@ -1,7 +1,8 @@
 // `animscribe fix f.rig`: die Vorschläge aus dem Bericht der Reihe nach ausprobieren. Es bleibt nur stehen, was den Bericht besser macht.
 import { load, solveAll } from './index.js';
-import { badness, check } from './check.js';
+import { check } from './check.js';
 import { applyEdits } from './cure.js';
+import { brief, helps, plain, TOO_MANY } from './prove.js';
 
 export function mendRig(src, read, names = [], tries = 16) {
   const done = [],
@@ -9,7 +10,7 @@ export function mendRig(src, read, names = [], tries = 16) {
       const M = load(src, read);
       M.clips = M.clips.filter(c => c.name === name);
       const r = check(M, solveAll(M)[0]);
-      return { r, bad: badness(r.problems) };
+      return { r };
     },
     clips = load(src, read).clips.filter(c => c.poses && (!names.length || names.includes(c.name)));
   if (!clips.length)
@@ -20,7 +21,7 @@ export function mendRig(src, read, names = [], tries = 16) {
     const first = now,
       did = [],
       seen = new Set();
-    for (let more = true; more && left > 0; ) {
+    for (let more = true; more && left > 0;) {
       more = false;
       for (const q of now.r.cures) {
         if (!q.edits.length || seen.has(q.say)) continue;
@@ -34,10 +35,7 @@ export function mendRig(src, read, names = [], tries = 16) {
           } catch {
             continue; // passt nicht zu dieser Zeile, dann bleibt sie, wie sie ist
           }
-          if (
-            next.bad < now.bad - 0.5 &&
-            !next.r.problems.some(p => p.startsWith('NO ') && !now.r.problems.includes(p))
-          ) {
+          if (helps(now.r.problems, next.r.problems)) {
             did.push(
               edits[0].time !== undefined
                 ? 'retimed poses to ' + edits.map(e => e.time).join(', ')
@@ -65,10 +63,11 @@ export const mendReport = ({ done }) =>
         ...d.did.map(s => `  done: ${s}`),
         ...(d.did.length
           ? []
-          : d.before.problems.length
+          : d.before.problems.length && d.before.problems.length < TOO_MANY
             ? ['  no change of a single row made it better']
             : []),
-        d.after.text,
+        // Was jetzt noch hinter -> stünde, hat `fix` gerade ohne Erfolg versucht
+        brief(plain(d.after)),
       ].join('\n'),
     )
     .join('\n');

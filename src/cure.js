@@ -61,10 +61,8 @@ export function cures(M, S, lines, asked) {
           more: [shift(0.1), shift(0.3)],
         };
       }
-      return {
-        say: 'check contact entry and exit around ' + T(L) + ' without shortening the requested interval',
-        edits: [],
-      };
+      // Der Kontakt steht schon richtig da. Ein Rat ohne Zeile kostet nur eine Runde
+      return null;
     },
     add = (t, token) => {
       const r = near(t);

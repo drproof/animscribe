@@ -117,10 +117,17 @@ function plan(M, clip, dur, c) {
     },
     // Wo die fertige Bewegung schon Finger bewegt, bleiben sie ohne Wort, wie sie sind
     calm = t => ({ t, ...(clip.motion ? { free: true } : {}), ...shapeOf(moodAt(t) ?? 'relaxed', fail) });
+  // Liegt die Hand auf, hat die Tabelle die Finger schon angelegt und die Höhe der Hand damit ausgemessen. Eine andere Form danach
+  // stellte den Daumen durch den Boden oder hob die Hand von der Brust. Auch bei geschriebenem `flat` bleibt der Daumen daneben
+  const lies = r => {
+    const on = r.on?.[`hand.${c}`];
+    // Auch auf Knie und Schenkel: Die gewölbte Hand steckte dort mit den Fingern im Bein
+    return !!on && (!M.by[on.to]?.fig || /^(knee|leg)/.test(on.to));
+  };
   let last = null;
   for (const r of rows) {
     let q = r.fingers?.[c];
-    if (q) q = { t: r.t, ...q, own: true };
+    if (q) q = { t: r.t, ...q, own: true, ...(q.name === 'flat' && lies(r) ? { lies: true } : {}) };
     else if (r.hold && last) q = { ...last, t: r.t };
     else {
       for (const w of r.words ?? []) {
@@ -133,6 +140,7 @@ function plan(M, clip, dur, c) {
         q = {
           t: r.t,
           ...shapeOf(/^(floor|support)$/.test(on.to) || !M.by[on.to]?.fig ? 'flat' : 'cup:.7', fail),
+          ...(lies(r) ? { lies: true, free: true } : {}),
         };
       q ??= calm(r.t);
     }
@@ -175,7 +183,7 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
         while (k < L.length - 1 && L[k + 1].t <= t) k++;
         const a = L[k],
           b = L[k + 1];
-        if (!b) return { v: V[k], w: a.free ? 0 : 1 };
+        if (!b) return { v: V[k], w: a.free ? 0 : 1, lies: a.lies ? 1 : 0 };
         const gap = b.t - a.t,
           calm = b.name === 'relaxed',
           len = Math.min(gap, calm ? 0.6 : 0.4) || 1e-6,
@@ -183,6 +191,7 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
         return {
           v: V[k].map((x, i) => x + (V[k + 1][i] - x) * u),
           w: (a.free ? 0 : 1 - u) + (b.free ? 0 : u),
+          lies: (a.lies ? 1 - u : 0) + (b.lies ? u : 0),
         };
       },
       // Wie locker die Hand gerade ist: 1 ohne Vorhaben, 0 bei Faust, Zeigen, flacher Hand
@@ -274,6 +283,40 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
         }, 0) / 1.5,
       // Ein Blick auf Maschinen und auf Hände, die etwas vorhaben: Dort bleibt es still
       life = clip.life === 0 || clip.poses?.fill === 0 ? 0 : 1;
+    // Kommt die Hand schräg am Boden an oder löst sie sich, geben die Finger nach oben nach, statt mit den Spitzen einzutauchen
+    const rows = M.ground ? (clip.poses?.rows ?? []) : [],
+      down = rows.flatMap((r, k) =>
+        /^(floor|support)$/.test(r.on?.[`hand.${c}`]?.to ?? '')
+          ? [[rows[k - 1]?.t ?? r.t, rows[k + 1]?.t ?? r.t]]
+          : [],
+      ),
+      digits = [0, 1, 2, 3].map(d => parts.filter(q => q.f === d)).filter(L => L.length),
+      yieldTo = (f, L) => {
+        const root = L[0].n,
+          from = f.p[root.i],
+          ax = qrot(qmul(f.W[root.i], qinv(root.M)), root.finger.axis),
+          low = deg => {
+            const R = qaxis(ax, -deg);
+            return Math.min(
+              ...L.map(({ n, out }) => {
+                const end = add(f.p[n.i], qrot(f.W[n.i], out));
+                return from[1] + qrot(R, sub(end, from))[1] - (n.thick ?? 0.006 * M.scale);
+              }),
+            );
+          };
+        if (low(0) >= 0 || low(55) <= low(0)) return;
+        let [lo, hi] = [0, 55];
+        for (let k = 0; k < 10; k++) {
+          const m = (lo + hi) / 2;
+          if (low(m) < 0) lo = m;
+          else hi = m;
+        }
+        const R = qaxis(ax, -hi);
+        for (const { n } of L) {
+          f.p[n.i] = add(from, qrot(R, sub(f.p[n.i], from)));
+          f.W[n.i] = qnorm(qmul(R, f.W[n.i]));
+        }
+      };
     frames.forEach((f, i) => {
       const old = F.map(n => {
         const X = k => qmul(f.W[k], qinv(nodes[k].M));
@@ -283,7 +326,7 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
         // Der kleine Finger geht voran, der Zeigefinger folgt; der Daumen kommt zuletzt
         const lag = [0.036, 0.024, 0.012, 0, 0.045][d],
           t = clip.loop && dur ? (times[i] - lag + dur) % dur : Math.max(0, times[i] - lag),
-          { v, w: w0 } = at(t),
+          { v, w: w0, lies } = at(t),
           R = n.finger,
           tight = d < 4 ? clamp(v[3 * d + 1], 0, 1) : clamp(v[16] / 60, 0, 1),
           drag =
@@ -308,6 +351,7 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
           q = qaxis(R.axis, v[13 + j] + 0.5 * drag + 0.6 * alive);
           if (R.roll) q = qmul(qaxis(R.roll, v[16]), q);
         }
+        if (d === 4) w *= 1 - lies;
         w *= 1 - Math.max(0, ...own1.map(T => T.much(times[i])[0]));
         if (w < 1) q = slerp(old[k], q, w);
         const up = nodes[n.parent],
@@ -315,6 +359,7 @@ export function shapeFingers(M, clip, frames, times, grips, walk) {
         f.W[n.i] = qnorm(qmul(qmul(X, q), n.M));
         f.p[n.i] = add(f.p[up.i], qrot(f.W[up.i], sub(n.rest, up.rest)));
       });
+      if (down.some(([a, b]) => times[i] >= a && times[i] <= b)) for (const L of digits) yieldTo(f, L);
     });
   }
   return out;
@@ -344,7 +389,7 @@ export function fingerReport(M, clip, S) {
     const L = H.L.filter((q, i) => i === 0 || q.name !== H.L[i - 1].name || q.k !== H.L[i - 1].k);
     if (L.length === 1 && L[0].name === 'relaxed') continue;
     out.push(
-      `fingers.${c}: ${L.map(q => `${q.free ? 'as in the motion' : q.name}${q.k !== 1 ? ':' + r2(q.k) : ''}${q.t > 0 ? ` at ${r2(q.t)}` : ''}`).join(', ')}${H.own ? '' : ' (by itself)'}`,
+      `fingers.${c}: ${L.map(q => `${q.free && !q.lies ? 'as in the motion' : q.name}${q.k !== 1 ? ':' + r2(q.k) : ''}${q.t > 0 ? ` at ${r2(q.t)}` : ''}`).join(', ')}${H.own ? '' : ' (by itself)'}`,
     );
   }
   return out;
