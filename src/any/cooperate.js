@@ -33,15 +33,20 @@ function arc(points, pole, angle, base = points[0], goal = points.at(-1)) {
     step;
   for (let k = 0; k < 23; k++) {
     step = (lo + hi) / 2;
+    // cos and sin of i * step, turned on from link to link
+    const [cs, sn] = [Math.cos(step), Math.sin(step)];
     let x = 0,
-      y = 0;
-    lengths.forEach((l, i) => {
-      x += l * Math.cos(i * step);
-      y += l * Math.sin(i * step);
-    });
-    const reach = Math.hypot(x, y);
-
-    if (reach > d) lo = step;
+      y = 0,
+      a = 1,
+      b = 0;
+    for (const l of lengths) {
+      x += l * a;
+      y += l * b;
+      const n = a * cs - b * sn;
+      b = b * cs + a * sn;
+      a = n;
+    }
+    if (x * x + y * y > d * d) lo = step;
     else hi = step;
     offset = Math.atan2(y, x);
   }

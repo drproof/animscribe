@@ -735,6 +735,28 @@ const capOf = (B, c) =>
     return O.filter((_, i) => i % k === 0);
   })());
 
+// Der kleinste Abstand zwischen zwei Mengen von Punkten, je Knochen eine Gruppe. Gruppen, deren Kugeln weiter auseinander liegen als
+// der beste Fund, bleiben ungerechnet
+function apart(A, Z) {
+  const ball = L => {
+      const m = mul(L.reduce(add, [0, 0, 0]), 1 / L.length);
+      return { L, m, r: L.reduce((a, p) => Math.max(a, dist(p, m)), 0) };
+    },
+    [a, z] = [A, Z].map(Q => Q.filter(L => L.length).map(ball)),
+    pairs = a.flatMap(x => z.map(y => ({ x: x.L, y: y.L, least: dist(x.m, y.m) - x.r - y.r })));
+  let d = Infinity;
+  for (const { x, y, least } of pairs.sort((p, q) => p.least - q.least)) {
+    if (least > 0 && least * least >= d) break;
+    for (const [px, py, pz] of x)
+      for (const q of y) {
+        const [u, v, w] = [px - q[0], py - q[1], pz - q[2]],
+          n = u * u + v * v + w * w;
+        if (n < d) d = n;
+      }
+  }
+  return Math.sqrt(d);
+}
+
 // `A touches B [Ncm] [T|T-T] [for S]` und `A clear B [Ncm] [T-T]`: A und B sind Ketten, Gruppen, `CHAIN.tip`, body, figure, ein Ding oder floor.
 // Gemessen wird der kleinste Abstand der Haut, bei einem Ding auch, wie tief etwas darin steckt
 function close(B, S, e, P, floor, fail, good, lost = fail) {
@@ -804,8 +826,10 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
   )
     return fail(`${who} and ${what} are the same`);
   const gap = i => {
-    let a = pts(A, i),
-      [d, deep] = [Infinity, 0];
+    const parts = (Q, not = []) =>
+      Q.ids ? Q.ids.filter(j => !not.includes(j)).map(j => P[i][j] ?? []) : [pts(Q, i)];
+    const a = pts(A, i);
+    let [d, deep] = [Infinity, 0];
     if (Z.floor) d = Math.min(...a.map(p => p[1])) - floor;
     else if (Z.thing)
       for (const q of a) {
@@ -815,10 +839,8 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
         else d = Math.min(d, x);
       }
     else {
-      const o = Z.caps ? pts(Z, i) : other.flatMap(j => P[i][j] ?? []);
-      if (Z.caps && A.ids)
-        a = A.ids.filter(j => !Z.caps.some(c => c.joints.slice(-2).includes(j))).flatMap(j => P[i][j] ?? []);
-      for (const p of a) for (const q of o) d = Math.min(d, dist(p, q));
+      const o = Z.caps ? [pts(Z, i)] : other.map(j => P[i][j] ?? []);
+      d = apart(parts(A, Z.caps ? Z.caps.flatMap(c => c.joints.slice(-2)) : []), o);
     }
     if (Z.floor && d < 0) [d, deep] = [0, -d];
     return { i, d, deep };

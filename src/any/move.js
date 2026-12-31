@@ -103,7 +103,16 @@ export function moveBody(B, spec, clip, planDetours = true) {
   // `tentacle1.to=Kiste` wird zu Zahlen: der nächste Punkt des Dings, von da gesehen, wo der Körper in dieser Zeile steht
   const overs = new Set(),
     tops = [],
+    // Welche Kette welches Ding berühren soll: Dort ist eine flache Berührung gewollt und kein Hindernis
+    touches = new Map(),
+    meet = (c, name) => {
+      const it = B.things[name?.replace(/\.top$/, '')];
+      if (it) touches.set(c, (touches.get(c) ?? new Set()).add(it));
+    },
     grabs = [];
+  for (const { a } of clip.expect ?? [])
+    if (a?.[1] === 'touches' && B.things[a[2]])
+      for (const c of pick(B, a[0].replace(/\.tip$/, ''), () => []) ?? []) meet(c, a[2]);
   if (clip.rows.some(r => r.on)) {
     let at = [0, 0],
       face = 0;
@@ -120,6 +129,7 @@ export function moveBody(B, spec, clip, planDetours = true) {
           for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
             // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
             overs.add(c);
+            meet(c, name);
             const root = J[c.joints[0]].rest,
               from = add(add(o, qrot(q, [root[0] - c0[0], 0, root[2] - c0[2]])), [0, root[1], 0]),
               thick = thickAt(B, c);
@@ -1498,6 +1508,16 @@ export function moveBody(B, spec, clip, planDetours = true) {
         );
       return ends.get(c);
     };
+  // Zwei Haltungen derselben Kette, Gelenk für Gelenk gemischt
+  const between = (f, c, A, Z, w) => {
+    const base = J[c.joints[0]].parent >= 0 ? f.W[J[c.joints[0]].parent] : QI,
+      W = [];
+    c.joints.forEach((_, k) => {
+      const own = L => qmul(qinv(k ? L[k - 1] : base), L[k]);
+      W[k] = qmul(k ? W[k - 1] : base, slerp(own(A), own(Z), w));
+    });
+    return W;
+  };
   const reachFor = (f, i, c, want, w) => {
     const r = endOf(c),
       e = c.joints.at(-1),
@@ -1508,10 +1528,18 @@ export function moveBody(B, spec, clip, planDetours = true) {
         p0.forEach((q, k) => (f.p[k] = q));
         // Zu einem Ding führt der Weg von außen heran
         const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
-        bendAll(f, c, reachTo(B, c, f, via, { side: sideOf(c), w, low: B.floor, over: overs.has(c), top }));
+        const o = { side: sideOf(c), w, low: B.floor, over: overs.has(c) },
+          bow = top < 1 ? reachTo(B, c, f, via, o) : null,
+          plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true }) : null;
+        bendAll(f, c, bow && plane ? between(f, c, bow, plane, top) : (bow ?? plane));
         return tipOf(f, c);
       },
-      top = tops.some(g => g.c === c && dist(g.p, want) < 2e-3),
+      // Der Bogen von oben gilt am Ding ganz und läuft mit dem Abstand davon aus. Vorher galt er in einem Bild und im nächsten
+      // nicht mehr, und die Kette klappte dort um
+      top = tops.reduce(
+        (a, g) => (g.c === c ? Math.max(a, 1 - smooth(clamp(dist(g.p, want) / (0.5 * c.len), 0, 1))) : a),
+        0,
+      ),
       out = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3)?.out ?? Y;
     let goal = want,
       low;
@@ -1996,7 +2024,7 @@ export function moveBody(B, spec, clip, planDetours = true) {
         }
       });
   }
-  const detours = planDetours ? avoid(B, frames, times, rows, all, bendAll, overs) : [];
+  const detours = planDetours ? avoid(B, frames, times, rows, all, bendAll, overs, touches, loop) : [];
   // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
   for (const f of frames) {
     const seen = new Set();
@@ -2012,6 +2040,7 @@ export function moveBody(B, spec, clip, planDetours = true) {
   return {
     name: clip.name,
     detours,
+    touches,
     clip,
     dur,
     times,

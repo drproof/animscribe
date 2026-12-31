@@ -2,14 +2,35 @@ import { cooperate } from './cooperate.js';
 // Between authored rows, rotate a free chain around its root. The same
 // rotation on every link keeps its shape and all internal joint angles.
 import { add, sub, dist, norm, len, qaxis, qrot, qmul, clamp } from '../math.js';
-import { inside } from './things.js';
+import { inside, stuck } from './things.js';
 import { smooth } from './curves.js';
+import { fade, rampFor } from './fade.js';
 
 const Y = [0, 1, 0];
 
-export function avoid(B, frames, times, rows, chains, bendAll, contacts = new Set()) {
-  const things = Object.values(B.things).filter(it => it.hi.every((v, k) => v > it.lo[k]));
-  const detours = cooperate(B, frames, times, chains.filter(c => !contacts.has(c)), bendAll, things);
+export function avoid(
+  B,
+  frames,
+  times,
+  rows,
+  chains,
+  bendAll,
+  contacts = new Set(),
+  touches = new Map(),
+  loop = false,
+) {
+  // What the body stands on is no obstacle.
+  const things = Object.values(B.things).filter(
+    it => it.hi.every((v, k) => v > it.lo[k]) && it.hi[1] > B.floor + 0.012 * B.size,
+  );
+  const detours = cooperate(
+    B,
+    frames,
+    times,
+    chains.filter(c => !contacts.has(c)),
+    bendAll,
+    things,
+  );
   if (!things.length) return detours;
   for (const c of chains) {
     if (c.override || c.kids.length || c.joints.includes(B.body) || c.kind === 'bit') continue;
@@ -27,6 +48,8 @@ export function avoid(B, frames, times, rows, chains, bendAll, contacts = new Se
       }
     }
     if (!skin.length) continue;
+    const met = touches.get(c),
+      into = (it, p) => stuck(it, p, met?.has(it) ? 0.012 * B.size : 0);
     for (let k = 1; k < rows.length; k++) {
       const start = rows[k - 1].t,
         duration = rows[k].t - start;
@@ -80,7 +103,7 @@ export function avoid(B, frames, times, rows, chains, bendAll, contacts = new Se
           for (const v of points) {
             const p = add(base, q ? qrot(q, v) : v);
             if (q && p[1] < Math.min(B.floor, base[1] + v[1]) - 0.001 * B.size) return true;
-            for (const it of near) if (inside(it, p)) return true;
+            for (const it of near) if (into(it, p)) return true;
           }
         }
         return false;
@@ -114,7 +137,7 @@ export function avoid(B, frames, times, rows, chains, bendAll, contacts = new Se
     const hit = f =>
       skin.some(([j, v]) => {
         const p = add(f.p[j], qrot(f.W[j], v));
-        return things.some(t => inside(t, p));
+        return things.some(t => into(t, p));
       });
     const blocked = keys.filter(i => frames[i] && hit(frames[i]));
     if (!blocked.length) continue;
@@ -144,48 +167,66 @@ export function avoid(B, frames, times, rows, chains, bendAll, contacts = new Se
         : smooth(clamp((0.995 - target) / 0.55, 0, 1));
       return { base, f, weight, swing, pivot: len(chord) > 1e-6 ? norm(chord) : null };
     });
-    const order = [...new Set([...blocked, ...keys, ...frames.keys()])].filter(i => path[i]);
-    searchKeys: for (let a = 5; a <= 45; a += 5)
-      for (const axis of [null, Y, B.left, B.fwd])
-        candidate: for (const deg of [a, -a]) {
-          const turns = [];
-          for (const i of order) {
-            const { base, f, weight, swing, pivot } = path[i];
-            if (!axis && !pivot) continue candidate;
-            const turn = qaxis(axis ?? pivot, deg * weight * (axis ? swing : 1));
-            const q =
-              axis && pivot && c.kind === 'leg' && swing < 1
-                ? qmul(turn, qaxis(pivot, deg * weight * (1 - swing)))
-                : turn;
-            turns[i] = q;
-            for (const [j, v] of skin) {
-              const rel = add(sub(f.p[j], base), qrot(f.W[j], v));
-              const p = add(base, qrot(q, rel));
-              if (
-                p[1] < Math.min(B.floor, base[1] + rel[1]) - 0.001 * B.size ||
-                things.some(t => inside(t, p))
-              )
-                continue candidate;
+    // First only around the frames that are blocked, fading in and out, so
+    // that free poses stay as written. Then, if that fails, all clip long.
+    const bad = frames.map(hit),
+      dt = times[1] - times[0],
+      order = [...new Set([...blocked, ...keys, ...frames.keys()])].filter(i => path[i]),
+      dead = new Set();
+    searchKeys: for (const pass of [0, 1])
+      for (let a = 5; a <= 45; a += 5) {
+        const e = pass
+          ? null
+          : fade(bad, frames.length, dt, rampFor(2 * Math.sin((a * Math.PI) / 360) * c.len, 12), { loop });
+        if (!pass && !e) continue;
+        for (const axis of [null, Y, B.left, B.fwd])
+          candidate: for (const deg of [a, -a]) {
+            const key = `${axis} ${deg}`;
+            if (pass && dead.has(key)) continue;
+            const turns = [];
+            for (const i of order) {
+              const { base, f, swing, pivot } = path[i],
+                weight = path[i].weight * (e ? e[i] : 1);
+              if (!axis && !pivot) continue candidate;
+              const turn = qaxis(axis ?? pivot, deg * weight * (axis ? swing : 1));
+              const q =
+                axis && pivot && c.kind === 'leg' && swing < 1
+                  ? qmul(turn, qaxis(pivot, deg * weight * (1 - swing)))
+                  : turn;
+              turns[i] = q;
+              for (const [j, v] of skin) {
+                const rel = add(sub(f.p[j], base), qrot(f.W[j], v));
+                const p = add(base, qrot(q, rel));
+                if (
+                  p[1] < Math.min(B.floor, base[1] + rel[1]) - 0.001 * B.size ||
+                  things.some(t => into(t, p))
+                ) {
+                  // Blocked where the correction is complete: no fade helps.
+                  if (!e || e[i] === 1) dead.add(key);
+                  continue candidate;
+                }
+              }
             }
+            frames.forEach((f, i) =>
+              bendAll(
+                f,
+                c,
+                c.joints.map(j => qmul(turns[i], f.W[j])),
+              ),
+            );
+            detours.push({
+              chain: c.name,
+              start: 0,
+              end: times.at(-1),
+              axis,
+              deg,
+              swivel: !axis,
+              keys: blocked,
+              fades: !!e,
+            });
+            break searchKeys;
           }
-          frames.forEach((f, i) =>
-            bendAll(
-              f,
-              c,
-              c.joints.map(j => qmul(turns[i], f.W[j])),
-            ),
-          );
-          detours.push({
-            chain: c.name,
-            start: 0,
-            end: times.at(-1),
-            axis,
-            deg,
-            swivel: !axis,
-            keys: blocked,
-          });
-          break searchKeys;
-        }
+      }
   }
   return detours;
 }

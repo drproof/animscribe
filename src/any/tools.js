@@ -9,6 +9,10 @@ import { checkBody, pathBody, tellBody } from './check.js';
 import { clipNames, readClips, writeClips } from './clips.js';
 import { picture } from './view.js';
 
+// Der Bericht zu einem Clip. Hat das Planen ihn schon gerechnet und kam keine Frage dazu, gilt der
+export const reportOf = (B, S) =>
+  S.report && S.report.asked === S.clip?.expect?.length ? S.report : checkBody(B, S);
+
 export { isBody, loadBody, describe, checkBody, pathBody, tellBody, picture, clipNames };
 
 // Aus einer .rig-Datei oder einer fertigen GLB: der Körper und seine gerechneten Clips
@@ -26,18 +30,28 @@ export function openBody(src, read, names = []) {
     clips: spec.clips
       .filter(c => !names.length || names.includes(c.name))
       .map(c => {
-        const planned = globalPlan(B, moveBody(B, spec, c), checkBody);
-        if (!planned.detours.length) return planned;
+        // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
+        const seen = new Map(),
+          check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),
+          done = S => {
+            if (seen.has(S))
+              Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
+            return S;
+          };
+        const planned = globalPlan(B, moveBody(B, spec, c), check);
+        if (!planned.detours.length) return done(planned);
         // An obstacle detour must not trade a hit for a slide, self-collision
         // or missed expectation. Check both motions with the ordinary checker.
-        const after = checkBody(B, planned);
-        if (!after.problems.length) return planned;
+        const after = check(B, planned);
+        if (!after.problems.length) return done(planned);
         const original = moveBody(B, spec, c, false);
-        const before = checkBody(B, original);
-        return after.problems.length < before.problems.length &&
-          after.problems.every(p => before.problems.includes(p))
-          ? planned
-          : globalPlan(B, original, checkBody);
+        const before = check(B, original);
+        return done(
+          after.problems.length < before.problems.length &&
+            after.problems.every(p => before.problems.includes(p))
+            ? planned
+            : globalPlan(B, original, check),
+        );
       }),
   }));
 }
@@ -100,7 +114,7 @@ export function fixBody(src, read, names = [], tries = 24) {
   for (const { name } of parseBody(src).clips.filter(c => !names.length || names.includes(c.name))) {
     const run = s => {
       const { B, clips } = openBody(s, read, [name]);
-      return { r: checkBody(B, clips[0]), S: clips[0] };
+      return { r: reportOf(B, clips[0]), S: clips[0] };
     };
     let now = run(src),
       more = true;

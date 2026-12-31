@@ -93,3 +93,6 @@ export function placeOn(B, name, from, thick = 0) {
     d = dist(q, from);
   return d > 1e-6 ? add(q, mul(sub(from, q), Math.min(1, thick / d))) : q;
 }
+
+// Steckt der Punkt in dem Ding? Wo eine Berührung gewollt ist, erst ab der Tiefe, ab der auch `check` sie meldet
+export const stuck = (T, p, soft) => inside(T, p) && !(soft && dist(p, nearest(T, p)) <= soft);

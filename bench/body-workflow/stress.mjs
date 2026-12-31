@@ -23,7 +23,7 @@ function gap(a, b, c, d) {
   s = A ? clamp((H * t - E) / A, 0, 1) : 0;
   return dist(mix(a, b, s), mix(c, d, t));
 }
-function measure(B, S, a) {
+export function measure(B, S, a) {
   const problems = checkBody(B, S).problems;
   const boxes = a.things.map(([n]) => B.things[n]);
   const verts = boxes.length ? B.meshes.flatMap(m => m.pos.map((p, i) => ({ p, J: m.J[i], w: m.W[i] }))) : [];
