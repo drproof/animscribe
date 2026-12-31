@@ -1099,6 +1099,14 @@ export function check(M, S) {
       `both hands take ${h.part} at ${r2(h.t0)}${h.to ? ` and set it down at ${r2(h.t1)}` : ' and keep it'}${h.own ? ', it stays between the hands of the clip' : ''}`,
     );
   }
+  // Was der Griff von sich aus geändert hat: auf die Ablage gesenkt, zur Hand gedreht
+  const put = h => {
+    const L = [];
+    if (!h.place) return '';
+    if (h.to[1] - h.place.p[1] > 0.005) L.push(`lowered ${cm(h.to[1] - h.place.p[1])} onto ${h.place.support}`);
+    if (Math.abs(h.place.turn) >= 5) L.push(`turned ${Math.round(Math.abs(h.place.turn))}°`);
+    return L.length ? `, ${L.join(' and ')}` : '';
+  };
   for (const h of [...clip.holds, ...(clip.grips ?? [])]) {
     if (!h.fingers || h.both) continue;
     const s = M.scale;
@@ -1123,7 +1131,7 @@ export function check(M, S) {
       );
     else
       info.push(
-        `${h.by} closes around ${h.part} at ${r2(h.t0)}${h.t1 < nT.at(-1) - 0.05 ? `, lets go at ${r2(h.t1)}` : ''}`,
+        `${h.by} closes around ${h.part} at ${r2(h.t0)}${h.t1 < nT.at(-1) - 0.05 ? `, lets go at ${r2(h.t1)}` : ''}${put(h)}`,
       );
   }
   for (const l of gripLines(M, S, out)) {

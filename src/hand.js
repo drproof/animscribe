@@ -21,6 +21,7 @@ import {
 import { skinMesh } from './shapes.js';
 import { palmFrame } from './weapon.js';
 import { wantsShapes } from './fingers.js';
+import { opposition, approach, fitDigits, thickness } from './opposition.js';
 
 // Fingergelenke in Metern bei 1,75 m Größe: entlang der Hand, nach unten aus der Handfläche, zur Daumenseite. Das letzte ist die Fingerspitze.
 const HAND = {
@@ -202,19 +203,7 @@ export function closeFingers(by, side, gap, external, ends = []) {
     const R = J.map(n => n.rest),
       last = R.length > 1 ? sub(R.at(-1), R.at(-2)) : mul(sub(R[0], by['hand.' + side].rest), 0.3);
     R.push(add(R.at(-1), mul(last, 0.85)));
-    const thick = J.map((n, i) => {
-      if (n.thick) return n.thick;
-      const d = [];
-      for (const m of external?.meshes ?? [])
-        m.pos.forEach((p, k) => {
-          if (!m.J[k].some((j, q) => j === n.name && m.W[k][q] > 0.6)) return;
-          const u = sub(R[i + 1], R[i]),
-            t = clamp(dot(sub(p, R[i]), u) / dot(u, u), 0, 1);
-          d.push(dist(p, add(R[i], mul(u, t))));
-        });
-      d.sort((a, b) => a - b);
-      return (n.thick = d.length > 5 ? d[d.length >> 1] : 0.3 * dist(R[i], R[i + 1]));
-    });
+    const thick = J.map((n, i) => (n.thick ||= thickness(external, n, R[i], R[i + 1])));
     const thumb = f === 'thumb',
       size = dist(R[0], R[1]) + dist(R[1], R.at(-1)),
       range = J.map((n, i) => (thumb ? THUMB[i] : [n.finger.lo, n.finger.hi])),
@@ -346,7 +335,9 @@ export function gripFrame(M, h) {
     // ext sind halbe Maße. Zwischen Daumen und Fingern liegt die mittlere Kantenlänge
     r = size[1];
   const f = palmFrame(M.by, h.h.name.at(-1), M.scale, Math.min(r, 0.05 * M.scale), M.external);
+  const opposed = opposition(M, h, { parts });
   return {
+    opposed,
     parts,
     r,
     // Mitte des Gegenstands gegenüber dem Handgelenk
@@ -376,6 +367,7 @@ export function gripPose(M, h, F, to) {
     c = add(f.p[n.i], qrot(f.W[n.i], g.mid)),
     gap = surface(g.parts, f),
     dir = v => qrot(f.W[H.i], v);
+  if (g.opposed) return approach(g, h, f, c);
   let q = [0, 0, 0, 1];
   const bend = (from, to, most) => {
       const a = Math.acos(clamp(dot(from, to), -1, 1)) / D;
@@ -457,19 +449,90 @@ function supportOf(M, h, f, c, gap) {
   return around([c[0], y - 0.01, c[2]]) < 0.005 ? y : null;
 }
 
+const yaw = ([x, , z]) => Math.atan2(x, z) / D;
+const follow = (a, b) => 0.8 * (((yaw(b) - yaw(a) + 540) % 360) - 180);
+
+// Nur nahe, waagerechte und feste Ablagen unter dem Ziel. Die Eingabe h.to
+// bleibt erhalten, auch wenn derselbe Clip erneut gelöst wird.
+export function planPlacement(M, h, f, shoulder, kept = false) {
+  const g = h.n.geo,
+    start = f.p[h.n.i],
+    R = qmul(f.W[h.n.i], h.n.R),
+    upright = q => qrot(q, [0, 1, 0])[1] > 1 - 1e-8;
+  if (!upright(R) || g.off.some(v => v !== 0)) return null;
+  const turn = clamp(follow(sub(start, shoulder), sub(h.to, shoulder)), -20, 20),
+    end = qmul(qaxis([0, 1, 0], turn), R);
+  let best = null;
+  for (const n of M.nodes) {
+    if (n.fig || n.parent !== -1 || n.joint !== 'fixed' || n.geo?.kind !== 'box') continue;
+    const table = qmul(f.W[n.i], n.R);
+    if (!upright(table)) continue;
+    const [x, y, z] = n.geo.ext,
+      centre = add(f.p[n.i], qrot(table, n.geo.off)),
+      height = centre[1] + y + g.ext[1],
+      drop = h.to[1] - height;
+    if (drop < -1e-6 || drop > 0.15 * M.scale || (best && height <= best.p[1])) continue;
+    const inv = qinv(table),
+      local = qrot(inv, sub(h.to, centre)),
+      axis = qrot(qmul(inv, end), [1, 0, 0]),
+      c = Math.abs(axis[0]),
+      s = Math.abs(axis[2]),
+      [a, , b] = g.ext,
+      dx = g.kind === 'ball' ? a : a * c + b * s,
+      dz = g.kind === 'ball' ? b : a * s + b * c;
+    if (Math.abs(local[0]) + dx > x + 1e-6 || Math.abs(local[2]) + dz > z + 1e-6) continue;
+    best = { p: [h.to[0], height, h.to[2]], turn, support: n.name };
+  }
+  if (best && kept) best.p = [...h.to];
+  // Konservativer horizontaler Hüllkreis auch während der Drehung.
+  // Hindernisse zwischen Start und Ziel verlangen einen früheren Hub.
+  if (best) {
+    const radius = g.kind === 'ball' ? g.ext[0] : Math.hypot(g.ext[0], g.ext[2]),
+      delta = sub(best.p, start),
+      span = delta[0] ** 2 + delta[2] ** 2;
+    for (const n of M.nodes) {
+      if (n.fig || n.parent !== -1 || n.joint !== 'fixed' || n.geo?.kind !== 'box' || n.name === best.support)
+        continue;
+      const Q = qmul(f.W[n.i], n.R);
+      if (!upright(Q) || span < 1e-8) continue;
+      const centre = add(f.p[n.i], qrot(Q, n.geo.off)),
+        d = sub(centre, start),
+        u = (d[0] * delta[0] + d[2] * delta[2]) / span;
+      if (u <= 0 || u >= 1) continue;
+      const at = mix(start, best.p, u),
+        [x, y, z] = n.geo.ext,
+        rise = centre[1] + y + g.ext[1] - at[1];
+      if (
+        rise <= 0 ||
+        rise > 0.28 * M.scale ||
+        Math.hypot(at[0] - centre[0], at[2] - centre[2]) > radius + Math.hypot(x, z)
+      )
+        continue;
+      best.clearance = Math.max(best.clearance ?? 0, rise + 0.025 * M.scale);
+    }
+  }
+  return best;
+}
+
 // Unterwegs: Der Gegenstand hebt ab, zieht im Bogen zu seinem neuen Ort und bleibt aufrecht wie am Anfang
 export function carryPose(h, u, s, shoulder) {
   const A = h.start,
     s1 = u * u * u * (10 - 15 * u + 6 * u * u),
-    way = sub(h.to, A.p),
+    way = sub(h.place?.p ?? h.to, A.p),
     lift = clamp(0.3 * Math.hypot(way[0], way[2]), 0.05 * s, 0.18 * s),
-    p = add(add(A.p, mul(way, s1)), [0, lift * Math.sin(Math.PI * s1) ** 0.8, 0]),
-    // Rundes darf sich dabei mit dem Arm drehen, Kantiges behält auf dem Tisch seine Richtung
+    arc = Math.sin(Math.PI * s1) ** 0.8,
+    ramp = clamp(Math.min(s1, 1 - s1) / 0.2, 0, 1),
+    height = h.place?.clearance
+      ? Math.max(lift, h.place.clearance) * ramp * ramp * (3 - 2 * ramp)
+      : lift * arc,
+    p = add(add(A.p, mul(way, s1)), [0, height, 0]),
+    // Beim Gegenhalt ist die Hand am Objekt gebunden. Auch Quader dürfen dann
+    // um die Hochachse mitdrehen, damit das Handgelenk nicht seitlich abknickt.
     from = (h.from ??= shoulder),
-    yaw = ([x, , z]) => Math.atan2(x, z) / D,
-    turn =
-      !h.carry || /^(cyl|cone|ball|cap)$/.test(h.n.geo?.kind)
-        ? 0.8 * (((yaw(sub(p, shoulder)) - yaw(sub(A.p, from)) + 540) % 360) - 180)
+    turn = h.place
+      ? s1 * h.place.turn
+      : !h.carry || h.grip?.opposed || /^(cyl|cone|ball|cap)$/.test(h.n.geo?.kind)
+        ? follow(sub(A.p, from), sub(p, shoulder))
         : 0,
     W = qmul(qmul(qaxis([0, 1, 0], turn), A.W), qinv(h.rel.W));
   return { X: qmul(W, qinv(h.h.M)), p: sub(p, qrot(W, h.rel.p)), arc: awayFrom(h.grip, W, s) };
@@ -539,7 +602,14 @@ export function graspFingers(M, clip, frames, times) {
     // Lage in der Hand für die Prüfung
     const g = (h.grip ??= gripFrame(M, h)),
       spot = add(hand.rest, add(mul(g.out, g.along), mul(g.palm, g.skin)));
-    h.palmGap = gap(add(f0.p[hand.i], qrot(f0.W[hand.i], sub(spot, hand.rest)))) - (h.extra ?? 0);
+    const opposed =
+      g.opposed && fitDigits(M, h, p => gap(add(f0.p[hand.i], qrot(f0.W[hand.i], p))), HAND, THICK);
+    const near = p => gap(add(f0.p[hand.i], qrot(f0.W[hand.i], p)));
+    // Beim Gegenhalt steht die modellierte Hand schräg, dann zählt ihre wirkliche Haut
+    h.palmGap =
+      opposed && g.opposed.own
+        ? Math.min(...g.opposed.own.palm.map(near))
+        : near(sub(spot, hand.rest)) - (h.extra ?? 0);
     // Je Finger seine Glieder samt Platz in der Liste
     const digits = Object.values(
       fingers.reduce((o, n, i) => ((o[n.name.slice(0, -3)] ??= []).push([n, i]), o), {}),
@@ -564,10 +634,26 @@ export function graspFingers(M, clip, frames, times) {
             end ? 1 - ease((t - h.t1 - late) / 0.18) : 1,
           ),
           a = open(n) + (closed[n.name] - open(n)) * Math.max(shut, curl),
-          q = slerp(old[i], fingerTurn(n, closed, a, 0.8 + 0.2 * shut), shape),
+          fold =
+            opposed && n.parent !== hand.i
+              ? Math.min(start ? ease((t - h.t0 + 0.32) / 0.21) : 1, end ? ease((h.t1 + 0.37 - t) / 0.22) : 1)
+              : 1,
+          q = opposed
+            ? slerp(old[i], opposed[n.name], shape * fold)
+            : slerp(old[i], fingerTurn(n, closed, a, 0.8 + 0.2 * shut), shape),
           up = nodes[n.parent],
           X = qmul(f.W[up.i], qinv(up.M));
-        f.W[n.i] = qnorm(qmul(qmul(X, q), n.M));
+        if (opposed && n.parent === hand.i) {
+          const opening = Math.max(start ? ease((h.t0 - t) / 0.09) : 0, end ? ease((t - h.t1) / 0.13) : 0);
+          const thumb = n.name.startsWith('thumb');
+          const active = !g.opposed.lateral || thumb || n.name.startsWith('pinky');
+          const spread = active ? (thumb ? -28 : 28) * opening * shape : 0;
+          const axis = qrot(
+            hand.M,
+            g.opposed.lateral ? mul(g.opposed.out, g.opposed.side) : cross(g.opposed.down, g.opposed.out),
+          );
+          f.W[n.i] = qnorm(qmul(qmul(X, qmul(qaxis(axis, spread), q)), n.M));
+        } else f.W[n.i] = qnorm(qmul(qmul(X, q), n.M));
         f.p[n.i] = add(f.p[up.i], qrot(f.W[up.i], sub(n.rest, up.rest)));
       };
       for (const L of digits) {

@@ -60,6 +60,8 @@ import {
 } from './lift.js';
 import {
   carryPose,
+  planPlacement,
+  surface,
   levelPose,
   staysLevel,
   clingPose,
@@ -1551,17 +1553,126 @@ export function solveClip(M, clip) {
     const loose = wristOf(h.h);
     h.idle = false;
     const arm = [h.h, nodes[h.h.parent], nodes[nodes[h.h.parent].parent]],
+      excess = () =>
+        arm.reduce((s, n) => {
+          const a = nearLimits(n, S[n.i].q ? figAngles(n, S[n.i].q) : S[n.i].a);
+          return s + a.reduce((q, v, k) => q + Math.max(0, n.lim[k][0] - v, v - n.lim[k][1]), 0);
+        }, 0),
       over = () => {
         h.way = h.put = h.cling = h.start = h.from = h.base = null;
         h.extra = undefined;
         frame(t0, false);
-        return arm.reduce((s, n) => {
-          const a = nearLimits(n, S[n.i].q ? figAngles(n, S[n.i].q) : S[n.i].a);
-          return s + a.reduce((q, v, k) => q + Math.max(0, n.lim[k][0] - v, v - n.lim[k][1]), 0);
-        }, 0);
+        return excess();
       };
+    if (h.place || h.grip.opposed?.own) {
+      // Ganze Wege vergleichen, damit die Beugeebene nicht mitten im Griff wechselt.
+      const [hand, elbow, shoulder] = arm,
+        obstacles = nodes.filter(n => !n.fig && n.sdf),
+        across = h.crossBody,
+        routes = across
+          ? [
+              [32, 0.25, 0.2, 0.15],
+              [20, 0.05, 0.24, 0.2],
+              [42, 0.45, 0.16, 0.18],
+              [25, -0.18, 0.22, 0.17],
+              [0, 0.45, 0.26, 0.17],
+            ]
+          : [
+              [0, 0.45, 0.04, 0.12],
+              [0, 0.25, 0.06, 0.2],
+              [12, 0.65, 0.1, 0.16],
+              [-12, 0.2, 0.08, 0.19],
+            ],
+        penalty = (p, r, gap) => {
+          let deep = r - gap(p);
+          for (const n of flank) {
+            if (n.name === 'spine2') continue;
+            const local = qrot(qinv(W(n.i)), sub(p, P(n.i)));
+            for (const o of n.segs) deep = Math.max(deep, r - roundCone(local, o.a, o.b, o.ra, o.rb));
+          }
+          return (1000 * Math.max(0, deep)) / M.scale;
+        };
+      let winner,
+        least = Infinity;
+      h.rise = Math.min(t0, across ? 0.85 : 0.65);
+      for (const [yaw, width, side, lift] of routes) {
+        h.route = { yaw, width, side, lift, angle: across ? (h.grip.opposed.ball ? 20 : 10) : 0 };
+        let cost = over() * 5 + Math.abs(yaw) * 0.03;
+        cost += (1000 * dist(P(hand.i), add(h.way.spot, h.way.move))) / M.scale;
+        for (const u of [0.32, 0.5, 0.68, 0.84]) {
+          if (cost >= least) break;
+          const f = frame(t0 - h.rise * (1 - u), false),
+            gap = surface(obstacles, f),
+            A = P(shoulder.i),
+            B = P(elbow.i),
+            C = P(hand.i);
+          cost +=
+            penalty(B, 0.05 * M.scale, gap) +
+            penalty(mix(A, B, 0.6), 0.05 * M.scale, gap) +
+            penalty(mix(B, C, 0.6), 0.04 * M.scale, gap);
+          for (const finger of ['index3.', 'thumb3.', 'middle2.', 'pinky3.']) {
+            const tip = by[finger + hand.name.at(-1)];
+            if (tip) cost += Math.max(0, 0.025 * M.scale - gap(P(tip.i))) * 1000;
+          }
+        }
+        if (cost < least) {
+          least = cost;
+          winner = h.route;
+        }
+      }
+      // Gleiche Griffachse vom Schließen bis zum Öffnen. Die Vorschau friert
+      // die Hand-Objekt-Transformation wie der spätere Aufnahmedurchlauf ein.
+      const end = Math.floor(h.t1 / step + 1e-6) * step,
+        o = h.grip.opposed,
+        [x, , z] = h.n.geo.ext,
+        axes = o.ball || o.own ? [false] : [x < z, x >= z].filter(lateral => (lateral ? x : z) <= 0.075 * M.scale),
+        i = hand.i,
+        j = h.n.i,
+        samples = [
+          t0 - 0.25 * h.rise,
+          t0,
+          ...[0.18, 0.38, 0.55, 0.72, 0.9, 1].map(u => lerp(t0, end, u)),
+          end + 0.1,
+          end + 0.38,
+          end + 0.65,
+        ].filter(t => t >= 0 && t <= clip.dur);
+      let minimum = Infinity,
+        chosen = winner;
+      // Eine eigene Figur darf auch schräg zufassen, wenn sich der Arm sonst überdreht
+      for (const swings of o.own
+        ? [
+            [0, 9, -9],
+            [-18, 18, -30, 30],
+          ]
+        : [[0, 9, -9]]) {
+        if (minimum < 1) break;
+        for (const lateral of axes) {
+          const preferred = across ? (o.ball ? 20 : lateral ? 6 : 10) : 0;
+          for (const angle of swings.map(v => preferred + v)) {
+            h.route = { ...winner, angle, lateral };
+            let score = over() + 0.03 * Math.abs(angle - preferred) + (lateral !== (x < z) ? 2 : 0);
+            const inv = qinv(W(i));
+            h.rel = { W: qmul(inv, W(j)), p: qrot(inv, sub(P(j), P(i))) };
+            h.start = { W: W(j), p: P(j) };
+            for (const t of samples) {
+              if (score >= minimum) break;
+              frame(t, false);
+              score += excess();
+              if (t >= t0 && t <= end)
+                score += 1000 * Math.max(0, dist(P(i), add(h.way.spot, h.way.move)) - 0.000001);
+            }
+            h.rel = null;
+            if (score < minimum) {
+              minimum = score;
+              chosen = h.route;
+            }
+          }
+        }
+      }
+      h.route = chosen;
+    }
     let best = { cost: over(), turn: 0 };
-    if (best.cost > 3 && /^(ball|cyl|cap|cone)$/.test(h.n.geo?.kind))
+    if (!h.grip.opposed && best.cost > 3 && /^(ball|cyl|cap|cone)$/.test(h.n.geo?.kind))
       for (const tilt of h.n.geo.kind === 'ball' ? [undefined, 0.97, 0.5, 0.25] : [undefined])
         for (const turn of [0, 25, -25, 50, -50, 75, -75, 100, -100]) {
           h.turn = turn;
@@ -1572,11 +1683,12 @@ export function solveClip(M, clip) {
     h.turn = best.turn;
     h.tilt = best.tilt;
     over();
+    h.seized = h.wrist;
     // Je weiter sich die Hand drehen muss, desto früher beginnt der Weg
     const swing = Math.max(
       ...wristOf(h.h).flatMap((a, k) => a.map((v, j) => (k && j < 2 ? 0 : Math.abs(v - loose[k][j])))),
     );
-    h.rise = Math.max(0.45, Math.min(swing / 170, 0.9, h.t0));
+    h.rise = Math.max(h.route ? h.rise : 0.45, Math.min(swing / 170, 0.9, h.t0));
     h.way = h.put = h.cling = h.start = h.from = h.base = null;
     h.extra = undefined;
   }
@@ -1645,13 +1757,18 @@ export function solveClip(M, clip) {
         1,
         true,
         elbowPole(n, wide, firm),
-        (firm ? 8 : 3) * w,
+        (firm || grip.route ? 8 : 3) * w,
       ),
       // Die Drehung um die Längsachse gehört in den Unterarm, nicht ins Handgelenk
       X = F.X[n.i];
     let Xf = F.X[fore.i];
-    for (let k = 0; k < 4; k++)
-      Xf = qmul(Xf, qaxis([0, 1, 0], n.sign[2] * figAngles(n, qnorm(qmul(qinv(Xf), X)))[2]));
+    // Bei starker Beugung konvergiert die Verteilung der Drehung langsamer.
+    const opposed = grip.grip?.opposed;
+    for (let k = 0; k < (opposed ? 12 : 4); k++) {
+      const twist = figAngles(n, qnorm(qmul(qinv(Xf), X)))[2];
+      if (opposed && Math.abs(twist) < 0.001) break;
+      Xf = qmul(Xf, qaxis([0, 1, 0], n.sign[2] * twist));
+    }
     S[fore.i].q = qnorm(qmul(qinv(F.X[upper.i]), Xf));
     fk(fore.i);
     const wrist = nearLimits(n, figAngles(n, qmul(qinv(F.X[fore.i]), X))),
@@ -2173,6 +2290,8 @@ export function solveClip(M, clip) {
         back();
         return pose;
       };
+    const approach = h.route ? 1 - sm(from, from + (until - from) * 0.6, t) : 0;
+    if (approach && h.route.yaw) lean([0, 1, 0], -left * h.route.yaw * approach * w);
     if (t <= until + 1e-6 || !h[key]) {
       const back = saved(),
         far = q => dist(P(upper.i), q.p) - 0.97 * arm;
@@ -2185,7 +2304,7 @@ export function solveClip(M, clip) {
         axis = norm(cross(sub(P(upper.i), a), sub(q.p, a)));
         if (clav) side = norm(cross(sub(P(upper.i), P(clav.i)), sub(q.p, P(clav.i))));
         let lo = 0,
-          hi = 42;
+          hi = h.place ? 62 : 42;
         for (let k = 0; k < 9; k++) {
           deg = k ? (lo + hi) / 2 : hi;
           lean(axis, deg, side);
@@ -2222,13 +2341,21 @@ export function solveClip(M, clip) {
     if (deg) lean(axis, deg * w, side);
     // Abstand halten beim Hinreichen und nach dem Abstellen. Mit dem Gegenstand in der Hand geht es zuerst nach oben
     const up = v => [0, v * M.scale, 0],
-      ahead = qrot(F.X[clav?.parent ?? upper.parent], [left * 0.05 * M.scale, 0, 0.12 * M.scale]),
+      chest = F.X[clav?.parent ?? upper.parent],
+      // Beim Griff quer vor den Körper muss der Arm seitlich ausweichen, bevor er sinkt.
+      across = h.grip?.opposed && h.carry ? -left * qrot(qinv(chest), move)[0] : 0,
+      outward = clamp((h.place ? 1 : 0.6) * across, 0.05 * M.scale, (h.place ? 0.6 : 0.35) * arm),
+      ahead = qrot(chest, [left * outward, 0, 0.12 * M.scale]),
       way = key === 'put' && t < from ? up(0.1) : t <= from || frees ? arc : up(0.06);
     if (frees && t > until) {
       // Erst weg vom Gegenstand, dann zum Körper und zuletzt nach unten, damit die Hand nicht durch Tisch oder Geländer sinkt
       move = add(move, mul(add(way, up(0.05)), smooth(clamp((t - until) / 0.25, 0, 1))));
       if (!h.fixed) move = add(move, mul([ahead[0], 0, ahead[2]], 4 * (1 - w)));
-      move = [move[0] * w, move[1] / Math.sqrt(w), move[2] * w]; // w selbst kommt beim Verschieben dazu
+      move = [move[0] * w, move[1] / Math.sqrt(w), move[2] * w];
+      if (h.route) {
+        const retreat = qrot(F.X[by.hips.i], [h.crossBody ? left * 0.24 : 0, 0, -0.13]);
+        move = add(move, mul(add(retreat, [0, 0.22, 0]), M.scale * (1 - w)));
+      }
     } else if (w < 1) {
       // Ein kleiner Umweg braucht keinen Bogen, sonst hebt sich die Hand vor oder nach dem Zugreifen noch einmal
       const arch =
@@ -2236,13 +2363,18 @@ export function solveClip(M, clip) {
           ? sm(0.05 * M.scale, 0.25 * M.scale, len(move))
           : sm(0.03 * M.scale, 0.15 * M.scale, len(move));
       move = add(move, mul(way, 4 * (1 - w) * arch));
+      if (approach) {
+        const detour = qrot(chest, [left * h.route.side, 0, -0.045]);
+        move = add(move, mul(add(detour, [0, h.route.lift, 0]), 4 * M.scale * (1 - w)));
+      }
     }
     if (!frees && pace && t > until) {
       // Das Ding lag eben noch still: Die Hand nimmt das Tempo der Bewegung erst nach und nach auf
       const u = clamp((t - until) / 0.25, 0, 1);
       move = add(move, mul(pace, (-(t - until) * (1 - u) * (1 - u)) / w));
     }
-    const miss = placeHand(n, q, move, w, h, before, key === 'way');
+    const width = approach ? lerp(0.45, h.route.width, approach) : 0.45;
+    const miss = placeHand(n, q, move, w, h, before, key === 'way', width);
     if (rec && w === 1 && t < until + 1e-6 && miss > 0.003)
       note('REACH', n.name, t, miss, { d: mul(norm(move), miss) });
   }
@@ -3149,7 +3281,23 @@ export function solveClip(M, clip) {
         if (d < h.best.d - 1e-4) h.best = { t, d };
       }
     const [a, b] = [h.t0, h.t1].map(t => at(t).p[by.hips.i]);
-    h.carry = !!h.to && dist(a, b) < 0.35 * M.scale;
+    const stays = dist(a, b) < 0.35 * M.scale;
+    h.carry = !!h.to && stays;
+    // Der Gegenhalt ist fürs Umsetzen im Stand geplant. Wer mit dem Ding losgeht oder es am hängenden Arm trägt, greift wie bisher:
+    // Sonst knickt das Handgelenk beim Abstellen, und das Ding steht weiter vor der Hand und streift das Bein
+    if (!h.carry) h.grip.opposed = null;
+    h.place = null;
+    h.route = null;
+    if (h.grip.opposed) {
+      const f = at(h.t0),
+        // Gehalten bis zum Ende oder in der Luft weitergereicht: Dann bleibt es in der verlangten Höhe
+        kept =
+          h.t1 > clip.dur - 0.05 ||
+          clip.holds.some(o => o !== h && o.n === h.n && o.t1 > h.t1 && o.t0 > h.t0 && o.t0 < h.t1 + 0.1);
+      h.place = planPlacement(M, h, f, f.p[nodes[h.h.parent].parent], kept);
+      const local = qrot(qinv(qmul(f.W[by.hips.i], qinv(by.hips.M))), sub(f.p[h.n.i], f.p[by.hips.i]));
+      h.crossBody = local[0] * h.grip.opposed.side < 0;
+    }
     h.flat = !h.fixed && !h.carry && staysLevel(h, at(h.t0).W[h.n.i], M.scale);
     h.idle = false;
     turnGrip(h);
@@ -3160,6 +3308,8 @@ export function solveClip(M, clip) {
   if (chain) for (let k = 0; k < 3; k++) frame(0, false); // Startlage einschwingen
   for (const h of clip.holds) {
     h.rel = h.end = h.way = h.put = h.cling = h.start = h.from = h.base = null;
+    // Die Planung eines späteren Griffs hat Bilder nach dem Loslassen gerechnet: Für den Weg hin zählt wieder die Haltung beim Zugreifen
+    if (h.seized) h.wrist = h.seized;
     S[h.n.i].world = null;
   }
   for (const c of M.softs) c.mem = {};

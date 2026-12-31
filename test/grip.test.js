@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, solveAll, check } from '../src/index.js';
+import { add, sub, qrot } from '../src/math.js';
 
 // Portalgreifer: senken, schließen, heben, 1,2 m fahren, auf der Platte ablegen
 const rig = ({ L = '0-1:0 1.5-4.5:.08 5-6:0', R = '= -L', jaws = true, down = '-.4', hold = 'hold Box Hub 1.5-4.5' } = {}) => {
@@ -78,11 +79,22 @@ test('a tentacle carries what it winds round, not what it touches on one side or
 
 const DESK = 'figure h 1.8\npart Tisch box .9,.05,.5 at 0,.8,.62\n',
   GRAB = ' free\nclip A 4\nidle\ngrab hand.r D 1-3 to .18,.95,.5\n';
-test('fingers that close round a cup hold it, a flat book sticks to the palm and is named', () => {
+test('cup and book are held, but a book attached to an open hand is still flagged', () => {
   const cup = found(`${DESK}part D cyl .035,.11 at -.12,.88,.5${GRAB}`);
   assert.deepEqual(cup.grip, []);
   assert.match(cup.text, /hand\.r closes around D/);
-  const book = found(`${DESK}part D box .2,.03,.14 at -.12,.84,.5${GRAB}`);
+  const src = `${DESK}part D box .2,.03,.14 at -.12,.84,.5${GRAB}`;
+  assert.deepEqual(found(src).grip, []);
+  // Recreate the old failure explicitly: carry the book with straight fingers.
+  const book = found(src, (M, S) => {
+    const hand = M.by['hand.r'];
+    for (const f of S.frames)
+      for (const n of M.nodes)
+        if (n.finger?.c === 'r') {
+          f.p[n.i] = add(f.p[hand.i], qrot(f.W[hand.i], sub(n.rest, hand.rest)));
+          f.W[n.i] = f.W[hand.i];
+        }
+  });
   assert.match(book.grip[0], /GRIP D is carried .* the fingers of hand\.r do not close round it/);
   assert.doesNotMatch(book.text, /closes around D/);
 });
