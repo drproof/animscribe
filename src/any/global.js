@@ -1,5 +1,5 @@
-import { add, sub, mul, dot, len, dist, norm, slerp, qfromto, qmul, qaxis, qrot, clamp } from '../math.js';
-import { line, overlap, arc } from './cooperate.js';
+import { add, sub, mul, dot, len, dist, norm, qfromto, qmul, qaxis, qrot, clamp } from '../math.js';
+import { line, overlap, arc, blend } from './cooperate.js';
 import { capsules } from './capsules.js';
 import { inside, stuck } from './things.js';
 import { smooth } from './curves.js';
@@ -54,16 +54,6 @@ function sparse(n) {
   const out = new Set();
   for (let d = 16; d >= 1; d /= 2) for (let i = 0; i < n; i += d) out.add(i);
   return [...out];
-}
-
-// From one shape of a chain to another, link by link, lengths kept.
-function blend(a, b, w) {
-  const out = [b[0]];
-  for (let k = 1; k < a.length; k++) {
-    const [u, v] = [sub(a[k], a[k - 1]), sub(b[k], b[k - 1])];
-    out.push(add(out[k - 1], qrot(slerp([0, 0, 0, 1], qfromto(u, v), w), u)));
-  }
-  return out;
 }
 
 // A bounded search over the clip. One root offset and one bend choice per
@@ -143,7 +133,7 @@ export function globalPlan(B, S, check) {
       // A foot that stands must not turn on the spot, and no link goes deeper than it was authored.
       const stands = F.map(f => !!f.feet?.some(x => x.c === c && x.on && !x.free));
       const low = F.map((f, i) =>
-        c.joints.map((j, k) => Math.min(B.floor, lowest(j, path[i][k], f.W[j])) - 0.004 * B.size),
+        c.joints.map((j, k) => Math.min(B.floor, lowest(j, path[i][k], f.W[j])) - 0.008 * B.size),
       );
       return { c, path, w, lift, active, r, stands, low, target: targets.has(c), foot: feet.has(c) };
     })

@@ -1,4 +1,19 @@
-import { add, sub, mul, dist, norm, len, dot, qrot, qmul, qfromto, qaxis, cross, clamp } from '../math.js';
+import {
+  add,
+  sub,
+  mul,
+  dist,
+  norm,
+  len,
+  dot,
+  qrot,
+  qmul,
+  qfromto,
+  qaxis,
+  cross,
+  clamp,
+  slerp,
+} from '../math.js';
 import { between, capsules } from './capsules.js';
 function nearBox(t, v, r) {
   let d = 0;
@@ -6,6 +21,7 @@ function nearBox(t, v, r) {
   return d <= r * r;
 }
 import { smooth } from './curves.js';
+import { fade, rampFor } from './fade.js';
 
 const up = [0, 1, 0];
 function line(B, c, f) {
@@ -58,7 +74,17 @@ function arc(points, pole, angle, base = points[0], goal = points.at(-1)) {
   if (dist(path.at(-1), add(base, mul(dir, d))) > 1e-5) return;
   return path;
 }
-export function cooperate(B, frames, times, chains, bendAll, things) {
+// From one shape of a chain to another, link by link, lengths kept.
+function blend(a, b, w) {
+  const out = [b[0]];
+  for (let k = 1; k < a.length; k++) {
+    const [u, v] = [sub(a[k], a[k - 1]), sub(b[k], b[k - 1])];
+    out.push(add(out[k - 1], qrot(slerp([0, 0, 0, 1], qfromto(u, v), w), u)));
+  }
+  return out;
+}
+
+export function cooperate(B, frames, times, chains, bendAll, things, loop = false) {
   const targets = new Set(frames.flatMap(f => (f.ends ?? []).map(x => x.c)));
   const free = chains.filter(
     c =>
@@ -79,10 +105,20 @@ export function cooperate(B, frames, times, chains, bendAll, things) {
       const pair = [a, b],
         r = pair.map(c => c.joints.map(j => radius.get(j) ?? 0));
       const lines = frames.map(f => pair.map(c => line(B, c, f)));
-      if (!lines.some(p => overlap(...p, ...r))) continue;
-      const blocked =
-        things.length &&
-        lines.some(p => p.some((l, h) => l.some(v => things.some(t => nearBox(t, v, Math.max(...r[h]))))));
+      const crossed = lines.map(p => overlap(...p, ...r));
+      if (!crossed.some(Boolean)) continue;
+      const boxed = lines.map(p =>
+        p.some((l, h) => l.some(v => things.some(t => nearBox(t, v, Math.max(...r[h]))))),
+      );
+      const blocked = boxed.some(Boolean);
+      // Around the crossing only, if that works, so that both start and end as written. A tip that has arrived stays.
+      const e = fade(
+        crossed.map((v, k) => v || boxed[k]),
+        frames.length,
+        times[1] - times[0],
+        rampFor(0.35 * Math.max(a.len, b.len), 12),
+        { loop, still: frames.map(f => !!f.ends?.some(x => pair.includes(x.c) && x.w > 0.995)) },
+      );
       const order = lines.reduce((v, p) => v + p[0].at(-1)[1] - p[1].at(-1)[1], 0) >= 0 ? 1 : -1;
       const weights = frames.map(f =>
         pair.map(c => {
@@ -90,35 +126,50 @@ export function cooperate(B, frames, times, chains, bendAll, things) {
           return smooth(clamp((0.995 - w) / 0.45, 0, 1)) * (blocked ? 1 : smooth(Math.min(1, w * 4)));
         }),
       );
-      search: for (const deg of [0, 5, 10, 16, 23, 30])
-        for (const sign of [order, -order]) {
-          const paths = [];
-          for (const [k, p] of lines.entries()) {
-            const next = p.map((l, h) => arc(l, mul(up, h ? -sign : sign), deg * weights[k][h]));
-            if (next.some(l => !l) || overlap(...next, ...r)) continue search;
-            for (const [h, l] of next.entries())
-              for (const [j, v] of l.entries()) {
-                if (v[1] < B.floor || things.some(t => nearBox(t, v, r[h][Math.min(j, r[h].length - 1)])))
-                  continue search;
-              }
-            paths.push(next);
+      const first = [...new Set([...[...lines.keys()].filter(k => crossed[k] || boxed[k]), ...lines.keys()])];
+      search: for (const w of e ? [e, null] : [null])
+        for (const deg of [0, 5, 10, 16, 23, 30])
+          candidate: for (const sign of [order, -order]) {
+            const paths = [];
+            for (const k of first) {
+              const p = lines[k];
+              const next = p.map((l, h) => {
+                if (w && !w[k]) return l;
+                const bent = arc(l, mul(up, h ? -sign : sign), deg * weights[k][h]);
+                return bent && w && w[k] < 1 ? blend(l, bent, w[k]) : bent;
+              });
+              if (next.some(l => !l) || overlap(...next, ...r)) continue candidate;
+              for (const [h, l] of next.entries())
+                for (const [j, v] of l.entries()) {
+                  if (v[1] < B.floor || things.some(t => nearBox(t, v, r[h][Math.min(j, r[h].length - 1)])))
+                    continue candidate;
+                }
+              paths[k] = next;
+            }
+            frames.forEach((f, k) =>
+              pair.forEach((c, h) => {
+                const p = lines[k][h],
+                  l = paths[k][h];
+                bendAll(
+                  f,
+                  c,
+                  c.joints.map((j, m) => qmul(qfromto(sub(p[m + 1], p[m]), sub(l[m + 1], l[m])), f.W[j])),
+                );
+              }),
+            );
+            pair.forEach(c => used.add(c));
+            plans.push({
+              chain: a.name,
+              partner: b.name,
+              start: 0,
+              end: times.at(-1),
+              deg,
+              sign,
+              fades: !!w,
+            });
+            break search;
           }
-          frames.forEach((f, k) =>
-            pair.forEach((c, h) => {
-              const p = lines[k][h],
-                l = paths[k][h];
-              bendAll(
-                f,
-                c,
-                c.joints.map((j, m) => qmul(qfromto(sub(p[m + 1], p[m]), sub(l[m + 1], l[m])), f.W[j])),
-              );
-            }),
-          );
-          pair.forEach(c => used.add(c));
-          plans.push({ chain: a.name, partner: b.name, start: 0, end: times.at(-1), deg, sign });
-          break search;
-        }
     }
   return plans;
 }
-export { line, overlap, arc };
+export { line, overlap, arc, blend };

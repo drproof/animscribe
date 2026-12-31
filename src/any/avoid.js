@@ -30,6 +30,7 @@ export function avoid(
     chains.filter(c => !contacts.has(c)),
     bendAll,
     things,
+    loop,
   );
   if (!things.length) return detours;
   for (const c of chains) {
