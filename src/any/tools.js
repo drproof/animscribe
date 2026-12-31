@@ -1,3 +1,4 @@
+import { globalPlan } from './global.js';
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
 import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
@@ -22,7 +23,22 @@ export function openBody(src, read, names = []) {
   return bodyFor(spec, read, B => ({
     B,
     spec,
-    clips: spec.clips.filter(c => !names.length || names.includes(c.name)).map(c => moveBody(B, spec, c)),
+    clips: spec.clips
+      .filter(c => !names.length || names.includes(c.name))
+      .map(c => {
+        const planned = globalPlan(B, moveBody(B, spec, c), checkBody);
+        if (!planned.detours.length) return planned;
+        // An obstacle detour must not trade a hit for a slide, self-collision
+        // or missed expectation. Check both motions with the ordinary checker.
+        const after = checkBody(B, planned);
+        if (!after.problems.length) return planned;
+        const original = moveBody(B, spec, c, false);
+        const before = checkBody(B, original);
+        return after.problems.length < before.problems.length &&
+          after.problems.every(p => before.problems.includes(p))
+          ? planned
+          : globalPlan(B, original, checkBody);
+      }),
   }));
 }
 

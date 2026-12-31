@@ -24,6 +24,7 @@ import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { placeOn } from './things.js';
+import { avoid } from './avoid.js';
 
 const Y = [0, 1, 0],
   QI = [0, 0, 0, 1],
@@ -54,7 +55,7 @@ export function pick(B, name, fail) {
   return L;
 }
 
-export function moveBody(B, spec, clip) {
+export function moveBody(B, spec, clip, planDetours = true) {
   const { J, fwd: F, left: X } = B,
     fail = (ln, m) => {
       throw new Error(`line ${ln}: ${m}`);
@@ -101,6 +102,7 @@ export function moveBody(B, spec, clip) {
 
   // `tentacle1.to=Kiste` wird zu Zahlen: der nächste Punkt des Dings, von da gesehen, wo der Körper in dieser Zeile steht
   const overs = new Set(),
+    tops = [],
     grabs = [];
   if (clip.rows.some(r => r.on)) {
     let at = [0, 0],
@@ -152,6 +154,7 @@ export function moveBody(B, spec, clip) {
                 r.ln,
                 `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
               );
+            if (/\.top$/.test(name)) tops.push({ c, p });
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
         return { ...r, v };
@@ -1505,9 +1508,10 @@ export function moveBody(B, spec, clip) {
         p0.forEach((q, k) => (f.p[k] = q));
         // Zu einem Ding führt der Weg von außen heran
         const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
-        bendAll(f, c, reachTo(B, c, f, via, { side: sideOf(c), w, low: B.floor, over: overs.has(c) }));
+        bendAll(f, c, reachTo(B, c, f, via, { side: sideOf(c), w, low: B.floor, over: overs.has(c), top }));
         return tipOf(f, c);
       },
+      top = tops.some(g => g.c === c && dist(g.p, want) < 2e-3),
       out = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3)?.out ?? Y;
     let goal = want,
       low;
@@ -1992,6 +1996,7 @@ export function moveBody(B, spec, clip) {
         }
       });
   }
+  const detours = planDetours ? avoid(B, frames, times, rows, all, bendAll, overs) : [];
   // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
   for (const f of frames) {
     const seen = new Set();
@@ -2006,6 +2011,7 @@ export function moveBody(B, spec, clip) {
   }
   return {
     name: clip.name,
+    detours,
     clip,
     dur,
     times,

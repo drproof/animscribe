@@ -1,0 +1,11 @@
+creature from octo.glb
+nature body fluid playful
+clip PearlTap auto
+poses
+0 rest
+.8 tentacle1.tip=0,30,0
+1.4 tentacle1.to=Pearl.top
+1.7 tentacle1.to=Pearl.top hold
+2.5 tentacle1.tip=0,40,0
+expect tentacle1.tip touches Pearl 1.4-1.7
+expect tentacle1.y >.32 end

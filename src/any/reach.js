@@ -48,7 +48,7 @@ function bow(D, L, n, want, all) {
 }
 
 // f: ein Bild mit W, p. side: zu welcher Seite der Bogen geht, over: von oben her. w: 0 = bisherige Haltung, 1 = am Ort. Ergebnis: neue Drehungen
-export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over = false } = {}) {
+export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over = false, top = false } = {}) {
   const { J } = B,
     js = c.joints,
     P = [...js.map(j => f.p[j]), add(f.p[js.at(-1)], qrot(f.W[js.at(-1)], sub(c.tip, J[js.at(-1)].rest)))],
@@ -87,6 +87,21 @@ export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over 
         d = add(mul(qrot(yaw, flat[k]), H[k] / L[k]), [0, dy[k] / L[k], 0]);
       return qmul(qfromto(qrot(yaw, dirs[k]), d), yaw);
     });
+  } else if (top && js.length >= 3 && Math.hypot(to[0], to[2]) > 1e-6) {
+    // Beim Griff von oben darf eine Gegenbewegung der Grundpose die
+    // Biegeebene nicht umklappen. Den Bogen direkt in der Zielebene bauen.
+    const axis = norm(to),
+      normal = norm(cross(Y, axis)),
+      rotations = bow(
+        dirs.map(() => axis),
+        L,
+        normal,
+        Math.min(len(to), all),
+        all,
+      ),
+      offsets = rotations.map(q => qrot(q, axis)),
+      aim = qfromto(sum(offsets, L), axis);
+    R = offsets.map((v, k) => qfromto(dirs[k], qrot(aim, v)));
   } else {
     // In welcher Ebene sie sich biegt: weiter in die Richtung, in die sie schon gebogen ist, sonst mittlere Ketten nach oben, die anderen zur Seite
     const d = now > 0.05 * all ? norm(sub(P.at(-1), o)) : dirs[0],

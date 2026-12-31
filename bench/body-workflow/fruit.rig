@@ -1,0 +1,21 @@
+creature from tripod.glb
+clip Heavy auto
+nature body organic heavy
+poses
+0 rest
+2 at=0,72
+2.6 at=0,72 head.to=Fruit.top
+2.9 at=0,72 head.to=Fruit.top hold
+4 at=0,72 head=0,55
+expect head.tip touches Fruit 2.6-2.9
+expect head.y >.65 end
+clip Play auto
+nature body organic playful
+poses
+0 rest
+1.4 at=0,72
+1.8 at=0,72 head.to=Fruit.top
+2.1 at=0,72 head.to=Fruit.top hold
+2.8 at=0,72 head=0,65
+expect head.tip touches Fruit 1.8-2.1
+expect head.y >.65 end
