@@ -110,8 +110,9 @@ try {
   if (cmd === 'guide') {
     // Choose by the same import capabilities used by the CLI. Never guess
     // which model to read in a directory with several inputs or exports.
-    const models = file ? [] : readdirSync('.', { withFileTypes: true })
-      .filter(e => e.isFile() && /\.glb$/i.test(e.name));
+    const models = file
+      ? []
+      : readdirSync('.', { withFileTypes: true }).filter(e => e.isFile() && /\.glb$/i.test(e.name));
     const auto = /\.glb$/i.test(file ?? '') ? file : models.length === 1 ? models[0].name : null;
     if (!file && !auto) {
       console.log(`Have a GLB? Run animscribe guide model.glb to select one guide by skeleton.
@@ -125,7 +126,8 @@ Use the matching guide only. Stop editing when checks pass.`);
     }
     if (auto || (file === 'body' && /\.glb$/i.test(rest[0] ?? ''))) {
       const { loadBody, describe } = await import('../src/any/tools.js');
-      const model = auto ?? rest[0], bytes = readFileSync(model);
+      const model = auto ?? rest[0],
+        bytes = readFileSync(model);
       if (auto) {
         const { knownBeast, beastStart } = await import('../src/any/known.js');
         const beast = knownBeast(bytes);
@@ -145,7 +147,7 @@ Use the matching guide only. Stop editing when checks pass.`);
       }
       console.log(describe(B, basename(model)).join('\n'));
       const { bodyGuide } = await import('../src/any/guide.js');
-      console.log(bodyGuide(B, basename(model)));
+      console.log(bodyGuide(B, basename(model), auto ? rest[0] : rest[1]));
       process.exit();
     }
     if (file === 'body' && rest.includes('--full')) {

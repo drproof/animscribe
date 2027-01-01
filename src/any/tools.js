@@ -27,59 +27,60 @@ export function openBody(src, read, names = []) {
   return bodyFor(spec, read, B => ({
     B,
     spec,
-    clips: spec.clips
-      .filter(c => !names.length || names.includes(c.name))
-      .map(c => {
-        // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
-        const seen = new Map(),
-          check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),
-          done = S => {
-            if (seen.has(S))
-              Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
-            return S;
-          };
-        const plan = (yields, clip = c) => {
-          const planned = globalPlan(B, moveBody(B, spec, clip, true, yields), check);
-          if (!planned.detours.length) return planned;
-          // An obstacle detour must not trade a hit for a slide, self-collision
-          // or missed expectation. Check both motions with the ordinary checker.
-          const after = check(B, planned);
-          if (!after.problems.length) return planned;
-          const original = moveBody(B, spec, clip, false, yields);
-          const before = check(B, original);
-          return after.problems.length < before.problems.length &&
-            after.problems.every(p => before.problems.includes(p))
-            ? planned
-            : globalPlan(B, original, check);
-        };
-        // Wer ausweicht und dabei etwas anderes verdirbt, weicht besser nicht aus
-        const yields = plan(true);
-        // Try a neighbouring cadence on rushed walks before asking the agent
-        // for more time. Keep all pose times, holds and expectations unchanged.
-        const rushed = yields.moves.filter(m => m.n >= 2 && m.least > 1.05 * (m.b - m.a));
-        if (
-          !c.go?.rate &&
-          !c.go?.stride &&
-          !c.lines.some(l => l.type === 'step') &&
-          ['walk', 'trot'].includes(yields.style) &&
-          rushed.length &&
-          check(B, yields).problems.some(p => p.startsWith('JUMP ') && p.includes('too fast for these legs'))
-        ) {
-          for (const delta of [-1, 1, -2]) {
-            const stepCounts = new Map(rushed.filter(m => m.n + delta >= 2).map(m => [m.a, m.n + delta]));
-            if (!stepCounts.size) continue;
-            const alt = plan(true, { ...c, stepCounts });
-            const report = check(B, alt);
-            if (!report.problems.length && !report.open) return done(alt);
-          }
-        }
-        if (!yields.gave && !yields.cleared.length) return done(yields);
-        const { problems } = check(B, yields);
-        if (problems.every(p => /^MISS (figure still|length) |: use: /.test(p))) return done(yields);
-        const stays = plan(false);
-        return done(problems.length <= check(B, stays).problems.length ? yields : stays);
-      }),
+    clips: spec.clips.filter(c => !names.length || names.includes(c.name)).map(c => solveClip(B, spec, c)),
   }));
+}
+
+// Ein Clip mit allem, was das Planen versucht: Umwege, Platz machen, ein anderer Takt
+export function solveClip(B, spec, c) {
+  // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
+  const seen = new Map(),
+    check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),
+    done = S => {
+      if (seen.has(S))
+        Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
+      return S;
+    };
+  const plan = (yields, clip = c) => {
+    const planned = globalPlan(B, moveBody(B, spec, clip, true, yields), check);
+    if (!planned.detours.length) return planned;
+    // An obstacle detour must not trade a hit for a slide, self-collision
+    // or missed expectation. Check both motions with the ordinary checker.
+    const after = check(B, planned);
+    if (!after.problems.length) return planned;
+    const original = moveBody(B, spec, clip, false, yields);
+    const before = check(B, original);
+    return after.problems.length < before.problems.length &&
+      after.problems.every(p => before.problems.includes(p))
+      ? planned
+      : globalPlan(B, original, check);
+  };
+  // Wer ausweicht und dabei etwas anderes verdirbt, weicht besser nicht aus
+  const yields = plan(true);
+  // Try a neighbouring cadence on rushed walks before asking the agent
+  // for more time. Keep all pose times, holds and expectations unchanged.
+  const rushed = yields.moves.filter(m => m.n >= 2 && m.least > 1.05 * (m.b - m.a));
+  if (
+    !c.go?.rate &&
+    !c.go?.stride &&
+    !c.lines.some(l => l.type === 'step') &&
+    ['walk', 'trot'].includes(yields.style) &&
+    rushed.length &&
+    check(B, yields).problems.some(p => p.startsWith('JUMP ') && p.includes('too fast for these legs'))
+  ) {
+    for (const delta of [-1, 1, -2]) {
+      const stepCounts = new Map(rushed.filter(m => m.n + delta >= 2).map(m => [m.a, m.n + delta]));
+      if (!stepCounts.size) continue;
+      const alt = plan(true, { ...c, stepCounts });
+      const report = check(B, alt);
+      if (!report.problems.length && !report.open) return done(alt);
+    }
+  }
+  if (!yields.gave && !yields.cleared.length) return done(yields);
+  const { problems } = check(B, yields);
+  if (problems.every(p => /^MISS (figure still|length) |: use: /.test(p))) return done(yields);
+  const stays = plan(false);
+  return done(problems.length <= check(B, stays).problems.length ? yields : stays);
 }
 
 // Der Körper zu einer Tabelle. Seit 0.52 ist die Spitze einer Kette ihr sichtbares Ende, und manche Körper werden dadurch anders

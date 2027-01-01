@@ -336,6 +336,26 @@ export function checkBody(B, S) {
       o = sub(S.ground(T[q.i]).o, S.ground(0).o),
       to = [0, 2].map(n => o[n] + go[n] * Math.max(1, k)),
       at = [X, F].map(v => Math.round(100 * (to[0] * v[0] + to[1] * v[2])));
+    // Wer keine Beine hat und den ganzen Clip am Platz bleibt, soll für ein Ziel aus Zahlen nicht losgehen: Dann gilt der Ort, den er von hier erreicht.
+    // Fehlt viel, muss er doch hin.
+    // Alle Zeilen, denen etwas fehlt, auf einmal, sonst kostet jede eine eigene Runde
+    const L = S.rows ?? [],
+      key = `${q.c.name}.to`;
+    if (
+      !B.legs.length &&
+      !q.c.side &&
+      q.d < 0.2 * q.c.len &&
+      r?.v[key] &&
+      !r.on?.some(x => x.k === key) &&
+      !L.some(x => x.v.at || x.v.face)
+    ) {
+      const ends = t => S.frames[Math.round(t / dt)]?.ends?.filter(x => x.c === q.c).at(-1),
+        reach = p => `${key}=${B.coords(p).map(v => Math.round(100 * v))}`,
+        more = L.filter(x => x !== r && x.v[key] && ends(x.t)?.w > 0.995 && ends(x.t).miss > 0.02 * size).map(
+          x => `${reach(tipOf(B, q.c, S.frames[Math.round(x.t / dt)]))} in ${say(x)}`,
+        );
+      return `it stays in place and reaches only \`${reach(tip)}\` in ${say(r)}${more.map(x => ', ' + x).join('')}. Nearer with a step: at=${at.join()}`;
+    }
     return `the body has to stand nearer: \`at=${at.join()}\` in ${say(r)}`;
   }
 
@@ -441,7 +461,7 @@ export function checkBody(B, S) {
   }
   if (S.moves?.length)
     info.push(
-      `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.n} step${m.n > 1 ? 's' : ''} per leg` : m.hop ? ', in the air' : ''}`).join('; ')}`,
+      `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.most ?? m.n} step${(m.most ?? m.n) > 1 ? 's' : ''} per leg` : m.hop ? ', in the air' : ''}`).join('; ')}`,
     );
   // Was das Werkzeug an der Haltung ändert, sagt es auch. Sonst sucht jemand in seinen Zeilen nach dem Grund
   if (S.gave) {

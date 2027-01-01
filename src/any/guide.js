@@ -1,45 +1,129 @@
-import { dist, dot, sub, mix } from '../math.js';
+import { add, dist, dot, qrot, sub, mix } from '../math.js';
+import { reachTo } from './reach.js';
+import { parseBody } from './parse.js';
+import { reportOf, solveClip } from './tools.js';
 
 const cm = x => Math.round(100 * x);
-export function bodyGuide(B, model) {
+// How far forward the resting body gets this tip at a given height, by the same solver the clip uses
+function farthest(B, c, high) {
+  const f = { p: B.J.map(j => j.rest), W: B.J.map(() => [0, 0, 0, 1]) },
+    o = B.coords(f.p[c.joints[0]]),
+    W = reachTo(B, c, f, B.point([o[0], high, o[2] + 2 * c.len]), { low: B.floor });
+  let p = f.p[c.joints[0]];
+  c.joints.forEach((j, k) => {
+    const next = c.joints[k + 1] === undefined ? c.tip : B.J[c.joints[k + 1]].rest;
+    p = add(p, qrot(W[k], sub(next, B.J[j].rest)));
+  });
+  return B.coords(p);
+}
+// Effectors and the object they can touch, nearest tip first. Floors, walls and other scenery larger than the body only
+// when nothing else is there
+function pairUp(B, want) {
+  const all = Object.values(B.chains),
+    arms = all.filter(c => /^(tentacle|arm|trunk)/i.test(c.name)),
+    head = B.chains.head ? [B.chains.head] : [],
+    pool = arms.length ? [...arms, ...head] : head.length ? head : all.filter(c => !c.sub && !c.ground),
+    names = Object.keys(B.things).filter(n => /^[\w.-]+$/.test(n)),
+    big = n => Math.max(...B.things[n].hi.map((v, k) => v - B.things[n].lo[k])) > B.size,
+    small = names.filter(n => !big(n));
+  if (want && !names.includes(want))
+    throw new Error(
+      `no object "${want}" in the file, there ${names.length ? `are: ${names.join(' ')}` : 'is none'}`,
+    );
+  const pairs = (want ? [want] : small.length ? small : names)
+      .flatMap(n => {
+        const { lo, hi } = B.things[n],
+          mid = mix(lo, hi, 0.5);
+        return pool.map(c => ({ n, c, d: dist(c.tip, [mid[0], hi[1], mid[2]]) }));
+      })
+      .sort((a, b) => a.d - b.d),
+    thing = pairs[0]?.n;
+  return {
+    thing,
+    chains: pairs.filter(q => q.n === thing).map(q => q.c),
+    rest: names.filter(n => n !== thing),
+  };
+}
+// A draft that fails its own check costs every agent a round. Try each one as the clip it will become and keep the first clean one
+function firstClean(B, drafts) {
+  let best;
+  for (const d of drafts) {
+    let bad;
+    try {
+      const spec = parseBody(clipOf('x.glb', d).join('\n')),
+        r = reportOf(B, solveClip(B, spec, spec.clips[0]));
+      bad = r.problems;
+    } catch (e) {
+      bad = [e.message];
+    }
+    if (!best || bad.length < best.bad.length) best = { ...d, bad };
+    if (!bad.length) break;
+  }
+  return best;
+}
+const clipOf = (model, d) =>
+  [
+    'creature from ' + model,
+    'clip Motion auto',
+    'nature body ' + (d.nature ?? 'organic'),
+    'poses',
+    ...d.rows,
+    d.expect,
+  ].filter(Boolean);
+
+export function bodyGuide(B, model, want) {
   const C = B.chains,
     chains = Object.values(C),
     legs = B.legs.length;
-  const thing = Object.keys(B.things).find(n => /^[\w.-]+$/.test(n));
-  const hints = [],
-    rows = ['0 rest'];
-  let nature = 'organic',
-    expect = '';
+  const pair = pairUp(B, want),
+    thing = pair.thing;
+  const hints = [];
+  let draft;
   if (thing) {
     const { lo, hi } = B.things[thing],
-      center = mix(lo, hi, 0.5);
-    // Grounded tentacles can be effectors too. Prefer a nearby tip.
-    const arms = chains.filter(c => /^(tentacle|arm|trunk)/i.test(c.name));
-    const pool = arms.length ? arms : C.head ? [C.head] : chains.filter(c => !c.sub && !c.ground);
-    const c = pool.sort((a, b) => dist(a.tip, center) - dist(b.tip, center))[0];
-    if (c) {
-      const n = c.name,
-        root = B.J[c.joints[0]].rest;
-      const tentacle = /^tentacle/i.test(n);
-      const walk = legs && !tentacle;
-      const t = walk ? 2 : 1;
-      if (walk) {
-        const d = sub(center, root);
-        const reach = Math.sqrt(Math.max(0, c.len ** 2 - (hi[1] - root[1]) ** 2));
-        if (dist(center, root) > 0.85 * c.len)
-          rows.push('1.5 at=' + [dot(d, B.left), dot(d, B.fwd) - 0.8 * reach].map(cm));
-      }
-      const lift = cm(Math.max(0.2, hi[1] - c.tip[1] + 0.14));
-      if (tentacle) {
-        nature = 'fluid';
-        rows.push('.55 ' + n + '.tip=0,' + Math.round(0.75 * lift) + ',0');
-      }
-      rows.push(
-        t + ' ' + n + '.to=' + thing + '.top',
-        t + 0.3 + ' hold',
-        t + 1 + ' ' + (tentacle ? n + '.tip=0,' + lift + ',0' : walk ? n + '=0,45' : 'rest'),
-      );
-      expect = 'expect ' + n + '.tip touches ' + thing + ' ' + t + '-' + (t + 0.3);
+      center = mix(lo, hi, 0.5),
+      touch = (c, k) => {
+        const n = c.name,
+          root = B.J[c.joints[0]].rest,
+          rows = ['0 rest'],
+          tentacle = /^tentacle/i.test(n),
+          walk = legs && !tentacle,
+          t = walk ? 2 : 1,
+          lift = cm(Math.max(0.2, hi[1] - c.tip[1] + 0.14));
+        if (walk && dist(center, root) > 0.85 * c.len) {
+          const d = sub(center, root),
+            reach = Math.sqrt(Math.max(0, c.len ** 2 - (hi[1] - root[1]) ** 2));
+          rows.push('1.5 at=' + [dot(d, B.left), dot(d, B.fwd) - k * reach].map(cm));
+        }
+        if (tentacle) rows.push('.55 ' + n + '.tip=0,' + Math.round(0.75 * lift) + ',0');
+        rows.push(
+          t + ' ' + n + '.to=' + thing + '.top',
+          t + 0.3 + ' hold',
+          t + 1 + ' ' + (tentacle ? n + '.tip=0,' + lift + ',0' : walk ? n + '=0,45' : 'rest'),
+        );
+        return {
+          c,
+          nature: tentacle ? 'fluid' : 'organic',
+          rows,
+          expect: 'expect ' + n + '.tip touches ' + thing + ' ' + t + '-' + (t + 0.3),
+        };
+      };
+    // Left and right, or many tentacles: one of each kind is enough to try
+    const kinds = new Set(),
+      some = pair.chains.filter(c => {
+        const k = c.name.replace(/\d*(\.[lr])?$/, '');
+        return !kinds.has(k) && kinds.add(k);
+      });
+    draft = firstClean(
+      B,
+      legs ? some.flatMap(c => [0.8, 0.6].map(k => touch(c, k))) : some.map(c => touch(c, 0.8)),
+    );
+    if (draft) {
+      const n = draft.c.name;
+      if (pair.rest.length)
+        hints.push(
+          `Nearest object chosen. Also there: ${pair.rest.slice(0, 8).join(' ')}. Another one meant? animscribe guide ${model} ${pair.rest[0]}`,
+        );
       hints.push(
         '.to=OBJECT.top targets the upper surface. .tip=X,Y,Z offsets the resting tip in cm. To test absolute height in metres: expect ' +
           n +
@@ -47,7 +131,8 @@ export function bodyGuide(B, model) {
       );
     }
   }
-  if (!expect) {
+  if (!draft) {
+    const rows = ['0 rest'];
     if (C['wing.l'] && C['wing.r']) {
       rows[0] = '0 wing.lr=-65,12';
       rows.push('1 wing.lr=0,20' + (C.head ? ' head=0,-20' : ''), '1.5 hold', '2.5 wing.lr=-65,12');
@@ -55,7 +140,17 @@ export function bodyGuide(B, model) {
     } else if (C.jaw && C.head) {
       rows.push('.6 head=0,20', '1 head=0,20 jaw=0,-18', '1.4 head=0,20', '2 rest');
     } else if (legs) {
-      rows.push('1.6 at=0,50', '2 hold');
+      // Small bodies take small steps: the first way and time that this body manages
+      draft = firstClean(
+        B,
+        [
+          [1.6, 50],
+          [2.4, 50],
+          [1.6, 25],
+          [2.4, 25],
+          [3.2, 25],
+        ].map(([t, z]) => ({ rows: ['0 rest', `${t} at=0,${z}`, `${+(t + 0.4).toFixed(1)} hold`] })),
+      );
       const leg = chains.find(c => /^leg\d*\.l$/.test(c.name));
       if (leg) hints.push('Single leg lift: ' + leg.name + '=0,30 then rest.');
       if (C.head) hints.push('Look left head=40,0 or right head=-40,0.');
@@ -81,8 +176,21 @@ export function bodyGuide(B, model) {
             cm(c.len) +
             ' cm. .to=X,Y,Z is absolute scene position, not displacement.',
         );
+        // The limits belong here: found by check, they cost a round
+        const far = new Map(
+          [0.1, 0.2, 0.35]
+            .map(k => farthest(B, c, base[1] + k * c.len))
+            .map(p => [cm(p[1]), Math.floor(100 * p[2])]),
+        );
+        if (far.size > 2)
+          hints.push(
+            'Without at= its tip gets forward to at most ' +
+              [...far].map(([y, z]) => `Z ${z} at height ${y}`).join(', ') +
+              '.',
+          );
       } else rows.push('1 body=0,-2,0', '2 rest');
     }
+    draft ??= firstClean(B, [{ rows }]);
   }
   if (legs)
     hints.push(
@@ -91,13 +199,9 @@ export function bodyGuide(B, model) {
   return [
     'Save f.rig beside the model.',
     '```',
-    'creature from ' + model,
-    'clip Motion auto',
-    'nature body ' + nature,
-    'poses',
-    ...rows,
-    expect,
+    ...clipOf(model, draft),
     '```',
+    draft.bad?.length && `This draft is not clean yet: ${draft.bad[0]}`,
     'Adapt times and distances. Repeat from clip for variants. nature body organic heavy or organic playful, mech for motors, fluid for tentacles.',
     'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP bends it. Only at and face persist. hold repeats a pose.',
     ...hints,

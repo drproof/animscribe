@@ -699,8 +699,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         // Winzige Schritte tippeln nur. Der Fuß wartet, bis sich ein Schritt lohnt: beim Anlaufen, beim Auslaufen und innen in einer Kurve.
         // Ans Ziel kommt er immer: Ist der letzte Schritt zu klein, geht schon der davor bis dorthin
-        const keep = [];
-        let p = out.get(c).at(-1)?.to ?? c.foot;
+        const keep = [],
+          whole = S.map(q => ({ ...q })),
+          start = out.get(c).at(-1)?.to ?? c.foot;
+        let p = start;
         S.forEach((q, k) => {
           const last = k === n - 1,
             tiny = dist(q.to, p) < 0.3 * long,
@@ -717,6 +719,19 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             Object.assign(w, { to: q.to, q: q.q, b: Math.min(q.b, w.a + (w.b - w.a) * Math.max(1, longer)) });
           }
         });
+        // Zwei Schritte waren nötig, weil einer ein Satz wäre: Dann darf das Sparen nicht wieder einen daraus machen. Dazu kommt
+        // der gesparte Schritt zurück, der den Weg am ehesten halbiert, und der letzte zu seiner eigenen Zeit
+        const end = whole.at(-1);
+        if (n > 1 && keep.length < 2 && dist(end.to, start) > Math.max(0.55 * long, 0.4 * c.len)) {
+          const far = q => Math.max(dist(q.to, start), dist(end.to, q.to));
+          keep.splice(
+            0,
+            9,
+            whole.slice(0, -1).reduce((a, q) => (far(q) < far(a) ? q : a)),
+            end,
+          );
+        }
+        m.most = Math.max(m.most ?? 0, keep.length);
         out.get(c).push(...keep);
       });
     }
@@ -1595,9 +1610,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         let gap = Infinity;
         for (const v of skin) gap = Math.min(gap, topGap(thing, skinned(B, f, v)));
         if (!Number.isFinite(gap) || Math.abs(gap - 0.001) < 0.00015) break;
-        dy = clamp(dy + 0.001 - gap, -2 * thick, 2 * thick);
+        // thick ist ein Viertel der halben Dicke: Eine flach aufliegende Spitze braucht die ganze
+        dy = clamp(dy + 0.001 - gap, -6 * thick, 6 * thick);
       }
-      goal = add(want, mul(Y, dy * blend));
+      // Die Zeile trägt den Ort auf Millimeter gerundet, gemessen ist er genau
+      const exact = sub(p, spot(B.coords(p).map(x => +(100 * x).toFixed(1))));
+      goal = add(want, mul(add(exact, mul(Y, dy)), blend));
       want = goal;
     }
     const end = solve(goal, w);
