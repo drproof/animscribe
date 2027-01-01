@@ -36,6 +36,16 @@ export function isStrange(cmd, file, buf) {
   return isBody(buf.toString('utf8'));
 }
 
+// Keep every finding and measurement. A successful check is not an invitation
+// to keep polishing, but an untested request must never look complete.
+export function completion(r) {
+  if (r.problems.length) return 'FIX the issues above, then check again.';
+  if (r.open) return 'REVIEW unchecked expectations before delivery.';
+  if (r.info.some(s => /^(TIP BALANCE|HEAVY)\b/.test(s)))
+    return 'REVIEW balance or timing above. No required fixes.';
+  return 'READY for export. Stop here unless you want stylistic changes.';
+}
+
 export function bodyCommand(cmd, file, names, o) {
   const glb = /\.glb$/i.test(file),
     say = s => console.log(s),
@@ -123,7 +133,12 @@ export function bodyCommand(cmd, file, names, o) {
   for (const S of clips)
     for (const a of o.asks) (S.clip ??= { expect: [] }).expect.push({ line: a, a: a.trim().split(/\s+/) });
   const R = clips.map(S => reportOf(B, S));
-  say(R.map(r => (cmd === 'export' ? brief(r.text) : r.text)).join('\n'));
+  say(R.map(r => {
+    if (cmd === 'export') return brief(r.text);
+    if (cmd !== 'check') return r.text;
+    const text = r.text.replace(/^  TIP (STILL|JERK) /gm, '  OPTIONAL style: TIP $1 ');
+    return text + '\n  ' + completion(r);
+  }).join('\n'));
   // Nur wer Schritte oder Flug vom allgemeinen Weg machen lässt, bekommt den Hinweis
   const from =
       !glb &&
