@@ -76,6 +76,49 @@ const clipOf = (model, d) =>
     d.expect,
   ].filter(Boolean);
 
+// Den Auftrag versteht, wer ihn liest. Hier steht nur, in welchen Worten er sich messen lässt, mit den Namen dieses Körpers
+export function goalForms(B, name) {
+  const free = Object.values(B.chains)
+      .filter(c => !c.sub && !c.ground && c.joints.length > 1)
+      .sort((a, b) => b.len - a.len),
+    n = name ?? free[0]?.name;
+  const left = free.find(c => c.name.endsWith('.l') && B.chains[c.name.slice(0, -1) + 'r']),
+    right = left && B.chains[left.name.slice(0, -1) + 'r'],
+    two = Object.keys(B.things)
+      .filter(k => /^[\w.-]+$/.test(k))
+      .slice(0, 2),
+    far = (c, k) => dist(c.tip, mix(B.things[k].lo, B.things[k].hi, 0.5)),
+    [a, b] = two,
+    own = b && left && far(left, a) + far(right, b) > far(left, b) + far(right, a) ? [b, a] : two;
+  const motion = [
+      n && a && `touch ${n}.tip ${a}`,
+      n && b && `sequence ${n}.tip ${a} ${b}`,
+      b && left && `together ${left.name}.tip:${own[0]} ${right.name}.tip:${own[1]}`,
+      n && a && `reach ${n} ${a} (as near as it gets)`,
+      n && `taps ${n}.tip ${a ?? 'floor'} 2`,
+      left && `taps ${left.name}.tip ${right.name}.tip 2`,
+      left && `opposed ${left.name} ${right.name}`,
+      free.length > 2 &&
+        `wave ${free
+          .slice(0, 3)
+          .map(c => c.name)
+          .join(' ')}`,
+      'rise|fall|forward body 20',
+      n && `excursion ${n} 10`,
+      `return ${n ?? 'body'} 4`,
+    ],
+    plain = [
+      (n || a) && `${n ?? 'figure'} clear ${a ?? 'floor'} 2cm (not touching)`,
+      B.legs.length && 'legs planted',
+      'figure still last .3',
+    ];
+  return [
+    'Goals: one expect line under the rows for each thing the request asks for, nothing more. check and the exported file measure them. Forms:',
+    'expect motion ' + motion.filter(Boolean).join(' | '),
+    'expect ' + plain.filter(Boolean).join(' | '),
+  ];
+}
+
 export function bodyGuide(B, model, want) {
   const C = B.chains,
     chains = Object.values(C),
@@ -254,7 +297,7 @@ export function bodyGuide(B, model, want) {
     'Adapt times and distances. Repeat from clip for variants. nature body organic heavy or organic playful, mech for motors, fluid for tentacles.',
     'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP bends it. Only at and face persist. hold repeats a pose.',
     ...hints,
-    'After clip add intent followed by the original German or English request. check derives measurable goals and tries pose repairs. Review EXPECT for missing intent. Explicit expect lines remain mandatory when requested.',
+    ...goalForms(B, draft.c?.name),
     'animscribe check f.rig — FIX correct issues, REVIEW decide, READY stop editing. Style is optional.',
     'animscribe export f.rig --keep --verify -o out.glb',
   ]

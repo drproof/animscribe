@@ -138,15 +138,11 @@ export function bodyCommand(cmd, file, names, o) {
     for (const a of o.asks) (S.clip ??= { expect: [] }).expect.push({ line: a, a: a.trim().split(/\s+/) });
   const R = clips.map(S => reportOf(B, S));
   say(
-    R.map((r, i) => {
-      const edit = clips[i].repair;
-      const note = edit
-        ? 'AUTO ' + edit.label + '; previous findings:\n' + edit.previous.map(x => '  ' + x).join('\n') + '\n'
-        : '';
-      if (cmd === 'export') return note + brief(r.text);
+    R.map(r => {
+      if (cmd === 'export') return brief(r.text);
       if (cmd !== 'check') return r.text;
       const text = r.text.replace(/^  TIP (STILL|JERK) /gm, '  OPTIONAL style: TIP $1 ');
-      return note + text + '\n  ' + completion(r);
+      return text + '\n  ' + completion(r);
     }).join('\n'),
   );
   // Nur wer Schritte oder Flug vom allgemeinen Weg machen lässt, bekommt den Hinweis

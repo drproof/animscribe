@@ -83,12 +83,6 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       i >= 0 ? 'simultaneous at ' + T[i].toFixed(2) + 's' : 'no shared contact frame, starts ' + times,
     );
   }
-  if (verb === 'unresolved')
-    return {
-      ok: false,
-      open: true,
-      line: 'NOT CHECKED intent: ambiguous request. Declare explicit expect motion goals instead.',
-    };
   if (verb === 'wave' || verb === 'ripple') {
     if (args.length < 3 || new Set(args).size !== args.length) return fail('use wave A B C ...');
     const starts = [];
@@ -169,6 +163,6 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
     return verdict(value >= +b / 100, 'maximum displacement ' + mm(value));
   }
   return fail(
-    'unknown motion or arguments: touch, taps, sequence, together, wave, opposed, reach, excursion, return, rise, fall, forward',
+    'unknown motion or arguments: touch, taps, sequence, together, wave, ripple, opposed, reach, excursion, return, rise, fall, forward',
   );
 }

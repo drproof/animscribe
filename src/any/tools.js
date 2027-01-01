@@ -1,5 +1,4 @@
 import { globalPlan } from './global.js';
-import { derive, variants } from './intent.js';
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
 import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
@@ -34,45 +33,15 @@ export function openBody(src, read, names = []) {
 
 // Ein Clip mit allem, was das Planen versucht: Umwege, Platz machen, ein anderer Takt
 export function solveClip(B, spec, c) {
-  if (c.intent) {
-    const goals = derive(B, c).filter(line => !c.expect.some(e => e.line === line));
-    c = { ...c, expect: [...c.expect, ...goals.map(line => ({ line, a: line.split(' ') }))] };
-  }
-  const original = planClip(B, spec, c);
-  // Bare expect rules are assertions on the authored poses. An intent
-  // describes a requested motion and permits the planner to change poses.
-  if (!c.intent) return original;
-  const preview = pose => {
-    const reopened = openBody(writeClips(B, [pose], true));
-    const saved = reopened.clips.find(s => s.name === pose.name);
-    if (!saved || saved.clip?.expect.length !== c.expect.length) return ['export lost intent constraints'];
-    const verified = checkBody(reopened.B, saved);
-    return [
-      ...verified.problems,
-      ...(verified.open ? ['unchecked expectations'] : []),
-      ...verified.info.filter(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x)),
-    ];
-  };
-  const before = reportOf(B, original);
-  if (before.open) return original;
-  const previous = before.problems.length ? before.problems : preview(original).map(x => 'GLB ' + x);
-  if (!previous.length) return original;
-  const fingerprint = v => JSON.stringify([v.rows, v.extension]);
-  const seen = new Set([fingerprint(c)]);
-  for (const { clip, label } of variants(B, c)) {
-    const key = fingerprint(clip);
-    if (seen.has(key)) continue;
-    if (seen.size > 24) break;
-    seen.add(key);
-    const alt = planClip(B, spec, clip);
-    const after = reportOf(B, alt);
-    if (after.open || after.problems.length || after.info.some(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x)))
-      continue;
-    if (preview(alt).length) continue;
-    alt.repair = { label, previous };
-    return alt;
-  }
-  return before.problems.length ? original : { ...original, exportIssues: previous };
+  const S = planClip(B, spec, c);
+  // Messbare Ziele gelten für die Datei, die man bekommt: Was erst nach dem Runden beim Export schiefgeht, steht gleich im Bericht
+  if (!c.expect.some(e => e.a[0] === 'motion') || reportOf(B, S).problems.length) return S;
+  const saved = openBody(writeClips(B, [S], true)),
+    late = checkBody(
+      saved.B,
+      saved.clips.find(q => q.name === S.name),
+    ).problems;
+  return late.length ? { ...S, exportIssues: late.map(x => 'GLB ' + x) } : S;
 }
 
 function planClip(B, spec, c) {

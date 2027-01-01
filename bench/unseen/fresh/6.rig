@@ -1,9 +1,0 @@
-creature from model.glb
-kind wing.l arm
-clip Versuch auto
-intent Der feststehende Signalarm versucht den Schalter zu erreichen und verharrt an seiner Reichweitengrenze.
-nature body mech
-poses
-0 rest
-1 wing.l.to=93,112.9,0.4
-2 hold

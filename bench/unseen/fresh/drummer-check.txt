@@ -1,5 +1,0 @@
-OK Motion 1.9s
-  EXPECT 1 of 1 met
-    OK motion taps arm.l.tip arm.r.tip 2: 2 contacts at 0.53,1.07s
-  OPTIONAL style: TIP STILL head hardly moves: a few degrees in the rows that matter make it alive
-  READY for export. Declared motion goals passed. Stop here unless you want stylistic changes.

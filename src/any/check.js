@@ -45,7 +45,7 @@ export function checkBody(B, S) {
     all = Object.values(B.chains),
     home = chainOf(B),
     skin = skinOf(B),
-    out = [...(S.exportIssues??[])],
+    out = [...(S.exportIssues ?? [])],
     info = [],
     P = S.frames.map(f => skin.map(L => L.map(v => skinned(B, f, v)))),
     // Die Zeile der Tabelle, die zu einer Zeit am nächsten liegt
@@ -514,13 +514,16 @@ export function checkBody(B, S) {
           `MOTION ${c.name} and ${other.name} swing to the same side. For opposing motion use matching mirrored angles (.lr).`,
         );
     }
-    if (c.kind === 'tentacle' && !c.ground && B.legs.length && !S.moves?.length) {
+    const told = S.clip?.expect?.some(
+      e => e.a[1] === 'clear' && e.a[2] === 'floor' && e.a[0].split('.tip')[0] === c.name,
+    );
+    if (c.kind === 'tentacle' && !told && !c.ground && B.legs.length && !S.moves?.length) {
       const j = c.joints.at(-1),
         heights = P.map(frame => Math.min(...frame[j].map(p => p[1] - floor)));
       const gap = Math.min(...heights);
       if (gap > 0.003 && gap < 0.12 * c.len && Math.max(...heights) - gap > 0.1 * c.len)
         info.push(
-          `MOTION ${c.name} stays ${cm(gap)} above the floor. For contact use .to=X,0,Z and expect ${c.name}.tip touches floor T`,
+          `MOTION ${c.name} stays ${cm(gap)} above the floor. For contact use .to=X,0,Z and expect ${c.name}.tip touches floor T. Meant to stay clear: expect ${c.name} clear floor`,
         );
     }
   }

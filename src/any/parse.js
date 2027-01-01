@@ -149,11 +149,6 @@ export function parseBody(src) {
       clip.lines.push(q);
       return;
     }
-    if (w === 'intent') {
-      if (!a.length || clip.intent) fail('one intent sentence per clip');
-      clip.intent = a.join(' ');
-      return;
-    }
     if (w === 'expect') {
       const fixed = a.at(-1) === 'fixed' && a[1] === 'touches' && /^\d*\.?\d+-\d*\.?\d+$/.test(a.at(-2));
       if (fixed) a.pop();
