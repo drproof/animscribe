@@ -1,4 +1,5 @@
 import { globalPlan } from './global.js';
+import { derive, variants } from './intent.js';
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
 import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
@@ -33,6 +34,43 @@ export function openBody(src, read, names = []) {
 
 // Ein Clip mit allem, was das Planen versucht: Umwege, Platz machen, ein anderer Takt
 export function solveClip(B, spec, c) {
+  if (c.intent) {
+    const goals = derive(B, c).filter(line => !c.expect.some(e => e.line === line));
+    c = { ...c, expect: [...c.expect, ...goals.map(line => ({ line, a: line.split(' ') }))] };
+  }
+  const original = planClip(B, spec, c);
+  // Bare expect rules are assertions on the authored poses. An intent
+  // describes a requested motion and permits the planner to change poses.
+  if (!c.intent) return original;
+  const before = reportOf(B, original);
+  if (before.open || !before.problems.length) return original;
+  const seen = new Set([JSON.stringify(c.rows)]);
+  for (const { clip, label } of variants(B, c)) {
+    const key = JSON.stringify(clip.rows);
+    if (seen.has(key)) continue;
+    if (seen.size > 16) break;
+    seen.add(key);
+    const alt = planClip(B, spec, clip);
+    const after = reportOf(B, alt);
+    if (after.open || after.problems.length || after.info.some(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x)))
+      continue;
+    const reopened = openBody(writeClips(B, [alt], true));
+    const saved = reopened.clips.find(s => s.name === alt.name);
+    if (!saved || saved.clip?.expect.length !== clip.expect.length) continue;
+    const verified = checkBody(reopened.B, saved);
+    if (
+      verified.open ||
+      verified.problems.length ||
+      verified.info.some(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x))
+    )
+      continue;
+    alt.repair = { label, previous: before.problems };
+    return alt;
+  }
+  return original;
+}
+
+function planClip(B, spec, c) {
   // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
   const seen = new Map(),
     check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),

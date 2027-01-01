@@ -236,6 +236,15 @@ export function bodyGuide(B, model, want) {
     hints.push(
       'at=LEFT,FORWARD walks automatically. For in-place waves at speed in cm/s replace the clip with:\nclip Cycle 1 loop\ngo walk speed 30\nposes\n0 rest\n1 rest',
     );
+  if (!legs) {
+    for (const c of chains.filter(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']).slice(0, 3))
+      hints.push(
+        c.name +
+          ' rest tip ' +
+          B.coords(c.tip).map(cm) +
+          ' cm. Use separate .l.to=X,Y,Z and .r.to=X,Y,Z targets for a paired strike.',
+      );
+  }
   return [
     'Save f.rig beside the model.',
     '```',
@@ -245,7 +254,7 @@ export function bodyGuide(B, model, want) {
     'Adapt times and distances. Repeat from clip for variants. nature body organic heavy or organic playful, mech for motors, fluid for tentacles.',
     'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP bends it. Only at and face persist. hold repeats a pose.',
     ...hints,
-    'Verify the request with expect motion: rise body 30 (cm), taps CHAIN.tip TARGET 2, sequence CHAIN.tip A B, opposed A B. Goals travel with the GLB.',
+    'After clip add intent followed by the original German or English request. check derives measurable goals and tries pose repairs. Review EXPECT for missing intent. Explicit expect lines remain mandatory when requested.',
     'animscribe check f.rig — FIX correct issues, REVIEW decide, READY stop editing. Style is optional.',
     'animscribe export f.rig --keep --verify -o out.glb',
   ]

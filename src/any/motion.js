@@ -83,7 +83,13 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       i >= 0 ? 'simultaneous at ' + T[i].toFixed(2) + 's' : 'no shared contact frame, starts ' + times,
     );
   }
-  if (verb === 'wave') {
+  if (verb === 'unresolved')
+    return {
+      ok: false,
+      open: true,
+      line: 'NOT CHECKED intent: ambiguous request. Declare explicit expect motion goals instead.',
+    };
+  if (verb === 'wave' || verb === 'ripple') {
     if (args.length < 3 || new Set(args).size !== args.length) return fail('use wave A B C ...');
     const starts = [];
     for (const k of args) {
@@ -94,7 +100,8 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       starts.push(d.findIndex(x => x >= 0.25 * peak(d)));
     }
     return verdict(
-      starts.every((s, i) => !i || s > starts[i - 1]),
+      starts.every((s, i) => !i || s > starts[i - 1]) ||
+        (verb === 'ripple' && starts.every((s, i) => !i || s < starts[i - 1])),
       'onsets ' + starts.map(i => T[i].toFixed(2)).join(', ') + 's',
     );
   }
