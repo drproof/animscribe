@@ -123,3 +123,14 @@ test('a tip sent to a thing touches it, it does not stop short', () => {
   );
   assert.deepEqual(checkBody(B, S).problems, []);
 });
+
+test('a clip begins in its first row, even when the body has to make room at once', () => {
+  const { B, S, O } = take(
+      tripod(),
+      '.3 at=0,12 body=0,-16,0,0,10\n1.5 hold\n2.4 rest at=0,12\n3 hold',
+      walk[1],
+    ),
+    up = S.frames.map((f, i) => f.p[B.body][1] - O.frames[i].p[B.body][1]);
+  assert.ok(most(up.slice(0, 30)) > 0.01, `${most(up.slice(0, 30))}`);
+  assert.ok(Math.abs(up[0]) < 1e-6 && Math.abs(up.at(-1)) < 1e-6, `${up[0]} ${up.at(-1)}`);
+});

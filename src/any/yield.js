@@ -53,7 +53,7 @@ function tight(B, S) {
 }
 
 // Wie viel Nachgeben in welchem Bild: q sagt, was ein Bild braucht, das Ergebnis reicht überall dafür, kommt und geht aber weich und wippt
-// zwischen zwei engen Stellen nicht zurück. Der Clip beginnt und endet, wie er in den Zeilen steht, wenn dafür Zeit ist
+// zwischen zwei engen Stellen nicht zurück
 function swell(q, dt, y, loop) {
   const n = q.length,
     last = n - 1,
@@ -76,12 +76,15 @@ function swell(q, dt, y, loop) {
     if (!(v > 0)) return;
     const r = long(v);
     for (const dir of [-1, 1]) {
-      const room = loop ? Infinity : (dir < 0 ? j : last - j) - pad,
-        ramp = room >= Math.max(0.5 * r, 0.12 / dt) ? Math.min(r, room) : Infinity;
-      for (let d = 0; d <= Math.min(last, pad + ramp); d++) {
+      // Ist der Rand selbst frei, beginnt oder endet der Clip genau wie geschrieben, auch wenn der Weg dorthin kurz ist
+      const way = loop ? Infinity : dir < 0 ? j : last - j,
+        flat = need[dir < 0 ? 0 : last] > 0 && way - pad < Math.max(0.5 * r, 0.12 / dt),
+        hold = flat ? Infinity : Math.min(pad, Math.floor(way / 3)),
+        ramp = Math.max(1, Math.min(r, way - hold));
+      for (let d = 0; d <= Math.min(last, hold + ramp); d++) {
         const i = at(j + dir * d);
         if (i < 0) break;
-        e[i] = Math.max(e[i], v * (ramp === Infinity ? 1 : ease(1 - Math.max(0, d - pad) / ramp)));
+        e[i] = Math.max(e[i], v * (d <= hold ? 1 : ease(1 - (d - hold) / ramp)));
       }
     }
   });
