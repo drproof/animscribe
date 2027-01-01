@@ -41,6 +41,8 @@ export function isStrange(cmd, file, buf) {
 export function completion(r) {
   if (r.problems.length) return 'FIX the issues above, then check again.';
   if (r.open) return 'REVIEW unchecked expectations before delivery.';
+  if (r.info.some(s => s.startsWith('MOTION ')))
+    return 'REVIEW whether the measured motion matches the request.';
   if (r.info.some(s => /^(TIP BALANCE|HEAVY)\b/.test(s)))
     return 'REVIEW balance or timing above. No required fixes.';
   return 'READY for export. Stop here unless you want stylistic changes.';

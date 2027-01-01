@@ -60,6 +60,10 @@ export function checkBody(B, S) {
   // Ab wann ein Fuß als aufgesetzt gilt
   const thin = c => Math.min(0.01 * size, 0.03 * c.len);
   const nowV = (r, k) => r?.v[k] ?? [];
+  const extra = S.rows?.find(r => r.at?.length > 2);
+  if (extra)
+    put(`AXES at takes LEFT,FORWARD only in ${say(extra)}. Extra coordinates are ignored`,
+      'use body=0,UP,0 in cm for height and repeat it at the end or hold');
 
   // Unter dem Boden
   const floor = B.floor ?? 0,
@@ -263,7 +267,9 @@ export function checkBody(B, S) {
           }
         }),
       );
-    for (const [k, o] of [...deep].filter(q => q[1].d > 0.012 * size).slice(0, 3))
+    // For small props a body-relative tolerance can swallow a whole fingertip.
+    const tolerance = Math.min(0.012 * size, 0.003);
+    for (const [k, o] of [...deep].filter(q => q[1].d > tolerance).slice(0, 3))
       put(
         `HIT ${k}/${name} t=${span(T[o.a], T[o.b])} deepest ${cm(o.d)} at ${r2(T[o.i])}`,
         nowV(near(T[o.i]), k + '.to').length
@@ -343,10 +349,7 @@ export function checkBody(B, S) {
       key = `${q.c.name}.to`;
     if (
       !B.legs.length &&
-      !q.c.side &&
-      q.d < 0.2 * q.c.len &&
       r?.v[key] &&
-      !r.on?.some(x => x.k === key) &&
       !L.some(x => x.v.at || x.v.face)
     ) {
       const ends = t => S.frames[Math.round(t / dt)]?.ends?.filter(x => x.c === q.c).at(-1),
@@ -354,7 +357,7 @@ export function checkBody(B, S) {
         more = L.filter(x => x !== r && x.v[key] && ends(x.t)?.w > 0.995 && ends(x.t).miss > 0.02 * size).map(
           x => `${reach(tipOf(B, q.c, S.frames[Math.round(x.t / dt)]))} in ${say(x)}`,
         );
-      return `it stays in place and reaches only \`${reach(tip)}\` in ${say(r)}${more.map(x => ', ' + x).join('')}. Nearer with a step: at=${at.join()}`;
+      return `it stays in place and reaches only \`${reach(tip)}\` in ${say(r)}${more.map(x => ', ' + x).join('')}. This is a reach attempt, not contact. If mobile: at=${at.join()}`;
     }
     return `the body has to stand nearer: \`at=${at.join()}\` in ${say(r)}`;
   }
@@ -481,6 +484,32 @@ export function checkBody(B, S) {
   )
     info.push(...lifeless(B, S));
   info.push(...jolty(B, S));
+  // Report observable motion, not guessed intent. A shared swing and a
+  // near-ground gesture are legal, but neither proves the requested action.
+  for (const c of all) {
+    if (c.kind === 'tail' && c.name.endsWith('.l')) {
+      const other = B.chains[c.name.slice(0,-1)+'r'];
+      if (!other) continue;
+      const lateral = a => S.frames.map(f =>
+        dot(sub(tipOf(B,a,f),f.p[B.body]), qrot(f.W[B.body],X)));
+      const l = lateral(c), r = lateral(other);
+      const center = v => {
+        const mean = v.reduce((a,b)=>a+b,0)/v.length;
+        return v.map(x=>x-mean);
+      };
+      const a = center(l), b = center(r);
+      const product = (u,v) => u.reduce((sum,x,i)=>sum+x*v[i],0);
+      if ([l,r].every(v=>Math.max(...v)-Math.min(...v) > .15*c.len) &&
+          product(a,b) > .8*Math.sqrt(product(a,a)*product(b,b)))
+        info.push(`MOTION ${c.name} and ${other.name} swing to the same side. For opposing motion use matching mirrored angles (.lr).`);
+    }
+    if (c.kind === 'tentacle' && !c.ground && B.legs.length && !S.moves?.length) {
+      const j = c.joints.at(-1), heights = P.map(frame=>Math.min(...frame[j].map(p=>p[1]-floor)));
+      const gap = Math.min(...heights);
+      if (gap > .003 && gap < .12*c.len && Math.max(...heights)-gap > .1*c.len)
+        info.push(`MOTION ${c.name} stays ${cm(gap)} above the floor. For contact use .to=X,0,Z and expect ${c.name}.tip touches floor T`);
+    }
+  }
   // Der Rumpf hat Masse: Wo eine Zeile mehr verlangt, kommt er nicht ganz hin. Fehlt viel, ist es nicht mehr die Bewegung, die geschrieben wurde:
   // Dann ist es ein Befund, und `fix` gibt der Zeile die Zeit
   if (S.late?.length) {
