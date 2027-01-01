@@ -14,11 +14,12 @@ Argumente sind Anzahl, Seed und Workerzahl. Die ID beginnt bei 0. Replay schreib
 
 ## Nachgeben beim Gehen
 
-Die 1000 Szenen von Seed 58173 enthalten keinen Gang und bleiben unverändert (918, jede Szene gleich).
+Die 1000 Szenen von Seed 58173 enthalten keinen Gang und bleiben unverändert (918, jede Szene gleich), die von Seed 904271 auch (921).
 
-- **Bein gegen Nachbar am selben Knochen** (`src/any/yield.js`): Gerät ein Knie beim Ausschreiten in den Ansatz von Rüssel, Hals oder Schwanz, hebt sich der Körper und neigt sich weg, so wenig wie nötig. `HIT` lässt solche Nachbarn aus.
+- **Bein gegen Nachbar am selben Knochen** (`src/any/yield.js`): Gerät ein Knie beim Ausschreiten in den Ansatz von Rüssel, Hals oder Schwanz, hebt sich der Körper und neigt sich weg, in jedem Bild nur so weit, wie es dort nötig ist. `check` nennt Höhe und Zeit (`makes room for …`). `HIT` lässt solche Nachbarn aus.
 - **Verlangter Abstand** (`src/any/clear.js`): `expect A clear B 2cm` wird nicht nur gemessen. Freie Ketten drehen sich dafür um ihre Wurzel, am selben Knochen gibt der Körper nach.
 - **Hindernisse am Weg**: Die globale Suche läuft jetzt auch in Clips mit `at`. In 90 zufälligen Szenen (Dreibein läuft an einem Kasten vorbei) bleiben 81 ohne Befund, vorher 67, mit 0.58.0 61. Keine geht verloren.
+- **`KETTE.to=Ding`**: Die Spitze hielt die halbe Hautdicke Abstand, beim Dreibein knapp 2 cm. Jetzt ist es ein Viertel.
 - **`still last S`**: Nachschwingen, Wellen und Nachziehen enden vor der verlangten Ruhe.
 
 ## Ausweichen mit weichem Ein- und Ausblenden

@@ -2095,14 +2095,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   };
   return { frames, times, loop, finish };
 }
-// Wie dick die Haut am sichtbaren Ende einer Kette ist, halb: So weit bleibt die Spitze von dem weg, wonach sie greift.
-// Trifft sie gerade auf, liegt sie fast an, trifft sie schräg auf, steckt ihre Kante höchstens ebenso weit darin
+// Wie dick die Haut am sichtbaren Ende einer Kette ist, ein Viertel: So weit bleibt die Spitze von dem weg, wonach sie greift.
+// Sie kommt von dort, wo ihr letztes Glied steht, also fast gerade: Nah dran sieht man eine Berührung, mit Abstand nicht
 function thickAt(B, c) {
   const j = B.J[c.joints.at(-1)],
     d = norm(sub(c.tip, j.rest)),
     P = j.skin.map(([m, i]) => sub(B.meshes[m].pos[i], c.tip)),
     end = P.filter(p => dot(p, d) > -0.12 * dist(c.tip, j.rest));
-  return 0.5 * end.reduce((a, p) => Math.max(a, len(sub(p, mul(d, dot(p, d))))), 0);
+  return 0.25 * end.reduce((a, p) => Math.max(a, len(sub(p, mul(d, dot(p, d))))), 0);
 }
 // Die Unterseite des Rumpfs als wenige Punkte je Knochen: nach unten und schräg nach unten der jeweils äußerste. Rumpf ist der
 // Rumpfknochen und was starr an ihm hängt, also ohne Kette dazwischen. Ein Knochen, der an einer Kette hängt, geht mit ihr, und wer am

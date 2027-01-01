@@ -98,3 +98,28 @@ test('still last: everything that swings by itself comes to rest before', () => 
   const [free, still] = [ask(''), ask('\nexpect figure still last .3')];
   assert.ok(still < 0.002 && still < 0.3 * free, `${free} ${still}`);
 });
+
+test('who gives way says so, gives no more than each place needs, and starts no earlier than the body sinks', () => {
+  const { B, S, O } = take(
+      tripod(),
+      '1.5 at=0,25 body=0,-12,0,0,8\n3 at=0,50 body=0,-12,0,0,8\n4 body=0,0\n5 body=0,-7,0,0,4\n6 hold',
+      walk[1],
+    ),
+    up = S.frames.map((f, i) => f.p[B.body][1] - O.frames[i].p[B.body][1]),
+    rest = B.J[B.body].rest[1];
+  assert.match(checkBody(B, S).text, /makes room for leg1 under head: body up to [\d.]+cm higher/);
+  assert.doesNotMatch(checkBody(B, O).text, /makes room/);
+  // While it goes down it never comes up first
+  for (const [i, f] of S.frames.entries())
+    if (S.times[i] < 0.8)
+      assert.ok(f.p[B.body][1] < Math.max(rest, O.frames[i].p[B.body][1]) + 0.01, `${S.times[i]}`);
+  assert.ok(most(up.slice(-30)) < 0.7 * most(up), `${most(up.slice(-30))} ${most(up)}`);
+});
+
+test('a tip sent to a thing touches it, it does not stop short', () => {
+  const { B, S } = take(
+    tripod({ things: [['Ball', [0, 0.3, 1.0], 0.07]] }),
+    '1.2 head.to=Ball\n2 hold\n3 rest\nexpect head.tip touches Ball 1.2cm for .6',
+  );
+  assert.deepEqual(checkBody(B, S).problems, []);
+});

@@ -2,8 +2,9 @@
 // oder Schwanz. Die Ketten selbst können da nicht weg, ihre Wurzeln sitzen fest. Der Körper hebt sich und neigt sich weg, gerade so weit
 // wie nötig, und kommt weich zurück. Wie ein Tier, das sich für den Schritt aufrichtet
 import { add, sub, dot, qrot } from '../math.js';
-import { between, capsules } from './capsules.js';
-import { fade, rampFor } from './fade.js';
+import { between, capsules, kin } from './capsules.js';
+import { ease } from './curves.js';
+import { rampFor } from './fade.js';
 import { apart, skinOf, skinned } from './skin.js';
 
 const line = (f, c) => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))];
@@ -20,7 +21,9 @@ export function sunk(B, frames, a, z, free = false) {
   for (const x of of(a))
     for (const y of of(z)) {
       const was = deep(rest, x, y),
-        least = Math.max(0.5 * Math.min(x.r, y.r), 0.02 * B.size);
+        // Weiter außen zählt, was auch `check` als HIT meldet
+        far = free && !kin(B.J, x.j, y.j),
+        least = Math.max((far ? 0.33 : 0.5) * Math.min(x.r, y.r), (far ? 0.0075 : 0.02) * B.size);
       if (free && was > 0) continue;
       frames.forEach((f, i) => {
         const d = deep(f, x, y) - Math.max(0, was);
@@ -49,32 +52,87 @@ function tight(B, S) {
   return { over, worst };
 }
 
-// move(give) rechnet den Clip mit dem Nachgeben neu: give = { y, pitch, e }, e je Bild zwischen 0 und 1. wants: verlangte Abstände aus
+// Wie viel Nachgeben in welchem Bild: q sagt, was ein Bild braucht, das Ergebnis reicht überall dafür, kommt und geht aber weich und wippt
+// zwischen zwei engen Stellen nicht zurück. Der Clip beginnt und endet, wie er in den Zeilen steht, wenn dafür Zeit ist
+function swell(q, dt, y, loop) {
+  const n = q.length,
+    last = n - 1,
+    half = Math.max(1, Math.round(0.06 / dt)),
+    pad = Math.round(0.05 / dt) + half,
+    long = v => Math.max(2, Math.round(rampFor(2 * v * y, 2.2) / dt)),
+    // Bild i, auch über die Naht einer Schleife hinweg. Außerhalb eines Clips gibt es keines
+    at = i => (loop ? ((i % last) + last) % last : i >= 0 && i <= last ? i : -1),
+    R = long(Math.max(...q)),
+    reach = (v, f, out) =>
+      v.map((_, i) => {
+        let m = v[i];
+        for (let d = -R; d <= R; d++) m = f(m, at(i + d) < 0 ? out : v[at(i + d)]);
+        return m;
+      }),
+    wide = reach(q, Math.max, 0),
+    need = reach(wide, Math.min, 0).map((v, i) => Math.max(v, q[i])),
+    e = new Array(n).fill(0);
+  need.forEach((v, j) => {
+    if (!(v > 0)) return;
+    const r = long(v);
+    for (const dir of [-1, 1]) {
+      const room = loop ? Infinity : (dir < 0 ? j : last - j) - pad,
+        ramp = room >= Math.max(0.5 * r, 0.12 / dt) ? Math.min(r, room) : Infinity;
+      for (let d = 0; d <= Math.min(last, pad + ramp); d++) {
+        const i = at(j + dir * d);
+        if (i < 0) break;
+        e[i] = Math.max(e[i], v * (ramp === Infinity ? 1 : ease(1 - Math.max(0, d - pad) / ramp)));
+      }
+    }
+  });
+  let out = e;
+  for (let round = 0; round < 2; round++)
+    out = out.map((_, i) => {
+      const h = loop ? half : Math.min(half, i, last - i);
+      let sum = 0;
+      for (let d = -h; d <= h; d++) sum += out[at(i + d)];
+      return sum / (2 * h + 1);
+    });
+  return out;
+}
+
+// move(give) rechnet den Clip mit dem Nachgeben neu: give = { y, pitch, e }, e je Bild das Vielfache davon. wants: verlangte Abstände aus
 // `expect A clear B 1cm`, von Haut zu Haut
 export function giveWay(B, S, move, wants = []) {
   const { over, worst } = tight(B, S),
     dt = S.times[1] - S.times[0],
-    give = (k, z, bad) => {
+    MOST = 1.2,
+    y = 0.06 * B.size,
+    give = (q, z) => {
       // Nase hoch, wenn der Nachbar vorn sitzt, Nase runter, wenn er hinten sitzt
       const ahead = dot(sub(B.J[z.joints[0]].rest, B.J[B.body].rest), B.fwd),
-        y = k * 0.06 * B.size,
-        e = fade(bad, bad.length, dt, rampFor(2 * y, 2.2), { loop: S.loop });
-      return e && move({ y, pitch: Math.abs(ahead) < 0.05 * B.size ? 0 : -12 * k * Math.sign(ahead), e });
+        pitch = Math.abs(ahead) < 0.05 * B.size ? 0 : -12 * Math.sign(ahead),
+        gave = { y, pitch, e: swell(q, dt, y, S.loop), leg: worst.a, from: z };
+      return Object.assign(move(gave), { gave });
     },
-    bad = over.map(v => v > 0);
-  let best = { S, over: worst.over, k: 0 },
-    k = 0.5;
-  for (let round = 0; round < 3 && worst.over > 0; round++) {
-    const T = give(k, worst.z, bad);
-    if (!T) break;
-    const now = tight(B, T);
-    // Was reicht, ist besser als mehr. Was nicht reicht, ist umso besser, je mehr es hilft
-    if (now.worst.over <= 0 ? best.over > 0 || k < best.k : now.worst.over < best.over)
-      best = { S: T, over: now.worst.over, k };
-    now.over.forEach((v, i) => v > 0 && (bad[i] = true));
-    const next = Math.min(1.2, (1.1 * k * worst.over) / Math.max(1e-6, worst.over - now.worst.over));
-    if (now.worst.over <= 0 ? k - next < 0.12 : k === 1.2) break;
-    k = now.worst.over <= 0 ? next : Math.min(1.2, Math.max(next, k + 0.08));
+    sum = e => e.reduce((a, v) => a + v, 0);
+  let best = { S, over: worst.over, e: over.map(() => 0) };
+  if (worst.over > 0) {
+    let q = over.map(v => (v > 0 ? 0.1 + (0.5 * v) / worst.over : 0));
+    for (let round = 0; round < 3; round++) {
+      const T = give(q, worst.z),
+        now = tight(B, T),
+        { e } = T.gave,
+        // So viel bringt eine Einheit, gemessen dort, wo es am engsten ist
+        per = Math.max(0.02 * worst.over, (worst.over - now.over[worst.i]) / Math.max(1e-6, e[worst.i]));
+      // Was reicht, ist besser als mehr. Was nicht reicht, ist umso besser, je mehr es hilft
+      if (now.worst.over <= 0 ? best.over > 0 || sum(e) < sum(best.e) : now.worst.over < best.over)
+        best = { S: T, over: now.worst.over, e };
+      const next = over.map((v, i) => {
+        if (v <= 0 && now.over[i] <= 0) return 0;
+        const own = e[i] > 0.1 ? (v - now.over[i]) / e[i] : per;
+        return Math.min(MOST, (1.1 * Math.max(v, now.over[i])) / Math.max(0.5 * per, Math.min(2 * per, own)));
+      });
+      // Reicht es und ginge es kaum mit weniger, ist es gut
+      if (now.worst.over <= 0 ? sum(q) - sum(next) < 0.12 * sum(q) : q.every((v, i) => next[i] <= v + 0.01))
+        break;
+      q = next;
+    }
   }
   // Bleibt ein verlangter Abstand noch zu klein, hilft etwas mehr. Nur, wenn es dann auch reicht
   const feet = new Set(S.frames.flatMap(f => (f.feet ?? []).map(x => x.c))),
@@ -92,13 +150,16 @@ export function giveWay(B, S, move, wants = []) {
       );
   if (!L.length || best.over > 0) return best.S;
   let miss = short(best.S);
-  for (const k of [best.k + 0.2, best.k + 0.5]) {
+  const bad = miss.map(() => false);
+  for (const more of [0.2, 0.5]) {
     if (!miss.some(v => v > 0)) break;
     miss.forEach((v, i) => v > 0 && (bad[i] = true));
-    const T = give(k, feet.has(L[0].x) ? L[0].z : L[0].x, bad);
-    if (!T) break;
+    const T = give(
+      best.e.map((v, i) => v + (bad[i] ? more : 0)),
+      feet.has(L[0].x) ? L[0].z : L[0].x,
+    );
     miss = short(T);
-    if (!miss.some(v => v > 0) && tight(B, T).worst.over <= 0) best = { S: T };
+    if (!miss.some(v => v > 0) && tight(B, T).worst.over <= 0) best = { S: T, e: T.gave.e };
   }
   return best.S;
 }

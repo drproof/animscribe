@@ -1,4 +1,4 @@
-import { capsules, between } from './capsules.js';
+import { capsules, between, kin } from './capsules.js';
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
@@ -443,6 +443,16 @@ export function checkBody(B, S) {
     info.push(
       `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.n} step${m.n > 1 ? 's' : ''} per leg` : m.hop ? ', in the air' : ''}`).join('; ')}`,
     );
+  // Was das Werkzeug an der Haltung ändert, sagt es auch. Sonst sucht jemand in seinen Zeilen nach dem Grund
+  if (S.gave) {
+    const { y, pitch, e, leg, from } = S.gave,
+      top = Math.max(...e),
+      L = runs(e, v => v > 0.1 * top).map(q => span(T[q.a], T[q.b]));
+    if (100 * top * y > 0.5)
+      info.push(
+        `makes room for ${leg.name} under ${from.name}: body up to ${cm(top * y)} higher${pitch ? ` and ${Math.round(Math.abs(top * pitch))}° ${pitch < 0 ? 'back' : 'forward'}` : ''} than your rows at ${L.join(' ')}. Want it lower? Write a lower \`body\` y there`,
+      );
+  }
   if (
     !S.bare &&
     !out.length &&
@@ -515,11 +525,6 @@ function hits(B, S, home) {
     rest = { p: J.map(j => j.rest), W: J.map(() => [0, 0, 0, 1]) },
     ends = f => C.map(c => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))]),
     R = ends(rest),
-    kin = (a, b) => {
-      // Nachbarn im Skelett berühren sich immer
-      const up = (i, n) => (n && i >= 0 ? [i, ...up(J[i].parent, n - 1)] : []);
-      return up(a, 4).some(x => up(b, 4).includes(x));
-    },
     pairs = [];
   C.forEach((x, i) =>
     C.forEach((y, k) => {
@@ -527,7 +532,7 @@ function hits(B, S, home) {
       const [a, b] = [home(x.j), home(y.j)];
       if (
         (a === b && Math.abs((a?.joints.indexOf(x.j) ?? 0) - (a?.joints.indexOf(y.j) ?? 0)) < 5) ||
-        kin(x.j, y.j)
+        kin(J, x.j, y.j)
       )
         return;
       if (a?.kind === 'bit' && b?.kind === 'bit') return;

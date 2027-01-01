@@ -17,6 +17,12 @@ export function capsules(B) {
     return d.length ? { j: j.i, a, end, r: d[Math.floor(0.4 * d.length)] } : null;
   }).filter(Boolean));
 }
+// Nachbarn im Skelett berühren sich immer
+export function kin(J, a, b) {
+  const up = (i, n) => (n && i >= 0 ? [i, ...up(J[i].parent, n - 1)] : []),
+    of = up(b, 4);
+  return up(a, 4).some(x => of.includes(x));
+}
 // Kleinster Abstand zweier Strecken. Läuft sehr oft, deshalb ohne Felder für jeden Zwischenschritt
 export function between(a, b, c, d) {
   const u0 = b[0] - a[0],
