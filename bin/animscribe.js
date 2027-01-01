@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { verifyFile } from './verify.js';
 import { brief, plain, proved } from '../src/prove.js';
 import { spawn } from 'node:child_process';
@@ -108,19 +108,41 @@ const out = flag('-o'),
   [cmd, file, ...rest] = args;
 try {
   if (cmd === 'guide') {
-    if (!file) {
-      console.log(`Choose one starting point:
-Unusual skeleton (trunk, tentacles, many legs, machine): animscribe guide body model.glb
-Person or biped: animscribe guide pose
-Four-legged animal or dragon: animscribe guide creatures
+    // Choose by the same import capabilities used by the CLI. Never guess
+    // which model to read in a directory with several inputs or exports.
+    const models = file ? [] : readdirSync('.', { withFileTypes: true })
+      .filter(e => e.isFile() && /\.glb$/i.test(e.name));
+    const auto = /\.glb$/i.test(file ?? '') ? file : models.length === 1 ? models[0].name : null;
+    if (!file && !auto) {
+      console.log(`Have a GLB? Run animscribe guide model.glb to select one guide by skeleton.
+To explicitly use general chains: animscribe guide body model.glb
+Built-in person: animscribe guide pose
+Built-in animal: animscribe guide creatures
 No skeleton: animscribe guide rig
 Only checking an existing animation: animscribe guide check
 Use the matching guide only. Stop editing when checks pass.`);
       process.exit();
     }
-    if (file === 'body' && /\.glb$/i.test(rest[0] ?? '')) {
+    if (auto || (file === 'body' && /\.glb$/i.test(rest[0] ?? ''))) {
       const { loadBody, describe } = await import('../src/any/tools.js');
-      const model = rest[0], B = loadBody(readFileSync(model));
+      const model = auto ?? rest[0], bytes = readFileSync(model);
+      if (auto) {
+        const { knownBeast, beastStart } = await import('../src/any/known.js');
+        const beast = knownBeast(bytes);
+        if (beast) {
+          console.log(beastStart(basename(model), beast).join('\n'));
+          process.exit();
+        }
+        if (!isStrange('pose', model, bytes)) {
+          console.log(poseSheet(bytes, [], model).join('\n'));
+          process.exit();
+        }
+      }
+      const B = loadBody(bytes);
+      if (B.rigid && B.J.length === 1) {
+        console.log(`${basename(model)} has no skeleton. Use animscribe guide rig.`);
+        process.exit();
+      }
       console.log(describe(B, basename(model)).join('\n'));
       const chain = B.chains.head ?? Object.values(B.chains).find(c => !c.ground && !c.sub);
       const thing = Object.keys(B.things).find(n => /^[\w.-]+$/.test(n));

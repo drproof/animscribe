@@ -5,8 +5,19 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { tripod } from '../bench/body-workflow/fixtures.mjs';
+import { griffin, walker } from './creatures.js';
+import { resolve } from 'node:path';
 
 const cli = (...args) => execFileSync(process.execPath, ['bin/animscribe.js', ...args], { encoding: 'utf8' });
+test('guide inspects one model and requires a selection for multiple GLBs', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'guide-auto-'));
+  const guide = () => execFileSync(process.execPath, [resolve('bin/animscribe.js'), 'guide'], {cwd, encoding:'utf8'});
+  writeFileSync(join(cwd,'one.glb'), griffin());
+  assert.match(guide(), /creature from one.glb/);
+  writeFileSync(join(cwd,'two.glb'), walker());
+  assert.match(guide(), /guide model.glb/);
+  assert.match(cli('guide',join(cwd,'two.glb')), /creature from two.glb/);
+});
 test('one model guide provides the chain inventory and a runnable starting point', () => {
   const dir = mkdtempSync(join(tmpdir(), 'body-guide-'));
   const model = join(dir, 'pet.glb'), rig = join(dir, 'pet.rig');
