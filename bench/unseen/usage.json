@@ -118,5 +118,45 @@
     "full": 1712,
     "seconds": 15.0,
     "n": 4
+  },
+  {
+    "id": 13,
+    "total": 46929,
+    "cache": 45505,
+    "output": 297,
+    "net": 1424,
+    "full": 1689,
+    "seconds": 18.0,
+    "n": 4
+  },
+  {
+    "id": 14,
+    "total": 154912,
+    "cache": 149122,
+    "output": 695,
+    "net": 5790,
+    "full": 6160,
+    "seconds": 45.0,
+    "n": 10
+  },
+  {
+    "id": 15,
+    "total": 46950,
+    "cache": 45503,
+    "output": 300,
+    "net": 1447,
+    "full": 1676,
+    "seconds": 19.0,
+    "n": 4
+  },
+  {
+    "id": 16,
+    "total": 46898,
+    "cache": 45523,
+    "output": 276,
+    "net": 1375,
+    "full": 1614,
+    "seconds": 15.0,
+    "n": 4
   }
 ]
