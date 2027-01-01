@@ -1,0 +1,12 @@
+creature from model.glb
+clip Reach auto
+nature body fluid
+poses
+0 rest
+.32 spine=-7,6
+1.22 spine.to=34,70,136
+1.56 hold
+1.74 spine.to=34,70,136
+2.65 rest
+2.92 spine=-4,-5
+3.3 rest

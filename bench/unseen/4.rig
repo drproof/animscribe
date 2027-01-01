@@ -1,0 +1,12 @@
+creature from model.glb
+clip Schwanenkran auto
+nature body mech
+poses
+0 rest
+1.6 head.to=Hoch.top
+2.1 hold
+2.9 head.tip=0,30,0
+4.6 head.to=Tief.top
+5.2 hold
+expect head.tip touches Hoch 1.6-2.1
+expect head.tip touches Tief 4.6-5.2

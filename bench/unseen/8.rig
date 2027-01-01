@@ -1,0 +1,9 @@
+creature from model.glb
+clip Verbeugung auto
+nature body organic
+poses
+0 rest
+0.3 head=0,5
+1.65 body=0,-28 head=0,-95
+2.35 hold
+3.95 rest

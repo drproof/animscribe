@@ -1,0 +1,10 @@
+creature from model.glb
+clip Kontakt auto
+nature body mech
+poses
+0 rest
+1 arm.r.to=Orb0.top head.to=Orb1.top arm.l.to=Orb2.top
+1.45 hold
+expect arm.r.tip touches Orb0 1-1.45
+expect head.tip touches Orb1 1-1.45
+expect arm.l.tip touches Orb2 1-1.45
