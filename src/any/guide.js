@@ -1,5 +1,6 @@
 import { add, dist, dot, qrot, sub, mix } from '../math.js';
 import { reachTo } from './reach.js';
+import { nearest } from './things.js';
 import { parseBody } from './parse.js';
 import { reportOf, solveClip } from './tools.js';
 
@@ -22,7 +23,7 @@ function pairUp(B, want) {
   const all = Object.values(B.chains),
     arms = all.filter(c => /^(tentacle|arm|trunk)/i.test(c.name)),
     head = B.chains.head ? [B.chains.head] : [],
-    pool = arms.length ? [...arms, ...head] : head.length ? head : all.filter(c => !c.sub && !c.ground),
+    pool = [...new Set([...arms, ...head, ...all.filter(c => !c.sub && !c.ground && c.joints.length > 1)])],
     names = Object.keys(B.things).filter(n => /^[\w.-]+$/.test(n)),
     big = n => Math.max(...B.things[n].hi.map((v, k) => v - B.things[n].lo[k])) > B.size,
     small = names.filter(n => !big(n));
@@ -34,7 +35,11 @@ function pairUp(B, want) {
       .flatMap(n => {
         const { lo, hi } = B.things[n],
           mid = mix(lo, hi, 0.5);
-        return pool.map(c => ({ n, c, d: dist(c.tip, [mid[0], hi[1], mid[2]]) }));
+        return (pool.length ? pool : all.filter(c => !c.sub && !c.ground)).map(c => ({
+          n,
+          c,
+          d: dist(c.tip, [mid[0], hi[1], mid[2]]),
+        }));
       })
       .sort((a, b) => a.d - b.d),
     thing = pairs[0]?.n;
@@ -120,6 +125,18 @@ export function bodyGuide(B, model, want) {
     );
     if (draft) {
       const n = draft.c.name;
+      if (!legs && draft.bad.length) {
+        const c = draft.c,
+          base = B.J[c.joints[0]].rest,
+          p = nearest(B.things[thing], base);
+        const d = dist(p, base);
+        if (d > c.len) {
+          const target = B.coords(mix(base, p, (0.998 * c.len) / d)).map(v => +(100 * v).toFixed(1));
+          hints.push(
+            `Fixed base: ${thing} is beyond chain length by ${cm(d - c.len)} cm (tip center). For an attempt only: ${n}.to=${target}. This does not promise contact. Keep any required touch expectation.`,
+          );
+        }
+      }
       if (pair.rest.length)
         hints.push(
           `Nearest object chosen. Also there: ${pair.rest.slice(0, 8).join(' ')}. Another one meant? animscribe guide ${model} ${pair.rest[0]}`,
@@ -133,7 +150,13 @@ export function bodyGuide(B, model, want) {
   }
   if (!draft) {
     const rows = ['0 rest'];
-    if (C['wing.l'] && C['wing.r']) {
+    if (!B.lies && !legs && B.lo[1] > 0.02) {
+      const down = Math.max(1, cm(0.5 * B.lo[1]));
+      rows.push('2 body=0,-' + down + ',0', '3 hold');
+      hints.push(
+        'Floating body: body=LEFT,UP,FORWARD offsets in cm. Repeat the offset or hold to stay there. at=LEFT,FORWARD has no height.',
+      );
+    } else if (C['wing.l'] && C['wing.r']) {
       rows[0] = '0 wing.lr=-65,12';
       rows.push('1 wing.lr=0,20' + (C.head ? ' head=0,-20' : ''), '1.5 hold', '2.5 wing.lr=-65,12');
       hints.push('.lr mirrors both sides. Rest wings may already be spread.');
@@ -192,6 +215,19 @@ export function bodyGuide(B, model, want) {
     }
     draft ??= firstClean(B, [{ rows }]);
   }
+  if (legs)
+    for (const c of chains.filter(c => !c.ground && c.joints.length >= 2 && !c.sub)) {
+      if (c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r'])
+        hints.push(
+          `${c.name} and its partner use mirrored angles: ${c.name}r=20,0 swings apart/together. Opposite signs swing to the same side.`,
+        );
+      if (!c.side && c.tip[1] - B.floor < 0.5 * c.len) {
+        const [x, , z] = B.coords(c.tip).map(cm);
+        hints.push(
+          `Floor target: ${c.name}.to=${x},0,${z} with expect ${c.name}.tip touches floor T (replace T by seconds). Foot checks do not prove tip contact.`,
+        );
+      }
+    }
   if (legs)
     hints.push(
       'at=LEFT,FORWARD walks automatically. For in-place waves at speed in cm/s replace the clip with:\nclip Cycle 1 loop\ngo walk speed 30\nposes\n0 rest\n1 rest',
