@@ -108,6 +108,45 @@ const out = flag('-o'),
   [cmd, file, ...rest] = args;
 try {
   if (cmd === 'guide') {
+    if (!file) {
+      console.log(`Choose one starting point:
+Unusual skeleton (trunk, tentacles, many legs, machine): animscribe guide body model.glb
+Person or biped: animscribe guide pose
+Four-legged animal or dragon: animscribe guide creatures
+No skeleton: animscribe guide rig
+Only checking an existing animation: animscribe guide check
+Use the matching guide only. Stop editing when checks pass.`);
+      process.exit();
+    }
+    if (file === 'body' && /\.glb$/i.test(rest[0] ?? '')) {
+      const { loadBody, describe } = await import('../src/any/tools.js');
+      const model = rest[0], B = loadBody(readFileSync(model));
+      console.log(describe(B, basename(model)).join('\n'));
+      const chain = B.chains.head ?? Object.values(B.chains).find(c => !c.ground && !c.sub);
+      const thing = Object.keys(B.things).find(n => /^[\w.-]+$/.test(n));
+      let page = readFileSync(new URL('../guide/body.md', import.meta.url), 'utf8')
+        .replace(/^Run .*once for chain and object names\. /m, '')
+        .replace('model.glb', () => basename(model));
+      if (thing && chain && B.legs.length) {
+        // Leave some reach for the vertical drop and for the bend.
+        const { dot, sub, mix } = await import('../src/math.js');
+        const { lo, hi } = B.things[thing];
+        const d = sub(mix(lo, hi, .5), B.J[chain.joints[0]].rest);
+        const reach = Math.sqrt(Math.max(0, chain.len ** 2 - (hi[1] - B.J[chain.joints[0]].rest[1]) ** 2));
+        const walk = [dot(d, B.left), dot(d, B.fwd) - .8 * reach].map(x => Math.round(100 * x));
+        page = page.replace('at=0,60', () => 'at=' + walk.join(','));
+      }
+      if (!thing) page = page.replace('head.to=Fruit.top', 'head=15,-10').replace(/^expect .*\n/m, '');
+      if (!B.legs.length) page = page.replace('1.5 at=0,60', '1.5 head=0,10');
+      if (chain) page = page.replace(/\bhead\b/g, () => chain.name);
+      else page = page.replace(/1\.5 [\s\S]*?\n\x60{3}/, '1.5 body=0,-2\n3 rest\n\x60\x60\x60');
+      console.log(page.replace(/\bFruit\b/g, () => thing ?? 'Fruit'));
+      process.exit();
+    }
+    if (file === 'body' && rest.includes('--full')) {
+      console.log(readFileSync(new URL('../guide/body-full.md', import.meta.url), 'utf8'));
+      process.exit();
+    }
     const T = {
       pose: 1,
       body: 1,
@@ -120,7 +159,7 @@ try {
       motion: 1,
     };
     if (file && !T[file]) throw new Error(`guide topics: ${Object.keys(T).join(' ')}`);
-    for (const u of file ? [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`) : ['../GUIDE.md'])
+    for (const u of [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`))
       console.log(readFileSync(new URL(u, import.meta.url), 'utf8'));
     process.exit();
   }
