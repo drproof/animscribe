@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tripod } from '../bench/body-workflow/fixtures.mjs';
 import { openBody, moveRows, checkBody, exportBody } from '../src/any/tools.js';
+import { skinned } from '../src/any/skin.js';
+import { inside, nearest } from '../src/any/things.js';
+import { dist } from '../src/math.js';
 
 const src = `creature from tripod.glb
 clip Playful auto
@@ -17,14 +20,44 @@ poses
 expect head.tip touches Fruit 1.85-2.15`;
 
 test('retime an attached hold but keep fixed, unrelated and partial windows', () => {
-  const input = src + ' # contact\n' + [
-    'expect head.tip touches Fruit 1.85-2.15 fixed',
-    'expect head.tip touches Fruit 1.85-2',
-    'expect tail.tip touches Fruit 1.85-2.15',
-  ].join('\n');
-  const { clips: [S] } = openBody(input, () => tripod);
-  const out = moveRows(input, S, S.rows[1], .44);
+  const input =
+    src +
+    ' # contact\n' +
+    [
+      'expect head.tip touches Fruit 1.85-2.15 fixed',
+      'expect head.tip touches Fruit 1.85-2',
+      'expect tail.tip touches Fruit 1.85-2.15',
+    ].join('\n');
+  const {
+    clips: [S],
+  } = openBody(input, () => tripod);
+  const out = moveRows(input, S, S.rows[1], 0.44);
   assert.match(out, /2.29-2.59 # contact/);
   assert.equal(out.split('# contact')[1], input.split('# contact')[1]);
-  assert.equal(moveRows(input, S, S.rows[4], .44).split('expect')[1], input.split('expect')[1]);
+  assert.equal(moveRows(input, S, S.rows[4], 0.44).split('expect')[1], input.split('expect')[1]);
+});
+
+test('a hollow end rests within 2 mm of the curved top without sinking, including GLB', () => {
+  const { B, clips } = openBody(src, () => tripod);
+  const file = openBody(exportBody(B, clips, true));
+  for (const [b, s] of [
+    [B, clips[0]],
+    [file.B, file.clips[0]],
+  ]) {
+    const tip = b.J[b.chains.head.joints.at(-1)],
+      fruit = b.things.Fruit;
+    let samples = 0;
+    for (const [i, t] of s.times.entries()) {
+      if (t < 1.85 || t > 2.15) continue;
+      const gap = tip.skin.map(([m, k]) => {
+        const mesh = b.meshes[m];
+        const p = skinned(b, s.frames[i], { p: mesh.pos[k], J: mesh.J[k], w: mesh.W[k] });
+        assert.ok(!inside(fruit, p));
+        return dist(p, nearest(fruit, p));
+      });
+      assert.ok(Math.min(...gap) < 0.002);
+      samples++;
+    }
+    assert.ok(samples >= 17);
+  }
 });

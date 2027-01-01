@@ -23,7 +23,8 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn } from './things.js';
+import { placeOn, topGap } from './things.js';
+import { skinned } from './skin.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
 import { giveWay } from './yield.js';
@@ -172,7 +173,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 r.ln,
                 `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
               );
-            if (/\.top$/.test(name)) tops.push({ c, p });
+            if (/\.top$/.test(name)) {
+              const last = J[c.joints.at(-1)];
+              const skin = last.skin.map(([m, i]) => {
+                const mesh = B.meshes[m];
+                return { p: mesh.pos[i], J: mesh.J[i], w: mesh.W[i] };
+              });
+              tops.push({ c, p, skin, thick, thing: B.things[name.slice(0, -4)] });
+            }
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
         return { ...r, v };
@@ -1572,6 +1580,24 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (end[1] >= low - 1e-4) break;
         goal = [want[0], Math.max(goal[1], low), want[2]];
       }
+    // Solve at full weight to measure the visible rim, even during approach.
+    // Blend only the corrected target so changing speed cannot snap the wrist.
+    const contact = tops.find(g => g.c === c && dist(g.p, want) < 0.25 * c.len);
+    if (contact && contact.thick && low === undefined) {
+      const { thing, skin, thick, p } = contact;
+      const blend = smooth(clamp(1 - dist(p, want) / (0.25 * c.len), 0, 1));
+      let dy = 0;
+      for (let n = 0; n < 3; n++) {
+        const probe = add(p, mul(Y, dy));
+        if (dist(solve(probe, 1), probe) > 0.005 * c.len) break;
+        let gap = Infinity;
+        for (const v of skin) gap = Math.min(gap, topGap(thing, skinned(B, f, v)));
+        if (!Number.isFinite(gap) || Math.abs(gap - 0.001) < 0.00015) break;
+        dy = clamp(dy + 0.001 - gap, -2 * thick, 2 * thick);
+      }
+      goal = add(want, mul(Y, dy * blend));
+      want = goal;
+    }
     const end = solve(goal, w);
     (f.ends ??= []).push({ c, goal: want, w, miss: dist(end, want), low });
   };
