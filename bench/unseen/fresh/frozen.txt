@@ -1,0 +1,16 @@
+1 exact READY READY READY 
+2 exact READY READY READY 
+3 exact READY READY READY 
+4 exact READY READY READY 
+5 exact READY READY READY 
+6 exact READY READY READY 
+7 exact READY READY READY 
+8 exact READY READY READY 
+9 exact READY READY READY 
+10 exact READY READY READY 
+11 exact READY READY READY 
+12 exact READY READY READY 
+13 exact READY READY READY 
+14 exact FIX FIX FIX  MISS motion taps arm.l.tip arm.r.tip 2: arm.l.tip never reaches arm.r.tip, closest 17.4mm (limit 3mm)
+15 exact READY READY READY 
+16 exact FIX FIX FIX  MISS motion touch spine.tip orb: spine.tip never reaches orb, closest 3.5mm (limit 3mm)

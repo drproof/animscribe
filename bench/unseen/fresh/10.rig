@@ -1,0 +1,16 @@
+creature from model.glb
+kind arm.l tail
+kind arm.r tail
+clip Trab auto
+intent Der Gabelschweif trabt vorwärts, während seine beiden Schwänze gegenläufig pendeln.
+nature body organic playful
+poses
+0 rest
+0.3 at=0,36 arm.lr=24,6
+0.6 at=0,72 arm.lr=0,2
+0.9 at=0,108 arm.lr=-12,5
+1.2 at=0,144 arm.lr=0,2
+1.5 at=0,180 arm.lr=24,6
+1.8 at=0,216 arm.lr=0,2
+2.1 at=0,252 arm.lr=-12,5
+2.4 at=0,288

@@ -1,0 +1,14 @@
+creature from model.glb
+clip FanWave auto
+intent Die Fächerkoralle winkt mit ihren fünf Ästen als Welle von einer Seite zur anderen.
+nature body fluid
+poses
+0 wing.l=0,0
+0.35 wing.l=16,5
+0.7 wing.l=0,0 arm.l=16,5
+1.05 wing.l=-16,-5 head=16,5
+1.4 arm.l=-16,-5 arm.r=-16,5
+1.75 head=-16,-5 wing.r=-16,5
+2.1 arm.r=16,-5
+2.45 wing.r=16,-5
+2.8 wing.r=0,0

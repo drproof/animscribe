@@ -1,0 +1,10 @@
+creature from model.glb
+clip Motion auto
+intent Der fest verwurzelte Polyp soll mit der Tentakelspitze die Kugel berühren.
+nature body fluid
+poses
+0 rest
+1.5 spine.to=0,82.5,80.5
+2 hold
+3.5 rest
+expect spine.tip touches orb 0.3cm 1.5-2

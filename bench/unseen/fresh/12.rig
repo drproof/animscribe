@@ -1,0 +1,23 @@
+creature from model.glb
+kind tail leg
+kind head tentacle
+clip Probe auto
+intent Der fünfbeinige Wächter bleibt stehen und tastet mit dem langen Fühler zweimal über den Boden vor sich.
+nature body organic heavy
+expect head.tip touches floor 0.8
+expect head.tip touches floor 1.2
+expect head.tip touches floor 2.2
+expect head.tip touches floor 2.6
+poses
+0 rest
+0.4 head.to=22,26,99
+0.8 head.to=29,0,85
+1 head.to=10,0,91
+1.2 head.to=-13,0,90
+1.6 head.to=-26,24,98
+1.85 head.to=-32,19,93
+2.2 head.to=-29,0,85
+2.4 head.to=-10,0,91
+2.6 head.to=13,0,90
+3 head.to=22,26,99
+3.6 rest

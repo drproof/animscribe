@@ -1,0 +1,10 @@
+OK Motion 1.9s
+  EXPECT 1 of 1 met
+  TIP STILL head hardly moves: a few degrees in the rows that matter make it alive
+wrote out.glb: your file with Motion; mesh, skeleton and names unchanged
+GLB sample Motion: 10 joints, 115 samples, maximum world position delta 0.741mm
+GLB CHECK Motion (reopened, chain checks, 1 expectations)
+1 ISSUE Motion 1.9s
+  EXPECT 1 of 1 met
+  HIT arm.r/arm.l t=0.57-1.07 deepest 1.7cm at 1.07
+GLB detail out.glb.Motion.verify.png

@@ -1,0 +1,9 @@
+creature from model.glb
+clip Versuch auto
+intent Die fest verwurzelte Peitsche streckt sich so nah wie möglich zur Frucht, zögert und gibt nach.
+nature body organic
+poses
+0 rest
+1.15 spine.to=37.3,75.6,140.7
+1.65 hold
+2.55 rest

@@ -1,0 +1,10 @@
+creature from model.glb
+clip Verbeugung auto
+intent Das Stelzentier macht im Stand eine tiefe Verbeugung, alle vier Füße bleiben stehen.
+nature body organic heavy
+poses
+0 rest
+0.3 head=0,5
+1.65 body=0,-24 head=0,-85
+2.3 hold
+3.8 rest
