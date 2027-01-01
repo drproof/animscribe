@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bodies } from '../bench/unseen/models.mjs';
+import { extra } from '../bench/unseen/extra.mjs';
 import { loadBody, openBody, checkBody } from '../src/any/tools.js';
 import { completion } from '../src/any/command.js';
 import { bodyGuide } from '../src/any/guide.js';
@@ -11,9 +12,14 @@ function run(i, edit = x => x) {
   const {
     B,
     clips: [s],
-  } = openBody(edit(rig), () => bodies[i - 1]);
+  } = openBody(edit(rig), () => bodies[i - 1] ?? extra[i - 13]);
   return { r: checkBody(B, s), s };
 }
+test('default tolerance cannot silently approve visible gaps at the tip', () => {
+  assert.match(completion(run(16).r), /REVIEW/);
+  assert.match(completion(run(16, x => x.replace('touches orb', 'touches orb 0.3cm')).r), /FIX/);
+  assert.match(completion(run(15).r), /READY/);
+});
 test('contact release clears the upper step while keeping both contacts', () => {
   const { r } = run(4);
   assert.deepEqual(r.problems, []);

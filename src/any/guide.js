@@ -57,7 +57,7 @@ function firstClean(B, drafts) {
     try {
       const spec = parseBody(clipOf('x.glb', d).join('\n')),
         r = reportOf(B, solveClip(B, spec, spec.clips[0]));
-      bad = r.problems;
+      bad = [...r.problems, ...r.info.filter(s => s.startsWith('MOTION '))];
     } catch (e) {
       bad = [e.message];
     }
@@ -87,7 +87,7 @@ export function bodyGuide(B, model, want) {
   if (thing) {
     const { lo, hi } = B.things[thing],
       center = mix(lo, hi, 0.5),
-      touch = (c, k) => {
+      touch = (c, k, side = 0) => {
         const n = c.name,
           root = B.J[c.joints[0]].rest,
           rows = ['0 rest'],
@@ -100,7 +100,7 @@ export function bodyGuide(B, model, want) {
             reach = Math.sqrt(Math.max(0, c.len ** 2 - (hi[1] - root[1]) ** 2));
           rows.push('1.5 at=' + [dot(d, B.left), dot(d, B.fwd) - k * reach].map(cm));
         }
-        if (tentacle) rows.push('.55 ' + n + '.tip=0,' + Math.round(0.75 * lift) + ',0');
+        if (tentacle) rows.push('.55 ' + n + '.tip=' + side + ',' + Math.round(0.75 * lift) + ',0');
         rows.push(
           t + ' ' + n + '.to=' + thing + '.top',
           t + 0.3 + ' hold',
@@ -121,7 +121,11 @@ export function bodyGuide(B, model, want) {
       });
     draft = firstClean(
       B,
-      legs ? some.flatMap(c => [0.8, 0.6].map(k => touch(c, k))) : some.map(c => touch(c, 0.8)),
+      some.flatMap(c =>
+        /^tentacle/i.test(c.name)
+          ? [0, cm(0.21 * c.len), -cm(0.21 * c.len)].map(x => touch(c, 0.8, x))
+          : (legs ? [0.8, 0.6] : [0.8]).map(k => touch(c, k)),
+      ),
     );
     if (draft) {
       const n = draft.c.name;

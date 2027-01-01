@@ -270,7 +270,14 @@ export function checkBody(B, S) {
         }),
       );
     // For small props a body-relative tolerance can swallow a whole fingertip.
-    const tolerance = Math.min(0.012 * size, 0.003);
+    // A flat landing surface can be sampled precisely. On curved props
+    // preserve the full-body planner's original collision threshold, but
+    // expose smaller excursions as measured review items as well.
+    const planar = it.tris.some(tri => tri.every(p => Math.abs(p[1] - it.hi[1]) < 1e-7));
+    const tolerance = Math.min(0.012 * size, planar ? 0.003 : Infinity);
+    for (const [k, o] of deep)
+      if (o.d > 0.003 && o.d <= tolerance)
+        info.push(`MOTION ${k}/${name} skin enters curved surface by ${cm(o.d)} at ${r2(T[o.i])}`);
     for (const [k, o] of [...deep].filter(q => q[1].d > tolerance).slice(0, 3))
       put(
         `HIT ${k}/${name} t=${span(T[o.a], T[o.b])} deepest ${cm(o.d)} at ${r2(T[o.i])}`,
@@ -548,6 +555,7 @@ export function checkBody(B, S) {
     open = asked.filter(a => a.open).length,
     missed = asked.filter(a => !a.ok && !a.open).length,
     n = out.length + missed;
+  for (const a of asked) if (a.review) info.push(a.review);
   const text = [
     n ? `${n} ISSUE${n > 1 ? 'S' : ''} ${S.name} ${r2(S.dur)}s` : `OK ${S.name} ${r2(S.dur)}s`,
     ...(asked.length
@@ -925,17 +933,26 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
             : `never, ${said(best)} at best, at ${at(best)}`,
         );
   }
+  const contactResult = (q, message) => {
+    const result = good(message);
+    if (tol === null && A.caps && q.d > 0.003 && !Z.floor)
+      result.review = `MOTION ${who} to ${what}: ${cm(q.d)} gap at ${at(q)} within default tolerance. For close contact specify 0.3cm after the target.`;
+    return result;
+  };
   if (span && !one) {
     const bad = V.find(q => !ok(q));
     return bad
       ? fail(
           `${said(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))} at ${at(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))}${ok(best) ? `, it touches at ${at(best)}` : ''}`,
         )
-      : good(`${fine(worst)} at most${hint(worst)}`);
+      : contactResult(worst, `${fine(worst)} at most${hint(worst)}`);
   }
   const hit = V.find(ok);
   return hit
-    ? good(`${fine(one ? hit : best)}${one ? '' : ` at ${at(best)}`}${hint(one ? hit : best)}`)
+    ? contactResult(
+        one ? hit : best,
+        `${fine(one ? hit : best)}${one ? '' : ` at ${at(best)}`}${hint(one ? hit : best)}`,
+      )
     : fail(`${said(best)}${one ? '' : ` at best, at ${at(best)}`}`);
 }
 
