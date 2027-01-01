@@ -107,11 +107,27 @@ const bad = r =>
   r.problems.reduce((s, l) => s + 10 + Math.min(9, +(/([\d.]+)(?:cm|°)/.exec(l)?.[1] ?? 0) / 10), 0);
 
 // Eine Zeile und alle danach später beginnen lassen. Aus `~` wird dabei eine Zahl
-function moveRows(src, S, from, d) {
+export function moveRows(src, S, from, d) {
   const L = src.split('\n');
+  // Only a window exactly spanning a named reach and its hold belongs to
+  // those poses. Never stretch a contact or reinterpret an absolute deadline.
+  for (const { a, ln, fixed } of S.clip.expect ?? []) {
+    if (fixed || !ln || a[1] !== 'touches') continue;
+    const span = /^(\d*\.?\d+)-(\d*\.?\d+)$/.exec(a.at(-1));
+    if (!span) continue;
+    const i = S.rows.findIndex(r => Math.abs(r.t - +span[1]) < 1e-6);
+    const row = S.rows[i], key = a[0].replace(/\.tip$/, '') + '.to';
+    if (!row || row.t < from.t - 1e-6 ||
+        !row.on?.some(o => o.k === key && (o.v === a[2] || o.v === a[2] + '.top'))) continue;
+    let j = i + 1;
+    while (S.rows[j]?.hold && S.rows[j].t < +span[2] - 1e-6) j++;
+    if (!S.rows[j]?.hold || Math.abs(S.rows[j].t - +span[2]) > 1e-6) continue;
+    const shifted = [row.t, S.rows[j].t].map(t => +(t + d).toFixed(6)).join('-');
+    L[ln-1] = L[ln-1].replace(/\d*\.?\d+-\d*\.?\d+(?=\s*(?:#.*)?$)/, shifted);
+  }
   for (const r of S.rows)
     if (r.t >= from.t - 1e-6 && r.ln)
-      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(2));
+      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(6));
   return L.join('\n');
 }
 
@@ -143,6 +159,7 @@ export function fixBody(src, read, names = [], tries = 24) {
         } catch {
           continue;
         }
+        if (next.r.problems.some(p => p.startsWith('MISS ') && !now.r.problems.some(old => old.startsWith(p.split(':')[0] + ':')))) continue;
         if (bad(next.r) < bad(now.r) - 0.3) {
           did.push(m[0]);
           [now, src, more] = [next, text, true];

@@ -149,7 +149,12 @@ export function parseBody(src) {
       clip.lines.push(q);
       return;
     }
-    if (w === 'expect') return void clip.expect.push({ line: a.join(' '), a, ln });
+    if (w === 'expect') {
+      const fixed = a.at(-1) === 'fixed' && a[1] === 'touches' && /^\d*\.?\d+-\d*\.?\d+$/.test(a.at(-2));
+      if (fixed) a.pop();
+      clip.expect.push({ line: a.join(' '), a, ln, fixed });
+      return;
+    }
     fail(`unknown "${w}": poses, a row (TIME ...), go, wave, shake, flap, step, life, nature, expect`);
   });
   if (!spec.file) throw new Error('the file starts with: creature from FILE.glb');
