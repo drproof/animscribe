@@ -1,5 +1,19 @@
 # Motion goals for creature clips
 
+## Plan from a short request
+
+After the clip declaration, include one original request. Keep authoring poses as usual.
+
+```
+intent Der Fühler tastet zweimal über den Boden.
+```
+
+For general creature clips the planner recognizes a limited set of German and English phrases for contacts, sequencing, paired swings, waves, reaching, travel, bowing and vertical motion. It uses rest geometry, object names, relative sizes and heights to bind the request. An unspecified wave direction allows either order (`motion ripple`). The derived checks appear under EXPECT. Check these against the request, especially on ambiguous rigs. Unrecognized requests need review. A partially recognized sentence can leave some requirements unchecked.
+
+An intent permits bounded pose repairs. Checks without an intent remain pure assertions. Repairs can project numeric targets toward objects, lift transfer waypoints, refine paired spacing, correct mirrored directions and change vertical offsets. The planner tests at most 24 alternatives and accepts a repair only after checking the pose result and its reopened GLB. AUTO prints the change and previous issues. Source files are never rewritten by this planner. Declared expectations stay in force. A clean preview is no substitute for verifying the actual delivery file with export --keep --verify.
+
+## Declare precise checks
+
 Put a measurable request after the poses. These checks use the solved animation. They also work with `check file.glb -e "motion fall body 20"`. With at least one motion goal, all of the clip's expectations travel in the animation extras under animscribeGoals. Reopening the exported GLB measures them again. If a third-party editor removes extras, pass the goals again. Always check the source as well, since IK errors are properties of the original request.
 
 ```
