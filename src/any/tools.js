@@ -1,3 +1,4 @@
+import { globalPlan } from './global.js';
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
 import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
@@ -7,6 +8,10 @@ import { moveBody } from './move.js';
 import { checkBody, pathBody, tellBody } from './check.js';
 import { clipNames, readClips, writeClips } from './clips.js';
 import { picture } from './view.js';
+
+// Der Bericht zu einem Clip. Hat das Planen ihn schon gerechnet und kam keine Frage dazu, gilt der
+export const reportOf = (B, S) =>
+  S.report && S.report.asked === S.clip?.expect?.length ? S.report : checkBody(B, S);
 
 export { isBody, loadBody, describe, checkBody, pathBody, tellBody, picture, clipNames };
 
@@ -22,7 +27,39 @@ export function openBody(src, read, names = []) {
   return bodyFor(spec, read, B => ({
     B,
     spec,
-    clips: spec.clips.filter(c => !names.length || names.includes(c.name)).map(c => moveBody(B, spec, c)),
+    clips: spec.clips
+      .filter(c => !names.length || names.includes(c.name))
+      .map(c => {
+        // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
+        const seen = new Map(),
+          check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),
+          done = S => {
+            if (seen.has(S))
+              Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
+            return S;
+          };
+        const plan = yields => {
+          const planned = globalPlan(B, moveBody(B, spec, c, true, yields), check);
+          if (!planned.detours.length) return planned;
+          // An obstacle detour must not trade a hit for a slide, self-collision
+          // or missed expectation. Check both motions with the ordinary checker.
+          const after = check(B, planned);
+          if (!after.problems.length) return planned;
+          const original = moveBody(B, spec, c, false, yields);
+          const before = check(B, original);
+          return after.problems.length < before.problems.length &&
+            after.problems.every(p => before.problems.includes(p))
+            ? planned
+            : globalPlan(B, original, check);
+        };
+        // Wer ausweicht und dabei etwas anderes verdirbt, weicht besser nicht aus
+        const yields = plan(true);
+        if (!yields.gave && !yields.cleared.length) return done(yields);
+        const { problems } = check(B, yields);
+        if (problems.every(p => /^MISS (figure still|length) |: use: /.test(p))) return done(yields);
+        const stays = plan(false);
+        return done(problems.length <= check(B, stays).problems.length ? yields : stays);
+      }),
   }));
 }
 
@@ -84,7 +121,7 @@ export function fixBody(src, read, names = [], tries = 24) {
   for (const { name } of parseBody(src).clips.filter(c => !names.length || names.includes(c.name))) {
     const run = s => {
       const { B, clips } = openBody(s, read, [name]);
-      return { r: checkBody(B, clips[0]), S: clips[0] };
+      return { r: reportOf(B, clips[0]), S: clips[0] };
     };
     let now = run(src),
       more = true;

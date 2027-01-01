@@ -24,6 +24,9 @@ import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { placeOn } from './things.js';
+import { avoid } from './avoid.js';
+import { keepClear, wishes } from './clear.js';
+import { giveWay } from './yield.js';
 
 const Y = [0, 1, 0],
   QI = [0, 0, 0, 1],
@@ -54,7 +57,13 @@ export function pick(B, name, fail) {
   return L;
 }
 
-export function moveBody(B, spec, clip) {
+// planDetours: um Dinge herum. yields: Der Körper macht seinen Beinen Platz, und freie Ketten halten den verlangten Abstand
+export function moveBody(B, spec, clip, planDetours = true, yields = true) {
+  const move = give => moveOnce(B, spec, clip, planDetours, yields, give);
+  const S = move(null);
+  return (yields ? giveWay(B, S, move, wishes(B, clip, S.times.at(-1), pick)) : S).finish();
+}
+function moveOnce(B, spec, clip, planDetours, yields, give) {
   const { J, fwd: F, left: X } = B,
     fail = (ln, m) => {
       throw new Error(`line ${ln}: ${m}`);
@@ -101,7 +110,17 @@ export function moveBody(B, spec, clip) {
 
   // `tentacle1.to=Kiste` wird zu Zahlen: der nächste Punkt des Dings, von da gesehen, wo der Körper in dieser Zeile steht
   const overs = new Set(),
+    tops = [],
+    // Welche Kette welches Ding berühren soll: Dort ist eine flache Berührung gewollt und kein Hindernis
+    touches = new Map(),
+    meet = (c, name) => {
+      const it = B.things[name?.replace(/\.top$/, '')];
+      if (it) touches.set(c, (touches.get(c) ?? new Set()).add(it));
+    },
     grabs = [];
+  for (const { a } of clip.expect ?? [])
+    if (a?.[1] === 'touches' && B.things[a[2]])
+      for (const c of pick(B, a[0].replace(/\.tip$/, ''), () => []) ?? []) meet(c, a[2]);
   if (clip.rows.some(r => r.on)) {
     let at = [0, 0],
       face = 0;
@@ -118,6 +137,7 @@ export function moveBody(B, spec, clip) {
           for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
             // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
             overs.add(c);
+            meet(c, name);
             const root = J[c.joints[0]].rest,
               from = add(add(o, qrot(q, [root[0] - c0[0], 0, root[2] - c0[2]])), [0, root[1], 0]),
               thick = thickAt(B, c);
@@ -152,6 +172,7 @@ export function moveBody(B, spec, clip) {
                 r.ln,
                 `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
               );
+            if (/\.top$/.test(name)) tops.push({ c, p });
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
         return { ...r, v };
@@ -180,8 +201,18 @@ export function moveBody(B, spec, clip) {
   // Endet der Clip mit `hold`, ist die Figur am Schluss wirklich ruhig: Atmen, Wellen und Nachziehen klingen vorher aus
   let last = rows.length - 1;
   while (last > 0 && rows[last].hold && !Object.keys(rows[last].v).length) last--;
+  // Verlangt eine Zeile `still last S`, klingen sie so früh aus, soweit das `hold` reicht
   const rests = dur - rows[last].t,
-    still = rests > 0.4 ? dur - Math.min(0.35, 0.4 * rests) : dur;
+    quiet = Math.max(
+      0,
+      ...(clip.expect ?? []).map(({ a }) => (a?.[1] === 'still' && a[2] === 'last' && +a[3] > 0 ? +a[3] : 0)),
+    ),
+    still =
+      rests > 0.4 || (quiet && rests > quiet)
+        ? dur - Math.max(Math.min(0.35, 0.4 * rests), quiet && Math.min(quiet + 0.03, rests - 0.05))
+        : dur;
+  // Auch das Nachschwingen nach der letzten Zeile endet dann dort
+  if (quiet && still < dur && still > rows.at(-2).t + 0.1) rows.splice(-1, 0, { ...rows.at(-1), t: still });
 
   // Spalten zu Kurven
   const keyed = {},
@@ -899,7 +930,8 @@ export function moveBody(B, spec, clip) {
       rate: hz((0.45 * n.pace) / root),
       waves: 0.9,
       a: 0,
-      b: dur,
+      // Ohne eigene Zeile ist sie nur Leben in der Ruhe, und am Schluss soll es ruhig sein
+      b: loop ? dur : still,
       ends: false,
       own: true,
     });
@@ -1495,6 +1527,16 @@ export function moveBody(B, spec, clip) {
         );
       return ends.get(c);
     };
+  // Zwei Haltungen derselben Kette, Gelenk für Gelenk gemischt
+  const between = (f, c, A, Z, w) => {
+    const base = J[c.joints[0]].parent >= 0 ? f.W[J[c.joints[0]].parent] : QI,
+      W = [];
+    c.joints.forEach((_, k) => {
+      const own = L => qmul(qinv(k ? L[k - 1] : base), L[k]);
+      W[k] = qmul(k ? W[k - 1] : base, slerp(own(A), own(Z), w));
+    });
+    return W;
+  };
   const reachFor = (f, i, c, want, w) => {
     const r = endOf(c),
       e = c.joints.at(-1),
@@ -1505,9 +1547,18 @@ export function moveBody(B, spec, clip) {
         p0.forEach((q, k) => (f.p[k] = q));
         // Zu einem Ding führt der Weg von außen heran
         const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
-        bendAll(f, c, reachTo(B, c, f, via, { side: sideOf(c), w, low: B.floor, over: overs.has(c) }));
+        const o = { side: sideOf(c), w, low: B.floor, over: overs.has(c) },
+          bow = top < 1 ? reachTo(B, c, f, via, o) : null,
+          plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true }) : null;
+        bendAll(f, c, bow && plane ? between(f, c, bow, plane, top) : (bow ?? plane));
         return tipOf(f, c);
       },
+      // Der Bogen von oben gilt am Ding ganz und läuft mit dem Abstand davon aus. Vorher galt er in einem Bild und im nächsten
+      // nicht mehr, und die Kette klappte dort um
+      top = tops.reduce(
+        (a, g) => (g.c === c ? Math.max(a, 1 - smooth(clamp(dist(g.p, want) / (0.5 * c.len), 0, 1))) : a),
+        0,
+      ),
       out = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3)?.out ?? Y;
     let goal = want,
       low;
@@ -1554,6 +1605,14 @@ export function moveBody(B, spec, clip) {
       mass = { mid, W };
       frames = times.map((_, i) => pose(i));
     }
+  }
+  // Wo er einem Bein Platz macht
+  if (give) {
+    mass = {
+      mid: frames.map((f, i) => add(f.mid, mul(Y, give.y * give.e[i]))),
+      W: frames.map((f, i) => qmul(f.Wb, qaxis(X, give.pitch * give.e[i]))),
+    };
+    frames = times.map((_, i) => pose(i));
   }
 
   // Nachziehen: Was lose an der Figur hängt, folgt träge
@@ -1992,48 +2051,58 @@ export function moveBody(B, spec, clip) {
         }
       });
   }
-  // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
-  for (const f of frames) {
-    const seen = new Set();
-    for (const x of [...(f.ends ?? [])].reverse()) {
-      if (!seen.has(x.c)) x.miss = dist(tipOf(f, x.c), x.goal);
-      seen.add(x.c);
+  const detours = planDetours ? avoid(B, frames, times, rows, all, bendAll, overs, touches, loop) : [];
+  // Was nur am Ergebnis gemessen wird, erst wenn feststeht, wie viel Platz der Körper macht
+  const finish = () => {
+    const cleared = yields ? keepClear(B, clip, frames, times, bendAll, pick, loop) : [];
+    // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
+    for (const f of frames) {
+      const seen = new Set();
+      for (const x of [...(f.ends ?? [])].reverse()) {
+        if (!seen.has(x.c)) x.miss = dist(tipOf(f, x.c), x.goal);
+        seen.add(x.c);
+      }
     }
-  }
-  for (const f of frames) {
-    f.W = f.W.map(qnorm);
-    delete f.old;
-  }
-  return {
-    name: clip.name,
-    clip,
-    dur,
-    times,
-    frames,
-    loop,
-    move: tread,
-    style,
-    moves,
-    steps,
-    rows,
-    late: short,
-    // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
-    held: frames.reduce(
-      (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
-      null,
-    ),
-    ground,
-    natures: { body: NB, chains: NC },
+    for (const f of frames) {
+      f.W = f.W.map(qnorm);
+      delete f.old;
+    }
+    return {
+      name: clip.name,
+      detours,
+      gave: give,
+      cleared,
+      touches,
+      clip,
+      dur,
+      times,
+      frames,
+      loop,
+      move: tread,
+      style,
+      moves,
+      steps,
+      rows,
+      late: short,
+      // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
+      held: frames.reduce(
+        (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
+        null,
+      ),
+      ground,
+      natures: { body: NB, chains: NC },
+    };
   };
+  return { frames, times, loop, finish };
 }
-// Wie dick die Haut am sichtbaren Ende einer Kette ist, halb: So weit bleibt die Spitze von dem weg, wonach sie greift.
-// Trifft sie gerade auf, liegt sie fast an, trifft sie schräg auf, steckt ihre Kante höchstens ebenso weit darin
+// Wie dick die Haut am sichtbaren Ende einer Kette ist, ein Viertel: So weit bleibt die Spitze von dem weg, wonach sie greift.
+// Sie kommt von dort, wo ihr letztes Glied steht, also fast gerade: Nah dran sieht man eine Berührung, mit Abstand nicht
 function thickAt(B, c) {
   const j = B.J[c.joints.at(-1)],
     d = norm(sub(c.tip, j.rest)),
     P = j.skin.map(([m, i]) => sub(B.meshes[m].pos[i], c.tip)),
     end = P.filter(p => dot(p, d) > -0.12 * dist(c.tip, j.rest));
-  return 0.5 * end.reduce((a, p) => Math.max(a, len(sub(p, mul(d, dot(p, d))))), 0);
+  return 0.25 * end.reduce((a, p) => Math.max(a, len(sub(p, mul(d, dot(p, d))))), 0);
 }
 // Die Unterseite des Rumpfs als wenige Punkte je Knochen: nach unten und schräg nach unten der jeweils äußerste. Rumpf ist der
 // Rumpfknochen und was starr an ihm hängt, also ohne Kette dazwischen. Ein Knochen, der an einer Kette hängt, geht mit ihr, und wer am

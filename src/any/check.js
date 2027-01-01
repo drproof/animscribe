@@ -1,6 +1,10 @@
+import { capsules, between, kin } from './capsules.js';
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
+import { apart, skinOf, skinned } from './skin.js';
+export { skinned };
+import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
@@ -10,40 +14,6 @@ const r1 = v => +(+v).toFixed(1),
   ang = q => (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D,
   span = (a, b) => (b - a < 0.02 ? r2(a) : `${r2(a)}-${r2(b)}`);
 
-// Haut als wenige Punkte je Knochen, die äußersten immer dabei
-function skinOf(B) {
-  if (B.few) return B.few;
-  return (B.few = B.J.map(j => {
-    const L = j.skin,
-      P = L.map(([m, i]) => B.meshes[m].pos[i]),
-      take = new Set();
-    for (const d of [
-      [0, -1, 0],
-      [0, 1, 0],
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ]) {
-      let b = 0;
-      P.forEach((p, i) => (b = dot(p, d) > dot(P[b], d) ? i : b));
-      if (P.length) take.add(b);
-    }
-    const k = Math.max(1, Math.ceil(L.length / 40));
-    for (let i = 0; i < L.length; i += k) take.add(i);
-    return [...take].map(i => {
-      const [m, v] = L[i];
-      return { J: B.meshes[m].J[v], w: B.meshes[m].W[v], p: B.meshes[m].pos[v] };
-    });
-  }));
-}
-export const skinned = (B, f, v) => {
-  let s = [0, 0, 0];
-  v.J.forEach((j, k) => {
-    if (v.w[k]) s = add(s, mul(add(f.p[j], qrot(f.W[j], sub(v.p, B.J[j].rest))), v.w[k]));
-  });
-  return s;
-};
 const tipOf = (B, c, f) => {
   const e = c.joints.at(-1);
   return add(f.p[e], qrot(f.W[e], sub(c.tip, B.J[e].rest)));
@@ -473,6 +443,16 @@ export function checkBody(B, S) {
     info.push(
       `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.n} step${m.n > 1 ? 's' : ''} per leg` : m.hop ? ', in the air' : ''}`).join('; ')}`,
     );
+  // Was das Werkzeug an der Haltung ändert, sagt es auch. Sonst sucht jemand in seinen Zeilen nach dem Grund
+  if (S.gave) {
+    const { y, pitch, e, leg, from } = S.gave,
+      top = Math.max(...e),
+      L = runs(e, v => v > 0.1 * top).map(q => span(T[q.a], T[q.b]));
+    if (100 * top * y > 0.5)
+      info.push(
+        `makes room for ${leg.name} under ${from.name}: body up to ${cm(top * y)} higher${pitch ? ` and ${Math.round(Math.abs(top * pitch))}° ${pitch < 0 ? 'back' : 'forward'}` : ''} than your rows at ${L.join(' ')}. Want it lower? Write a lower \`body\` y there`,
+      );
+  }
   if (
     !S.bare &&
     !out.length &&
@@ -539,47 +519,12 @@ function best(L, v, same) {
   return out;
 }
 
-// Jeder Knochen als Kapsel, so dick wie seine Haut
-function capsules(B) {
-  if (B.caps) return B.caps;
-  return (B.caps = B.J.map(j => {
-    const kid = j.kids.length
-        ? j.kids.reduce((a, k) => (dist(B.J[k].rest, j.rest) > dist(B.J[a].rest, j.rest) ? k : a), j.kids[0])
-        : -1,
-      end = kid >= 0 ? B.J[kid].rest : j.tip,
-      a = j.rest,
-      ab = sub(end, a),
-      L = len(ab),
-      d = j.skin
-        .map(([m, i]) => B.meshes[m].pos[i])
-        .map(p => dist(p, add(a, mul(ab, L ? clamp(dot(sub(p, a), ab) / (L * L), 0, 1) : 0))))
-        .sort((x, y) => x - y);
-    return d.length ? { j: j.i, a, end, r: d[Math.floor(0.4 * d.length)] } : null;
-  }).filter(Boolean));
-}
-function between(a, b, c, d) {
-  // Kleinster Abstand zweier Strecken
-  const u = sub(b, a),
-    v = sub(d, c),
-    w = sub(a, c),
-    [A, Bv, C, E, F] = [dot(u, u), dot(u, v), dot(v, v), dot(u, w), dot(v, w)],
-    den = A * C - Bv * Bv;
-  let s = den > 1e-12 ? clamp((Bv * F - C * E) / den, 0, 1) : 0,
-    t = C > 1e-12 ? clamp((Bv * s + F) / C, 0, 1) : 0;
-  s = A > 1e-12 ? clamp((Bv * t - E) / A, 0, 1) : 0;
-  return dist(mix(a, b, s), mix(c, d, t));
-}
 function hits(B, S, home) {
   const C = capsules(B),
     { J } = B,
     rest = { p: J.map(j => j.rest), W: J.map(() => [0, 0, 0, 1]) },
     ends = f => C.map(c => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))]),
     R = ends(rest),
-    kin = (a, b) => {
-      // Nachbarn im Skelett berühren sich immer
-      const up = (i, n) => (n && i >= 0 ? [i, ...up(J[i].parent, n - 1)] : []);
-      return up(a, 4).some(x => up(b, 4).includes(x));
-    },
     pairs = [];
   C.forEach((x, i) =>
     C.forEach((y, k) => {
@@ -587,7 +532,7 @@ function hits(B, S, home) {
       const [a, b] = [home(x.j), home(y.j)];
       if (
         (a === b && Math.abs((a?.joints.indexOf(x.j) ?? 0) - (a?.joints.indexOf(y.j) ?? 0)) < 5) ||
-        kin(x.j, y.j)
+        kin(J, x.j, y.j)
       )
         return;
       if (a?.kind === 'bit' && b?.kind === 'bit') return;
@@ -832,9 +777,13 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     (Z.caps && A.ids && Z.caps.every(c => c.joints.slice(-2).every(j => A.ids.includes(j))))
   )
     return fail(`${who} and ${what} are the same`);
+  // Bei `clear` zählt nur die engste Stelle: Was weiter ist als der beste Fund bisher, muss niemand genau wissen
+  let least = Infinity;
   const gap = i => {
-    let a = pts(A, i),
-      [d, deep] = [Infinity, 0];
+    const parts = (Q, not = []) =>
+      Q.ids ? Q.ids.filter(j => !not.includes(j)).map(j => P[i][j] ?? []) : [pts(Q, i)];
+    const a = pts(A, i);
+    let [d, deep] = [Infinity, 0];
     if (Z.floor) d = Math.min(...a.map(p => p[1])) - floor;
     else if (Z.thing)
       for (const q of a) {
@@ -844,13 +793,24 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
         else d = Math.min(d, x);
       }
     else {
-      const o = Z.caps ? pts(Z, i) : other.flatMap(j => P[i][j] ?? []);
-      if (Z.caps && A.ids)
-        a = A.ids.filter(j => !Z.caps.some(c => c.joints.slice(-2).includes(j))).flatMap(j => P[i][j] ?? []);
-      for (const p of a) for (const q of o) d = Math.min(d, dist(p, q));
+      const o = Z.caps ? [pts(Z, i)] : other.map(j => P[i][j] ?? []);
+      d = apart(parts(A, Z.caps ? Z.caps.flatMap(c => c.joints.slice(-2)) : []), o, least);
+      if (verb === 'clear') least = d;
     }
     if (Z.floor && d < 0) [d, deep] = [0, -d];
     return { i, d, deep };
+  };
+  // Punkte der Haut sagen nur, wie weit etwas weg ist, nie, dass es drinsteckt. Bei Nachbarn am selben Knochen sieht das auch `HIT` nicht:
+  // Dort misst `clear` mit Kapseln, wie tief sie über die Ruhelage hinaus ineinander stecken
+  const sinks = () => {
+    if (A.caps || Z.caps) return null;
+    const most = { over: 0 };
+    for (const a of A.chains ?? [])
+      for (const z of Z.chains ?? [])
+        sunk(B, S.frames, a, z).forEach((q, i) => {
+          if (q.over > most.over && (!span || I.includes(i))) Object.assign(most, { ...q, i });
+        });
+    return most.over ? most : null;
   };
   const V = I.map(gap),
     lim = tol ?? 0.03 * B.size,
@@ -865,7 +825,13 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     const need = tol ?? 0;
     if (deepest.deep > (tol === null ? 0.006 * B.size : 0))
       return fail(`${cm(deepest.deep)} deep inside at ${at(deepest)}`);
-    const low = V.reduce((a, q) => (q.d < a.d ? q : a));
+    const low = V.reduce((a, q) => (q.d < a.d ? q : a)),
+      deep = tol && sinks();
+    // Was da hilft, ist nachgerechnet: Der Körper und die Schritte ändern es, die Zahlen der beiden Ketten nicht
+    if (deep)
+      return fail(
+        `about ${cm(deep.d)} deep inside at ${at(deep)}, where both start on one bone: their own numbers do not help, move \`body\` there (higher, turned away from it)${[...A.chains, ...Z.chains].some(c => c.ground) ? ' or make `lift` and `stride` smaller' : ''}`,
+      );
     return low.d >= need
       ? good(`${cm(low.d)} at least${one ? '' : `, at ${at(low)}`}`)
       : fail(`${cm(low.d)} at ${at(low)}`);

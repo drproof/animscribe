@@ -8,7 +8,7 @@ import {
   openBody,
   loadBody,
   describe,
-  checkBody,
+  reportOf,
   pathBody,
   tellBody,
   picture,
@@ -122,7 +122,7 @@ export function bodyCommand(cmd, file, names, o) {
   }
   for (const S of clips)
     for (const a of o.asks) (S.clip ??= { expect: [] }).expect.push({ line: a, a: a.trim().split(/\s+/) });
-  const R = clips.map(S => checkBody(B, S));
+  const R = clips.map(S => reportOf(B, S));
   say(R.map(r => (cmd === 'export' ? brief(r.text) : r.text)).join('\n'));
   // Nur wer Schritte oder Flug vom allgemeinen Weg machen lässt, bekommt den Hinweis
   const from =
