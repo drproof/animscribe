@@ -90,9 +90,16 @@ export function readClips(B, names = [], fps = 60, sampleTimes = null, every = f
       const first = frames[0],
         last = frames.at(-1),
         same = B.J.every(j => Math.abs(first.W[j.i].reduce((s, v, k) => s + v * last.W[j.i][k], 0)) > 0.9995);
+      const goals = a.extras?.animscribeGoals;
+      if (
+        goals !== undefined &&
+        (!Array.isArray(goals) || goals.some(x => typeof x !== 'string' || !x.trim()))
+      )
+        throw new Error('Invalid animscribeGoals in ' + name);
       return {
         name,
         dur,
+        ...(goals && { clip: { expect: goals.map(line => ({ line, a: line.trim().split(/\s+/) })) } }),
         times,
         frames,
         bare: true,
@@ -159,6 +166,9 @@ export function writeClips(B, solved, keep) {
       ...anim(bin, S, L),
       extras: {
         loop: !!S.loop,
+        ...(S.clip?.expect?.some(e => e.a[0] === 'motion') && {
+          animscribeGoals: S.clip.expect.map(e => e.line),
+        }),
         ...(S.move && { speed: S.move }),
         ...(Object.keys(B.roles).length && { kind: B.roles }),
       },

@@ -1,0 +1,9 @@
+creature from model.glb
+clip Reach auto
+nature body fluid
+poses
+0 rest
+1.6 spine.to=0,82,80
+2 hold
+3.7 rest
+expect spine.tip touches orb 1.6-2

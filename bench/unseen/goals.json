@@ -1,0 +1,29 @@
+[
+  ["motion together arm.r.tip:PadA arm.l.tip:PadB", "motion return arm.r 4", "motion return arm.l 4"],
+  ["motion sequence head.tip Perle Wuerfel", "motion return head 4"],
+  [
+    "motion together arm.r.tip:Orb0 head.tip:Orb1 arm.l.tip:Orb2",
+    "arm.r still last .2",
+    "arm.l still last .2",
+    "head still last .2"
+  ],
+  ["motion sequence head.tip Hoch Tief", "head.tip touches Tief 0.3cm end"],
+  ["motion reach spine Frucht", "body still 0-3.3", "motion return spine 4"],
+  ["motion reach arm.l Schalter", "body still 0-2.4", "arm.l still last .5"],
+  ["motion forward body 100", "figure still last .4"],
+  ["motion fall head 40", "legs planted", "motion return head 4"],
+  ["motion wave wing.r arm.r head arm.l wing.l"],
+  ["motion forward body 100", "motion opposed tail.r tail.l"],
+  [
+    "motion fall body 10",
+    "motion excursion tentacle1.r 4",
+    "motion excursion tentacle2.l 4",
+    "motion excursion tentacle3 4",
+    "motion excursion tentacle4 4"
+  ],
+  ["motion taps tentacle.tip floor 2", "legs planted"],
+  ["motion rise body 99", "motion return body 2"],
+  ["motion taps arm.l.tip arm.r.tip 2"],
+  ["motion sequence spine.tip small large"],
+  ["motion touch spine.tip orb", "body still 0-3.7"]
+]

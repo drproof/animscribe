@@ -1,0 +1,13 @@
+creature from model.glb
+clip Float auto
+nature body organic
+poses
+0 rest
+1 body=0,15,0
+2 body=0,50,0
+3 body=0,85,0
+4 body=0,100,0
+5 body=0,85,0
+6 body=0,50,0
+7 body=0,15,0
+8 rest

@@ -1,0 +1,14 @@
+creature from model.glb
+kind head1 tentacle
+kind head2 tentacle
+clip Sink auto
+nature body organic
+poses
+0 rest
+1 body=1,-4,0 tentacle1.r=-5,2 tentacle2.l=4,1 head1=2,4 head2=-3,-5
+2.4 body=3,-16,0 tentacle1.r=-12,5 tentacle2.l=8,3 head1=-4,10 head2=-7,-9
+3.7 body=2,-29,0 tentacle1.r=-5,-2 tentacle2.l=12,-3 head1=6,7 head2=3,-12
+5 body=0,-39,0 tentacle1.r=3,-4 tentacle2.l=5,-2 head1=5,-2 head2=5,-4
+6 body=0,-42,0 tentacle1.r=2,1 tentacle2.l=-3,1 head1=-1,-3 head2=1,3
+7.3 body=0,-42,0
+

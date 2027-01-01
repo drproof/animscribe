@@ -33,6 +33,18 @@ export function openBody(src, read, names = []) {
 
 // Ein Clip mit allem, was das Planen versucht: Umwege, Platz machen, ein anderer Takt
 export function solveClip(B, spec, c) {
+  const S = planClip(B, spec, c);
+  // Messbare Ziele gelten für die Datei, die man bekommt: Was erst nach dem Runden beim Export schiefgeht, steht gleich im Bericht
+  if (!c.expect.some(e => e.a[0] === 'motion') || reportOf(B, S).problems.length) return S;
+  const saved = openBody(writeClips(B, [S], true)),
+    late = checkBody(
+      saved.B,
+      saved.clips.find(q => q.name === S.name),
+    ).problems;
+  return late.length ? { ...S, exportIssues: late.map(x => 'GLB ' + x) } : S;
+}
+
+function planClip(B, spec, c) {
   // Ein Bericht kostet mehr als die Bewegung selbst: Jeder Entwurf wird nur einmal geprüft
   const seen = new Map(),
     check = (B, S) => seen.get(S) ?? seen.set(S, checkBody(B, S)).get(S),

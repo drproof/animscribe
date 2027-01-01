@@ -1,0 +1,13 @@
+creature from model.glb
+clip Motion auto
+nature body organic
+poses
+0 rest
+1.25 head.to=Perle.top
+1.55 hold
+2.2 head.tip=5,-2,40
+2.95 head.to=Wuerfel.top
+3.25 hold
+4.6 rest
+expect head.tip touches Perle 1.25-1.55
+expect head.tip touches Wuerfel 2.95-3.25

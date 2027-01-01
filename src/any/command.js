@@ -41,9 +41,13 @@ export function isStrange(cmd, file, buf) {
 export function completion(r) {
   if (r.problems.length) return 'FIX the issues above, then check again.';
   if (r.open) return 'REVIEW unchecked expectations before delivery.';
+  if (r.info.some(s => s.startsWith('MOTION ')))
+    return 'REVIEW whether the measured motion matches the request.';
   if (r.info.some(s => /^(TIP BALANCE|HEAVY)\b/.test(s)))
     return 'REVIEW balance or timing above. No required fixes.';
-  return 'READY for export. Stop here unless you want stylistic changes.';
+  return r.motionGoals
+    ? 'READY for export. Declared motion goals passed. Stop here unless you want stylistic changes.'
+    : 'READY for export. Technical checks passed. No motion goals declared.';
 }
 
 export function bodyCommand(cmd, file, names, o) {
@@ -133,12 +137,14 @@ export function bodyCommand(cmd, file, names, o) {
   for (const S of clips)
     for (const a of o.asks) (S.clip ??= { expect: [] }).expect.push({ line: a, a: a.trim().split(/\s+/) });
   const R = clips.map(S => reportOf(B, S));
-  say(R.map(r => {
-    if (cmd === 'export') return brief(r.text);
-    if (cmd !== 'check') return r.text;
-    const text = r.text.replace(/^  TIP (STILL|JERK) /gm, '  OPTIONAL style: TIP $1 ');
-    return text + '\n  ' + completion(r);
-  }).join('\n'));
+  say(
+    R.map(r => {
+      if (cmd === 'export') return brief(r.text);
+      if (cmd !== 'check') return r.text;
+      const text = r.text.replace(/^  TIP (STILL|JERK) /gm, '  OPTIONAL style: TIP $1 ');
+      return text + '\n  ' + completion(r);
+    }).join('\n'),
+  );
   // Nur wer Schritte oder Flug vom allgemeinen Weg machen lässt, bekommt den Hinweis
   const from =
       !glb &&

@@ -1,0 +1,9 @@
+creature from model.glb
+kind wing.l arm
+clip Reach auto
+nature body mech
+poses
+0 rest
+0.25 hold
+1.4 wing.l.to=Schalter
+2.4 hold

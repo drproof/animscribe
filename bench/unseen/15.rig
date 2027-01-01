@@ -1,0 +1,13 @@
+creature from model.glb
+clip Motion auto
+nature body organic
+poses
+0 rest
+0.8 spine.to=small.top
+0.93 hold
+1.48 rest
+2.3 spine.to=large.top
+2.43 hold
+3.1 rest
+expect spine.tip touches small 0.8-0.93
+expect spine.tip touches large 2.3-2.43

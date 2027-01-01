@@ -1,0 +1,12 @@
+creature from model.glb
+clip DoubleTap auto
+nature body organic
+poses
+0 rest
+0.65 arm.l.to=4.1,70,62 arm.r.to=-4.1,70,62
+1.05 arm.l.to=28,82,60 arm.r.to=-28,82,60
+1.4 arm.l.to=4.1,70,62 arm.r.to=-4.1,70,62
+2.1 rest
+expect arm.l.tip touches arm.r.tip 0.3cm 0.65
+expect arm.l.tip touches arm.r.tip 0.3cm 1.4
+

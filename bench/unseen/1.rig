@@ -1,0 +1,11 @@
+creature from model.glb
+clip DoubleStrike auto
+nature body organic
+poses
+0 arm.r.tip=0,2,0 arm.l.tip=0,2,0
+0.38 arm.r.tip=0,5,0 arm.l.tip=0,5,0
+0.60 arm.r.to=PadA.top arm.l.to=PadB.top
+0.82 arm.r.tip=0,3,0 arm.l.tip=0,3,0
+1.22 arm.r.tip=0,2,0 arm.l.tip=0,2,0
+expect arm.r.tip touches PadA 0.60
+expect arm.l.tip touches PadB 0.60

@@ -1599,7 +1599,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       }
     // Solve at full weight to measure the visible rim, even during approach.
     // Blend only the corrected target so changing speed cannot snap the wrist.
-    const contact = tops.find(g => g.c === c && dist(g.p, want) < 0.25 * c.len);
+    const contact = tops
+      .filter(g => g.c === c && dist(g.p, want) < 0.25 * c.len)
+      .sort((a, b) => dist(a.p, want) - dist(b.p, want))[0];
     if (contact && contact.thick && low === undefined) {
       const { thing, skin, thick, p } = contact;
       const blend = smooth(clamp(1 - dist(p, want) / (0.25 * c.len), 0, 1));
@@ -1618,7 +1620,26 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       goal = add(want, mul(add(exact, mul(Y, dy)), blend));
       want = goal;
     }
-    const end = solve(goal, w);
+    let end = solve(goal, w);
+    // The blend can dip under the surface even if its endpoint is correct.
+    // Probe the actual weighted pose during release as well as approach.
+    if (contact?.thick && low === undefined && w > 0.1) {
+      const gap = () =>
+        contact.skin.reduce((d, v) => Math.min(d, topGap(contact.thing, skinned(B, f, v))), Infinity);
+      let d = gap();
+      for (let k = 0; k < 4 && d < 0.0005 && d > -6 * contact.thick; k++) {
+        const next = add(goal, mul(Y, (0.001 - d) / w));
+        const trial = solve(next, w),
+          after = gap();
+        if (after <= d || after > 0.004) {
+          end = solve(goal, w);
+          break;
+        }
+        goal = next;
+        end = trial;
+        d = after;
+      }
+    }
     (f.ends ??= []).push({ c, goal: want, w, miss: dist(end, want), low });
   };
   let frames = times.map((_, i) => pose(i));

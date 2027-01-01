@@ -1,0 +1,162 @@
+[
+  {
+    "id": 1,
+    "total": 80931,
+    "cache": 78246,
+    "output": 561,
+    "net": 2685,
+    "full": 3309,
+    "seconds": 32.0,
+    "n": 6
+  },
+  {
+    "id": 2,
+    "total": 47163,
+    "cache": 45570,
+    "output": 297,
+    "net": 1593,
+    "full": 1996,
+    "seconds": 16.0,
+    "n": 4
+  },
+  {
+    "id": 3,
+    "total": 63936,
+    "cache": 61807,
+    "output": 365,
+    "net": 2129,
+    "full": 2425,
+    "seconds": 21.0,
+    "n": 5
+  },
+  {
+    "id": 4,
+    "total": 47070,
+    "cache": 45558,
+    "output": 291,
+    "net": 1512,
+    "full": 1761,
+    "seconds": 15.0,
+    "n": 4
+  },
+  {
+    "id": 5,
+    "total": 63072,
+    "cache": 61414,
+    "output": 406,
+    "net": 1658,
+    "full": 1907,
+    "seconds": 23.0,
+    "n": 5
+  },
+  {
+    "id": 6,
+    "total": 63334,
+    "cache": 61591,
+    "output": 362,
+    "net": 1743,
+    "full": 2074,
+    "seconds": 21.0,
+    "n": 5
+  },
+  {
+    "id": 7,
+    "total": 47800,
+    "cache": 45656,
+    "output": 403,
+    "net": 2144,
+    "full": 2383,
+    "seconds": 28.0,
+    "n": 4
+  },
+  {
+    "id": 8,
+    "total": 177833,
+    "cache": 171108,
+    "output": 537,
+    "net": 6725,
+    "full": 6971,
+    "seconds": 44.0,
+    "n": 11
+  },
+  {
+    "id": 9,
+    "total": 96783,
+    "cache": 94262,
+    "output": 410,
+    "net": 2521,
+    "full": 2745,
+    "seconds": 24.0,
+    "n": 7
+  },
+  {
+    "id": 10,
+    "total": 47451,
+    "cache": 45588,
+    "output": 396,
+    "net": 1863,
+    "full": 2088,
+    "seconds": 17.0,
+    "n": 4
+  },
+  {
+    "id": 11,
+    "total": 47419,
+    "cache": 45599,
+    "output": 474,
+    "net": 1820,
+    "full": 2038,
+    "seconds": 19.0,
+    "n": 4
+  },
+  {
+    "id": 12,
+    "total": 47055,
+    "cache": 45582,
+    "output": 318,
+    "net": 1473,
+    "full": 1712,
+    "seconds": 15.0,
+    "n": 4
+  },
+  {
+    "id": 13,
+    "total": 46929,
+    "cache": 45505,
+    "output": 297,
+    "net": 1424,
+    "full": 1689,
+    "seconds": 18.0,
+    "n": 4
+  },
+  {
+    "id": 14,
+    "total": 154912,
+    "cache": 149122,
+    "output": 695,
+    "net": 5790,
+    "full": 6160,
+    "seconds": 45.0,
+    "n": 10
+  },
+  {
+    "id": 15,
+    "total": 46950,
+    "cache": 45503,
+    "output": 300,
+    "net": 1447,
+    "full": 1676,
+    "seconds": 19.0,
+    "n": 4
+  },
+  {
+    "id": 16,
+    "total": 46898,
+    "cache": 45523,
+    "output": 276,
+    "net": 1375,
+    "full": 1614,
+    "seconds": 15.0,
+    "n": 4
+  }
+]
