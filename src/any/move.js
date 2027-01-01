@@ -671,7 +671,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     for (const m of moves) {
       if (m.hop) continue;
       const T = m.b - m.a,
-        { n, swing, phase, long } = gait(m.way + m.turn * D * reach, T, m.way);
+        g = gait(m.way + m.turn * D * reach, T, m.way),
+        { swing, phase, long } = g,
+        n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
       if (style !== 'hop' && m.way < Math.min(0.12 * long, 0.04 * size) && m.turn < 6) {
         m.still = true;

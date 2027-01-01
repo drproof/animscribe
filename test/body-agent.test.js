@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tripod } from '../bench/body-workflow/fixtures.mjs';
-import { openBody, moveRows, checkBody, exportBody } from '../src/any/tools.js';
+import { openBody, moveRows, checkBody, exportBody, fixBody } from '../src/any/tools.js';
 import { skinned } from '../src/any/skin.js';
 import { inside, nearest } from '../src/any/things.js';
 import { dist } from '../src/math.js';
@@ -18,6 +18,25 @@ poses
 2.6 head=16,65
 3 head=-10,52
 expect head.tip touches Fruit 1.85-2.15`;
+
+test('a rushed walk finds a clean cadence within the original time budget', () => {
+  const {
+    B,
+    clips: [s],
+  } = openBody(src, () => tripod);
+  assert.equal(s.moves[0].n, 2);
+  assert.equal(s.dur, 3);
+  assert.deepEqual(checkBody(B, s).problems, []);
+  assert.equal(fixBody(src, () => tripod).src, src);
+});
+
+test('explicit stride keeps timing repairs in fix and protects absolute contact windows', () => {
+  const text = src.replace('poses', 'go walk stride 37\nposes');
+  const fixed = fixBody(text, () => tripod);
+  assert.match(fixed.text, /2 issues before, 0 left/);
+  assert.match(fixed.src, /touches Fruit 2.47-2.77/);
+  assert.equal(fixBody(text + ' fixed', () => tripod).src, text + ' fixed');
+});
 
 test('retime an attached hold but keep fixed, unrelated and partial windows', () => {
   const input =

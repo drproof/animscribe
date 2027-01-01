@@ -38,14 +38,14 @@ export function openBody(src, read, names = []) {
               Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
             return S;
           };
-        const plan = yields => {
-          const planned = globalPlan(B, moveBody(B, spec, c, true, yields), check);
+        const plan = (yields, clip = c) => {
+          const planned = globalPlan(B, moveBody(B, spec, clip, true, yields), check);
           if (!planned.detours.length) return planned;
           // An obstacle detour must not trade a hit for a slide, self-collision
           // or missed expectation. Check both motions with the ordinary checker.
           const after = check(B, planned);
           if (!after.problems.length) return planned;
-          const original = moveBody(B, spec, c, false, yields);
+          const original = moveBody(B, spec, clip, false, yields);
           const before = check(B, original);
           return after.problems.length < before.problems.length &&
             after.problems.every(p => before.problems.includes(p))
@@ -54,6 +54,25 @@ export function openBody(src, read, names = []) {
         };
         // Wer ausweicht und dabei etwas anderes verdirbt, weicht besser nicht aus
         const yields = plan(true);
+        // Try a neighbouring cadence on rushed walks before asking the agent
+        // for more time. Keep all pose times, holds and expectations unchanged.
+        const rushed = yields.moves.filter(m => m.n >= 2 && m.least > 1.05 * (m.b - m.a));
+        if (
+          !c.go?.rate &&
+          !c.go?.stride &&
+          !c.lines.some(l => l.type === 'step') &&
+          ['walk', 'trot'].includes(yields.style) &&
+          rushed.length &&
+          check(B, yields).problems.some(p => p.startsWith('JUMP ') && p.includes('too fast for these legs'))
+        ) {
+          for (const delta of [-1, 1, -2]) {
+            const stepCounts = new Map(rushed.filter(m => m.n + delta >= 2).map(m => [m.a, m.n + delta]));
+            if (!stepCounts.size) continue;
+            const alt = plan(true, { ...c, stepCounts });
+            const report = check(B, alt);
+            if (!report.problems.length && !report.open) return done(alt);
+          }
+        }
         if (!yields.gave && !yields.cleared.length) return done(yields);
         const { problems } = check(B, yields);
         if (problems.every(p => /^MISS (figure still|length) |: use: /.test(p))) return done(yields);
@@ -116,14 +135,19 @@ export function moveRows(src, S, from, d) {
     const span = /^(\d*\.?\d+)-(\d*\.?\d+)$/.exec(a.at(-1));
     if (!span) continue;
     const i = S.rows.findIndex(r => Math.abs(r.t - +span[1]) < 1e-6);
-    const row = S.rows[i], key = a[0].replace(/\.tip$/, '') + '.to';
-    if (!row || row.t < from.t - 1e-6 ||
-        !row.on?.some(o => o.k === key && (o.v === a[2] || o.v === a[2] + '.top'))) continue;
+    const row = S.rows[i],
+      key = a[0].replace(/\.tip$/, '') + '.to';
+    if (
+      !row ||
+      row.t < from.t - 1e-6 ||
+      !row.on?.some(o => o.k === key && (o.v === a[2] || o.v === a[2] + '.top'))
+    )
+      continue;
     let j = i + 1;
     while (S.rows[j]?.hold && S.rows[j].t < +span[2] - 1e-6) j++;
     if (!S.rows[j]?.hold || Math.abs(S.rows[j].t - +span[2]) > 1e-6) continue;
     const shifted = [row.t, S.rows[j].t].map(t => +(t + d).toFixed(6)).join('-');
-    L[ln-1] = L[ln-1].replace(/\d*\.?\d+-\d*\.?\d+(?=\s*(?:#.*)?$)/, shifted);
+    L[ln - 1] = L[ln - 1].replace(/\d*\.?\d+-\d*\.?\d+(?=\s*(?:#.*)?$)/, shifted);
   }
   for (const r of S.rows)
     if (r.t >= from.t - 1e-6 && r.ln)
@@ -159,7 +183,12 @@ export function fixBody(src, read, names = [], tries = 24) {
         } catch {
           continue;
         }
-        if (next.r.problems.some(p => p.startsWith('MISS ') && !now.r.problems.some(old => old.startsWith(p.split(':')[0] + ':')))) continue;
+        if (
+          next.r.problems.some(
+            p => p.startsWith('MISS ') && !now.r.problems.some(old => old.startsWith(p.split(':')[0] + ':')),
+          )
+        )
+          continue;
         if (bad(next.r) < bad(now.r) - 0.3) {
           did.push(m[0]);
           [now, src, more] = [next, text, true];

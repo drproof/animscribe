@@ -17,4 +17,5 @@ expect head.tip touches Fruit 2-2.3
 Adapt names, distances and targets to the task. Repeat from clip for another motion, e.g. change heavy to playful. Use mech for motors, fluid for tentacles.
 Seconds, cm, degrees. at=LEFT,FORWARD walks automatically. Only at and face persist. hold repeats a pose. CHAIN=SIDE,UP bends it. CHAIN.to=X,Y,Z reaches a scene point (Y up). Use ~ for automatic timing. Write expect lines for requested contacts or clearance, e.g. expect A clear B 1cm (use chain names).
 Run `animscribe check f.rig`. FIX means correct the reported issues (or try `animscribe fix f.rig` once). REVIEW needs a decision. READY means stop editing. Style tips are optional.
+When fix retimes a reach and hold, an exactly matching touch window follows them. Append fixed to that expectation for absolute times.
 Deliver with `animscribe export f.rig --keep --verify -o out.glb`. Check the reopened result. No more guides needed.
