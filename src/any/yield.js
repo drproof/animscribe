@@ -49,7 +49,8 @@ function tight(B, S) {
     if (legs.has(a))
       for (const z of all)
         if (!legs.has(z))
-          sunk(B, S.frames, a, z, true, true).forEach((q, i) => {
+          // A stationary pose or a hand-authored foot lift is not a stride.
+          sunk(B, S.frames, a, z, true, S.walking).forEach((q, i) => {
             over[i] = Math.max(over[i], q.over);
             if (q.over > worst.over) Object.assign(worst, { over: q.over, i, a, z });
           });

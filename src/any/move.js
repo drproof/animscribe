@@ -2093,7 +2093,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       natures: { body: NB, chains: NC },
     };
   };
-  return { frames, times, loop, finish };
+  return { frames, times, loop, walking: !!(tread || moves.length), finish };
 }
 // Wie dick die Haut am sichtbaren Ende einer Kette ist, ein Viertel: So weit bleibt die Spitze von dem weg, wonach sie greift.
 // Sie kommt von dort, wo ihr letztes Glied steht, also fast gerade: Nah dran sieht man eine Berührung, mit Abstand nicht
