@@ -96,3 +96,24 @@ export function placeOn(B, name, from, thick = 0) {
 
 // Steckt der Punkt in dem Ding? Wo eine Berührung gewollt ist, erst ab der Tiefe, ab der auch `check` sie meldet
 export const stuck = (T, p, soft) => inside(T, p) && !(soft && dist(p, nearest(T, p)) <= soft);
+
+// Signed vertical gap above the highest triangle under a skin sample.
+// Outside the horizontal silhouette there is no support.
+export function topGap(T, [x, y, z]) {
+  if (x < T.lo[0] || x > T.hi[0] || z < T.lo[2] || z > T.hi[2]) return Infinity;
+  if (T.tris.length > 6000) return y - T.hi[1];
+  let gap = Infinity;
+  for (const [a, b, c] of T.tris) {
+    const u = b[0] - a[0],
+      v = b[2] - a[2],
+      s = c[0] - a[0],
+      t = c[2] - a[2],
+      det = u * t - v * s;
+    if (Math.abs(det) < 1e-14) continue;
+    const i = ((x - a[0]) * t - (z - a[2]) * s) / det,
+      k = ((z - a[2]) * u - (x - a[0]) * v) / det;
+    if (i >= -1e-8 && k >= -1e-8 && i + k <= 1 + 1e-8)
+      gap = Math.min(gap, y - a[1] - i * (b[1] - a[1]) - k * (c[1] - a[1]));
+  }
+  return gap;
+}

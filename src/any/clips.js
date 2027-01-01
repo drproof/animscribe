@@ -1,5 +1,6 @@
 // Fertige Clips einer Datei lesen und neue hineinschreiben, für jedes Skelett
 import { sub, add, qmul, qinv, qrot, qnorm, slerp, mix, dist } from '../math.js';
+import { pick } from './move.js';
 import { Bin, anim, readAcc, mat4, mm, mrot, minv } from '../gltf.js';
 
 const at = m => [m[12], m[13], m[14]],
@@ -117,6 +118,14 @@ export function writeClips(B, solved, keep) {
     bin = new Bin(g, B.bin);
   g.animations = keep ? (g.animations ?? []).filter(a => !solved.some(S => S.name === a.name)) : [];
   for (const S of solved) {
+    // Ketten, die ein Ding berühren, werden genauer geschrieben: Kleine Fehler je Gelenk werden an der Spitze zu einem sichtbaren Spalt
+    const near = new Set(
+      (S.rows ?? [])
+        .flatMap(r => r.on ?? [])
+        .filter(o => o.k.endsWith('.to'))
+        .flatMap(o => pick(B, o.k.slice(0, -3), () => {}) ?? [])
+        .flatMap(c => c.joints),
+    );
     const L = B.J.map(j => {
       const P = B.par[j.node],
         WP = P < 0 ? B.root : B.world[P],
@@ -135,7 +144,7 @@ export function writeClips(B, solved, keep) {
           r: S.frames.map(f => qmul(qinv(a < 0 ? Rp : qmul(f.W[a], Rp)), qmul(f.W[j.i], Ri))),
         };
       // Am Rumpf hängt alles: Er wird genauer geschrieben, sonst knickt seine Bahn an jedem Bild, das fehlt
-      const fine = j.i === B.body ? 0.25 : 1;
+      const fine = j.i === B.body || near.has(j.i) ? 0.25 : 1;
       if (fine < 1) l.rtol = 0.06 * fine;
       if (T.some(t => dist(t, still) > 1e-5 * B.size * k))
         Object.assign(l, { t: T, tol: 1e-4 * B.size * k * fine });

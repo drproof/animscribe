@@ -20,8 +20,10 @@ const Y = [0, 1, 0],
   QI = [0, 0, 0, 1],
   sum = (V, L) => V.reduce((a, v, k) => add(a, mul(v, L[k])), [0, 0, 0]);
 
-// u von -1 (gerade) bis 1 (fast ein Kreis): so weit biegen, bis die Enden den Abstand want haben
-function bow(D, L, n, want, all) {
+// u von -1 (gerade) bis 1 (fast ein Kreis): so weit biegen, bis die Enden den Abstand want haben.
+// snake: statt eines Bogens eine Schlangenlinie. Sie verlässt den Rumpf geradeaus und kommt geradeaus an, ein Bogen knickte am ersten Gelenk
+// und drehte den Kopf zur Seite. Ab 2,4 im Bogenmaß träfen sich die Enden
+function bow(D, L, n, want, all, snake = false) {
   const chord = norm(sum(D, L)),
     at = [];
   let run = 0;
@@ -30,7 +32,11 @@ function bow(D, L, n, want, all) {
     run += l;
   }
   const turn = u =>
-      D.map((d, k) => (u < 0 ? slerp(QI, qfromto(d, chord), Math.min(1, -u)) : qaxis(n, u * 330 * at[k]))),
+      D.map((d, k) =>
+        u < 0
+          ? slerp(QI, qfromto(d, chord), Math.min(1, -u))
+          : qaxis(n, snake ? u * 137 * Math.sin(2 * Math.PI * (at[k] + 0.5)) : u * 330 * at[k]),
+      ),
     size = u =>
       len(
         sum(
@@ -76,7 +82,8 @@ export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over 
       H = L.map((l, k) => Math.sqrt(Math.max(1e-9, l * l - dy[k] ** 2))),
       flat = dirs.map(d => norm(Math.hypot(d[0], d[2]) > 1e-3 ? [d[0], 0, d[2]] : B.fwd)),
       long = H.reduce((a, b) => a + b, 0),
-      q = bow(flat, H, mul(Y, side), Math.min(Math.hypot(to[0], to[2]), 0.985 * long), long),
+      // Mit wenigen Gliedern wäre die Schlangenlinie eine Zickzacklinie
+      q = bow(flat, H, mul(Y, side), Math.min(Math.hypot(to[0], to[2]), 0.985 * long), long, js.length >= 8),
       end = sum(
         q.map((r, k) => qrot(r, flat[k])),
         H,

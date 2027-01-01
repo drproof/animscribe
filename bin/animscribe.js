@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { verifyFile } from './verify.js';
 import { brief, plain, proved } from '../src/prove.js';
 import { spawn } from 'node:child_process';
@@ -108,6 +108,52 @@ const out = flag('-o'),
   [cmd, file, ...rest] = args;
 try {
   if (cmd === 'guide') {
+    // Choose by the same import capabilities used by the CLI. Never guess
+    // which model to read in a directory with several inputs or exports.
+    const models = file
+      ? []
+      : readdirSync('.', { withFileTypes: true }).filter(e => e.isFile() && /\.glb$/i.test(e.name));
+    const auto = /\.glb$/i.test(file ?? '') ? file : models.length === 1 ? models[0].name : null;
+    if (!file && !auto) {
+      console.log(`Have a GLB? Run animscribe guide model.glb to select one guide by skeleton.
+To explicitly use general chains: animscribe guide body model.glb
+Built-in person: animscribe guide pose
+Built-in animal: animscribe guide creatures
+No skeleton: animscribe guide rig
+Only checking an existing animation: animscribe guide check
+Use the matching guide only. Stop editing when checks pass.`);
+      process.exit();
+    }
+    if (auto || (file === 'body' && /\.glb$/i.test(rest[0] ?? ''))) {
+      const { loadBody, describe } = await import('../src/any/tools.js');
+      const model = auto ?? rest[0],
+        bytes = readFileSync(model);
+      if (auto) {
+        const { knownBeast, beastStart } = await import('../src/any/known.js');
+        const beast = knownBeast(bytes);
+        if (beast) {
+          console.log(beastStart(basename(model), beast).join('\n'));
+          process.exit();
+        }
+        if (!isStrange('pose', model, bytes)) {
+          console.log(poseSheet(bytes, [], model).join('\n'));
+          process.exit();
+        }
+      }
+      const B = loadBody(bytes);
+      if (B.rigid && B.J.length === 1) {
+        console.log(`${basename(model)} has no skeleton. Use animscribe guide rig.`);
+        process.exit();
+      }
+      console.log(describe(B, basename(model)).join('\n'));
+      const { bodyGuide } = await import('../src/any/guide.js');
+      console.log(bodyGuide(B, basename(model), auto ? rest[0] : rest[1]));
+      process.exit();
+    }
+    if (file === 'body' && rest.includes('--full')) {
+      console.log(readFileSync(new URL('../guide/body-full.md', import.meta.url), 'utf8'));
+      process.exit();
+    }
     const T = {
       pose: 1,
       body: 1,
@@ -120,7 +166,7 @@ try {
       motion: 1,
     };
     if (file && !T[file]) throw new Error(`guide topics: ${Object.keys(T).join(' ')}`);
-    for (const u of file ? [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`) : ['../GUIDE.md'])
+    for (const u of [file, ...rest].filter(k => T[k]).map(k => `../guide/${k}.md`))
       console.log(readFileSync(new URL(u, import.meta.url), 'utf8'));
     process.exit();
   }

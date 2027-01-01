@@ -118,9 +118,11 @@ test('a wanted touch given in numbers is no obstacle, deeper than that it is', (
   // Skin the fruit only: check is content, so nothing is changed
   const row = y => `2 at=0,45 head.to=0,${y},142\n2.5 at=0,45 hold\n3.4 at=0,45 head=0,40`;
   const near = take(short, row(18) + '\nexpect head.tip touches Fruit 2cm 2.1-2.4');
-  assert.deepEqual(near.clips[0].detours, []);
+  // While it walks, the trunk may make room for a stepping leg. This is about the fruit, which it reaches after that
+  const fruit = ({ clips }) => clips[0].detours.filter(d => d.end > 1.5);
+  assert.deepEqual(fruit(near), []);
   const deep = take(short, row(15) + '\nexpect head.tip touches Fruit 2cm 2.1-2.4');
-  assert.ok(deep.clips[0].detours.length > 0);
+  assert.ok(fruit(deep).length > 0);
   for (const { B, clips } of [near, deep]) {
     const r = checkBody(B, clips[0]);
     assert.deepEqual(r.problems, []);

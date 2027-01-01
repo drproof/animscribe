@@ -23,7 +23,8 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn } from './things.js';
+import { placeOn, topGap } from './things.js';
+import { skinned } from './skin.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
 import { giveWay } from './yield.js';
@@ -172,7 +173,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 r.ln,
                 `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
               );
-            if (/\.top$/.test(name)) tops.push({ c, p });
+            if (/\.top$/.test(name)) {
+              const last = J[c.joints.at(-1)];
+              const skin = last.skin.map(([m, i]) => {
+                const mesh = B.meshes[m];
+                return { p: mesh.pos[i], J: mesh.J[i], w: mesh.W[i] };
+              });
+              tops.push({ c, p, skin, thick, thing: B.things[name.slice(0, -4)] });
+            }
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
         return { ...r, v };
@@ -663,7 +671,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     for (const m of moves) {
       if (m.hop) continue;
       const T = m.b - m.a,
-        { n, swing, phase, long } = gait(m.way + m.turn * D * reach, T, m.way);
+        g = gait(m.way + m.turn * D * reach, T, m.way),
+        { swing, phase, long } = g,
+        n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
       if (style !== 'hop' && m.way < Math.min(0.12 * long, 0.04 * size) && m.turn < 6) {
         m.still = true;
@@ -689,8 +699,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         // Winzige Schritte tippeln nur. Der Fuß wartet, bis sich ein Schritt lohnt: beim Anlaufen, beim Auslaufen und innen in einer Kurve.
         // Ans Ziel kommt er immer: Ist der letzte Schritt zu klein, geht schon der davor bis dorthin
-        const keep = [];
-        let p = out.get(c).at(-1)?.to ?? c.foot;
+        const keep = [],
+          whole = S.map(q => ({ ...q })),
+          start = out.get(c).at(-1)?.to ?? c.foot;
+        let p = start;
         S.forEach((q, k) => {
           const last = k === n - 1,
             tiny = dist(q.to, p) < 0.3 * long,
@@ -707,6 +719,19 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             Object.assign(w, { to: q.to, q: q.q, b: Math.min(q.b, w.a + (w.b - w.a) * Math.max(1, longer)) });
           }
         });
+        // Zwei Schritte waren nötig, weil einer ein Satz wäre: Dann darf das Sparen nicht wieder einen daraus machen. Dazu kommt
+        // der gesparte Schritt zurück, der den Weg am ehesten halbiert, und der letzte zu seiner eigenen Zeit
+        const end = whole.at(-1);
+        if (n > 1 && keep.length < 2 && dist(end.to, start) > Math.max(0.55 * long, 0.4 * c.len)) {
+          const far = q => Math.max(dist(q.to, start), dist(end.to, q.to));
+          keep.splice(
+            0,
+            9,
+            whole.slice(0, -1).reduce((a, q) => (far(q) < far(a) ? q : a)),
+            end,
+          );
+        }
+        m.most = Math.max(m.most ?? 0, keep.length);
         out.get(c).push(...keep);
       });
     }
@@ -1572,6 +1597,27 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (end[1] >= low - 1e-4) break;
         goal = [want[0], Math.max(goal[1], low), want[2]];
       }
+    // Solve at full weight to measure the visible rim, even during approach.
+    // Blend only the corrected target so changing speed cannot snap the wrist.
+    const contact = tops.find(g => g.c === c && dist(g.p, want) < 0.25 * c.len);
+    if (contact && contact.thick && low === undefined) {
+      const { thing, skin, thick, p } = contact;
+      const blend = smooth(clamp(1 - dist(p, want) / (0.25 * c.len), 0, 1));
+      let dy = 0;
+      for (let n = 0; n < 3; n++) {
+        const probe = add(p, mul(Y, dy));
+        if (dist(solve(probe, 1), probe) > 0.005 * c.len) break;
+        let gap = Infinity;
+        for (const v of skin) gap = Math.min(gap, topGap(thing, skinned(B, f, v)));
+        if (!Number.isFinite(gap) || Math.abs(gap - 0.001) < 0.00015) break;
+        // thick ist ein Viertel der halben Dicke: Eine flach aufliegende Spitze braucht die ganze
+        dy = clamp(dy + 0.001 - gap, -6 * thick, 6 * thick);
+      }
+      // Die Zeile trägt den Ort auf Millimeter gerundet, gemessen ist er genau
+      const exact = sub(p, spot(B.coords(p).map(x => +(100 * x).toFixed(1))));
+      goal = add(want, mul(add(exact, mul(Y, dy)), blend));
+      want = goal;
+    }
     const end = solve(goal, w);
     (f.ends ??= []).push({ c, goal: want, w, miss: dist(end, want), low });
   };
@@ -2093,7 +2139,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       natures: { body: NB, chains: NC },
     };
   };
-  return { frames, times, loop, finish };
+  return { frames, times, loop, walking: !!(tread || moves.length), finish };
 }
 // Wie dick die Haut am sichtbaren Ende einer Kette ist, ein Viertel: So weit bleibt die Spitze von dem weg, wonach sie greift.
 // Sie kommt von dort, wo ihr letztes Glied steht, also fast gerade: Nah dran sieht man eine Berührung, mit Abstand nicht
