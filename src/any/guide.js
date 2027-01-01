@@ -245,6 +245,7 @@ export function bodyGuide(B, model, want) {
     'Adapt times and distances. Repeat from clip for variants. nature body organic heavy or organic playful, mech for motors, fluid for tentacles.',
     'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP bends it. Only at and face persist. hold repeats a pose.',
     ...hints,
+    'Verify the request with expect motion: rise body 30 (cm), taps CHAIN.tip TARGET 2, sequence CHAIN.tip A B, opposed A B. Goals travel with the GLB.',
     'animscribe check f.rig — FIX correct issues, REVIEW decide, READY stop editing. Style is optional.',
     'animscribe export f.rig --keep --verify -o out.glb',
   ]

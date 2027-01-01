@@ -6,6 +6,7 @@ import { apart, skinOf, skinned } from './skin.js';
 export { skinned };
 import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
+import { motion } from './motion.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
 const r1 = v => +(+v).toFixed(1),
@@ -570,6 +571,7 @@ export function checkBody(B, S) {
   return {
     text,
     phases,
+    motionGoals: S.clip?.expect?.filter(e => e.a[0] === 'motion').length ?? 0,
     open,
     problems: [...asked.filter(a => !a.ok && !a.open).map(a => a.line), ...out],
     info,
@@ -875,6 +877,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
         });
     return most.over ? most : null;
   };
+  if (e.samplesOnly) return I.map(gap);
   const V = I.map(gap),
     lim = tol ?? 0.03 * B.size,
     most = tol === null ? 0.03 * B.size : Math.max(tol, 0.015 * B.size),
@@ -990,6 +993,13 @@ function answer(B, S, e, P, floor) {
       m = /^(-?(?:\d+\.?\d*?|\.\d+))\.\.$/.exec(s ?? '');
       return m ? v >= +m[1] : null;
     };
+  if (who === 'motion')
+    return motion(B, S, e, {
+      good,
+      fail,
+      lost,
+      sample: (a, b) => close(B, S, { a: [a, 'touches', b], samplesOnly: true }, P, floor, fail, good, lost),
+    });
   if (
     who === 'figure' &&
     e.a[1] === 'still' &&

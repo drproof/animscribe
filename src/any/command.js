@@ -45,7 +45,9 @@ export function completion(r) {
     return 'REVIEW whether the measured motion matches the request.';
   if (r.info.some(s => /^(TIP BALANCE|HEAVY)\b/.test(s)))
     return 'REVIEW balance or timing above. No required fixes.';
-  return 'READY for export. Stop here unless you want stylistic changes.';
+  return r.motionGoals
+    ? 'READY for export. Declared motion goals passed. Stop here unless you want stylistic changes.'
+    : 'READY for export. Technical checks passed. No motion goals declared.';
 }
 
 export function bodyCommand(cmd, file, names, o) {
