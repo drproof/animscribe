@@ -45,7 +45,7 @@ export function checkBody(B, S) {
     all = Object.values(B.chains),
     home = chainOf(B),
     skin = skinOf(B),
-    out = [],
+    out = [...(S.exportIssues??[])],
     info = [],
     P = S.frames.map(f => skin.map(L => L.map(v => skinned(B, f, v)))),
     // Die Zeile der Tabelle, die zu einer Zeit am nächsten liegt

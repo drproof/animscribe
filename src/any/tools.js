@@ -42,32 +42,37 @@ export function solveClip(B, spec, c) {
   // Bare expect rules are assertions on the authored poses. An intent
   // describes a requested motion and permits the planner to change poses.
   if (!c.intent) return original;
+  const preview = pose => {
+    const reopened = openBody(writeClips(B, [pose], true));
+    const saved = reopened.clips.find(s => s.name === pose.name);
+    if (!saved || saved.clip?.expect.length !== c.expect.length) return ['export lost intent constraints'];
+    const verified = checkBody(reopened.B, saved);
+    return [
+      ...verified.problems,
+      ...(verified.open ? ['unchecked expectations'] : []),
+      ...verified.info.filter(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x)),
+    ];
+  };
   const before = reportOf(B, original);
-  if (before.open || !before.problems.length) return original;
-  const seen = new Set([JSON.stringify(c.rows)]);
+  if (before.open) return original;
+  const previous = before.problems.length ? before.problems : preview(original).map(x => 'GLB ' + x);
+  if (!previous.length) return original;
+  const fingerprint = v => JSON.stringify([v.rows, v.extension]);
+  const seen = new Set([fingerprint(c)]);
   for (const { clip, label } of variants(B, c)) {
-    const key = JSON.stringify(clip.rows);
+    const key = fingerprint(clip);
     if (seen.has(key)) continue;
-    if (seen.size > 16) break;
+    if (seen.size > 24) break;
     seen.add(key);
     const alt = planClip(B, spec, clip);
     const after = reportOf(B, alt);
     if (after.open || after.problems.length || after.info.some(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x)))
       continue;
-    const reopened = openBody(writeClips(B, [alt], true));
-    const saved = reopened.clips.find(s => s.name === alt.name);
-    if (!saved || saved.clip?.expect.length !== clip.expect.length) continue;
-    const verified = checkBody(reopened.B, saved);
-    if (
-      verified.open ||
-      verified.problems.length ||
-      verified.info.some(x => /^(MOTION |TIP BALANCE|HEAVY)/.test(x))
-    )
-      continue;
-    alt.repair = { label, previous: before.problems };
+    if (preview(alt).length) continue;
+    alt.repair = { label, previous };
     return alt;
   }
-  return original;
+  return before.problems.length ? original : { ...original, exportIssues: previous };
 }
 
 function planClip(B, spec, c) {

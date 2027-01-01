@@ -12,8 +12,11 @@ export const ROLES = ['leg', 'arm', 'tail', 'head', 'wing', 'fin', 'tentacle'];
 const JAW = /jaw|mandib|kiefer/i,
   EYE = /eye|lid|brow/i,
   STEPS = L =>
-    L.filter(n => /leg|paw|foot|feet|hoof|toe|scapula|shank|thigh|clav|elbow|wrist|hand|knee|ankle/i.test(n) && !/tentac/i.test(n)).length >=
-    2;
+    L.filter(
+      n =>
+        /leg|paw|foot|feet|hoof|toe|scapula|shank|thigh|clav|elbow|wrist|hand|knee|ankle/i.test(n) &&
+        !/tentac/i.test(n),
+    ).length >= 2;
 
 // Der Unterkiefer ist nicht die Spitze des Kopfs: Wer den Kopf dreht, dreht sonst nur ihn
 const outward = (J, i) => J[i].kids.filter(k => !JAW.test(J[k].out) || JAW.test(J[i].out));
@@ -44,7 +47,8 @@ export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = 
         !n.translation?.some(v => Math.abs(v) > 1e-6);
       if ((n.mesh !== undefined && !same) || n.children?.length) used.add(i);
     });
-  if (!used.size) throw new Error('no bones and no parts in this file: `animscribe guide rig` gives a model its skeleton');
+  if (!used.size)
+    throw new Error('no bones and no parts in this file: `animscribe guide rig` gives a model its skeleton');
   // Neben einer Maschine aus Teilen steht vielleicht eine Kiste: ein einzelnes Teil ohne Verbindung zu ihr
   if (rigid) {
     const under = i => 1 + (g.nodes[i].children ?? []).reduce((a, c) => a + under(c), 0);
@@ -171,7 +175,11 @@ export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = 
   for (const [n, kind] of Object.entries(roles)) {
     if (!ROLES.includes(kind)) throw new Error(`kind ${n} ${kind}: use one of ${ROLES.join(' ')}`);
     const m = /^(.*)\.lr$/.exec(n),
-      L = m ? [m[1] + '.l', m[1] + '.r'] : [n];
+      L = m
+        ? [m[1] + '.l', m[1] + '.r']
+        : !B.chains[n] && B.chains[n + '.l'] && B.chains[n + '.r']
+          ? [n + '.l', n + '.r']
+          : [n];
     for (const q of L) {
       const c = B.chains[q];
       if (!c || c.kind === 'spine')

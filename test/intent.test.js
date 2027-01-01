@@ -42,3 +42,35 @@ test('the requested order is independent of the authored order', () => {
   const { r } = take(15, 'Erst die große Kugel und dann die kleine Kugel antippen');
   assert.match(r.text, /MISS motion sequence spine.tip large small/);
 });
+function replay(i, edit = x => x) {
+  const rig = edit(read('fresh/' + i + '.rig'));
+  return openBody(rig, () => bodies[i - 1] ?? extra[i - 13]);
+}
+test('repair the fresh paired strikes and near-limit contact including the reopened animation', () => {
+  for (const id of [14, 16]) {
+    const { B, clips } = replay(id);
+    assert.ok(clips[0].repair?.previous.length);
+    const saved = openBody(exportBody(B, clips, true));
+    assert.match(completion(checkBody(saved.B, saved.clips[0])), /^READY/);
+  }
+});
+test('a contact collision seen only in the export triggers repair before READY', () => {
+  const {
+    B,
+    clips: [s],
+  } = replay(14, t => t.replaceAll('5,78,65', '4,78,65'));
+  assert.ok(s.repair?.previous.some(p => p.startsWith('GLB HIT')));
+  assert.match(completion(checkBody(B, s)), /^READY/);
+});
+test('an unnumbered pair can be assigned a shared kind', () => {
+  const { B } = replay(10, t => t.replace(/kind arm.l tail\s+kind arm.r tail/, 'kind arm tail'));
+  assert.ok(B.chains['tail.l'] && B.chains['tail.r']);
+});
+test('a numeric transfer point below the upper step can be lifted', () => {
+  const {
+    B,
+    clips: [s],
+  } = replay(4, t => t.replace('0,100,98', '0,60,98'));
+  assert.ok(s.repair?.label.includes('waypoint'));
+  assert.match(completion(checkBody(B, s)), /^READY/);
+});

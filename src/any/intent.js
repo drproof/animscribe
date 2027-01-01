@@ -137,6 +137,33 @@ export function* variants(B, c) {
     a: [prefix, verb, a, b, n],
   } of c.expect) {
     if (prefix !== 'motion') continue;
+    if (verb === 'sequence' && !B.legs.length) {
+      const name = a.replace(/\.tip$/, ''),
+        chain = B.chains[name];
+      if (!chain) continue;
+      const stops = c.rows.flatMap((r, i) =>
+        (r.on ?? [])
+          .filter(o => o.k === name + '.to' && o.v.endsWith('.top'))
+          .map(o => ({ i, obj: B.things[o.v.slice(0, -4)] })),
+      );
+      for (let j = 1; j < stops.length; j++) {
+        const from = stops[j - 1],
+          to = stops[j];
+        if (!from.obj || !to.obj) continue;
+        const mid = mix(mix(from.obj.lo, from.obj.hi, 0.5), mix(to.obj.lo, to.obj.hi, 0.5), 0.5);
+        for (const lift of [0.1, 0.18, 0.25]) {
+          mid[1] = Math.max(from.obj.hi[1], to.obj.hi[1]) + lift * chain.len;
+          yield edited('raise transfer waypoint for ' + name, (r, i) => {
+            if (i <= from.i || i >= to.i || r.hold) return;
+            const k = key(r, name);
+            if (k?.endsWith('.to') || k?.endsWith('.tip')) {
+              delete r.v[k];
+              r.v[name + '.to'] = cm(B.coords(mid));
+            }
+          });
+        }
+      }
+    }
     if (verb === 'fall' || verb === 'rise') {
       if (a !== 'body') continue;
       const sign = verb === 'fall' ? -1 : 1;
@@ -168,9 +195,9 @@ export function* variants(B, c) {
         p = nearest(obj, root),
         d = dist(root, p);
       if (!d) continue;
-      for (const off of verb === 'reach' ? [0.001, 0.005, 0.01] : [0.001, 0, -0.001, 0.003]) {
+      for (const off of verb === 'reach' ? [0.001, 0.005, 0.01] : [0.003, 0.002, 0.001, 0, -0.001]) {
         const goal = cm(B.coords(mix(root, p, Math.min(chain.len - 0.0005, d - off) / d)));
-        yield edited('project ' + name + ' toward ' + b + ' at ' + goal, r => {
+        const option = edited('project ' + name + ' toward ' + b + ' at ' + goal, r => {
           const direct = r.on?.find(
             x => x.v.replace(/\.top$/, '') === b && (B.alias[x.k.slice(0, -3)] ?? x.k.slice(0, -3)) === name,
           );
@@ -179,6 +206,13 @@ export function* variants(B, c) {
           if (direct) r.on = r.on.filter(x => x !== direct);
           r.v[k] = goal;
         });
+        yield option;
+        if (verb === 'touch' && d < chain.len && d > 0.96 * chain.len)
+          for (const extension of [0.99, 0.995, 0.998])
+            yield {
+              label: option.label + ' extension ' + extension,
+              clip: { ...option.clip, extension: { [name]: extension } },
+            };
       }
     }
     if (verb === 'taps' && b === 'floor') {
@@ -212,7 +246,10 @@ export function* variants(B, c) {
       };
       const low = Math.min(...c.rows.map(separation));
       if (!Number.isFinite(low)) continue;
-      for (const delta of [0.1, -0.1, -0.3, -0.6, -1, -1.2, -1.5, -2, 1, 2, 3, 4, 5]) {
+      const coarse = [0, 0.1, -0.1, -0.3, -0.6, -1, -1.2, -1.5, -2, 1, 2, 3, 4, 5];
+      // A submillimetre offset can separate a clean tap from a collision
+      // after quantization. Try smaller tip movements before large ones.
+      for (const delta of coarse.flatMap(x => [x, x + 0.025, x + 0.05])) {
         if (low + 2 * delta < 0) continue;
         yield edited('adjust paired tip spacing by ' + delta * 2 + 'cm', r => {
           const d = separation(r);

@@ -1572,7 +1572,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         p0.forEach((q, k) => (f.p[k] = q));
         // Zu einem Ding führt der Weg von außen heran
         const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
-        const o = { side: sideOf(c), w, low: B.floor, over: overs.has(c) },
+        const o = {
+            side: sideOf(c),
+            w,
+            low: B.floor,
+            over: overs.has(c),
+            extension: clip.extension?.[c.name],
+          },
           bow = top < 1 ? reachTo(B, c, f, via, o) : null,
           plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true }) : null;
         bendAll(f, c, bow && plane ? between(f, c, bow, plane, top) : (bow ?? plane));
