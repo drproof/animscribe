@@ -12,6 +12,15 @@ node --test test/body-stress.test.js
 
 Argumente sind Anzahl, Seed und Workerzahl. Die ID beginnt bei 0. Replay schreibt model.glb, stress.rig und motion.glb nach out/workflow/replay-SEED-ID. Die JSONL-Datei enthält auch sämtliche Meldungen und Tiefen in Metern.
 
+## Nachgeben beim Gehen
+
+Die 1000 Szenen von Seed 58173 enthalten keinen Gang und bleiben unverändert (918, jede Szene gleich).
+
+- **Bein gegen Nachbar am selben Knochen** (`src/any/yield.js`): Gerät ein Knie beim Ausschreiten in den Ansatz von Rüssel, Hals oder Schwanz, hebt sich der Körper und neigt sich weg, so wenig wie nötig. `HIT` lässt solche Nachbarn aus.
+- **Verlangter Abstand** (`src/any/clear.js`): `expect A clear B 2cm` wird nicht nur gemessen. Freie Ketten drehen sich dafür um ihre Wurzel, am selben Knochen gibt der Körper nach.
+- **Hindernisse am Weg**: Die globale Suche läuft jetzt auch in Clips mit `at`. In 90 zufälligen Szenen (Dreibein läuft an einem Kasten vorbei) bleiben 81 ohne Befund, vorher 67, mit 0.58.0 61. Keine geht verloren.
+- **`still last S`**: Nachschwingen, Wellen und Nachziehen enden vor der verlangten Ruhe.
+
 ## Ausweichen mit weichem Ein- und Ausblenden
 
 Stand nach bf3eca5. Gleiche Seeds, gleiche Prüfschwellen, gleiche Szenen und Erfolgsregeln. Die Läufe auf bf3eca5 wurden vorher nachgerechnet: Seed 58173 vollständig mit demselben Ergebnis je Szene, Seed 904271 in den ersten 200 Szenen.

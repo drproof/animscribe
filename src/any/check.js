@@ -2,6 +2,9 @@ import { capsules, between } from './capsules.js';
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
+import { apart, skinOf, skinned } from './skin.js';
+export { skinned };
+import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
@@ -11,40 +14,6 @@ const r1 = v => +(+v).toFixed(1),
   ang = q => (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D,
   span = (a, b) => (b - a < 0.02 ? r2(a) : `${r2(a)}-${r2(b)}`);
 
-// Haut als wenige Punkte je Knochen, die äußersten immer dabei
-function skinOf(B) {
-  if (B.few) return B.few;
-  return (B.few = B.J.map(j => {
-    const L = j.skin,
-      P = L.map(([m, i]) => B.meshes[m].pos[i]),
-      take = new Set();
-    for (const d of [
-      [0, -1, 0],
-      [0, 1, 0],
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ]) {
-      let b = 0;
-      P.forEach((p, i) => (b = dot(p, d) > dot(P[b], d) ? i : b));
-      if (P.length) take.add(b);
-    }
-    const k = Math.max(1, Math.ceil(L.length / 40));
-    for (let i = 0; i < L.length; i += k) take.add(i);
-    return [...take].map(i => {
-      const [m, v] = L[i];
-      return { J: B.meshes[m].J[v], w: B.meshes[m].W[v], p: B.meshes[m].pos[v] };
-    });
-  }));
-}
-export const skinned = (B, f, v) => {
-  let s = [0, 0, 0];
-  v.J.forEach((j, k) => {
-    if (v.w[k]) s = add(s, mul(add(f.p[j], qrot(f.W[j], sub(v.p, B.J[j].rest))), v.w[k]));
-  });
-  return s;
-};
 const tipOf = (B, c, f) => {
   const e = c.joints.at(-1);
   return add(f.p[e], qrot(f.W[e], sub(c.tip, B.J[e].rest)));
@@ -735,28 +704,6 @@ const capOf = (B, c) =>
     return O.filter((_, i) => i % k === 0);
   })());
 
-// Der kleinste Abstand zwischen zwei Mengen von Punkten, je Knochen eine Gruppe. Gruppen, deren Kugeln weiter auseinander liegen als
-// der beste Fund, bleiben ungerechnet
-function apart(A, Z) {
-  const ball = L => {
-      const m = mul(L.reduce(add, [0, 0, 0]), 1 / L.length);
-      return { L, m, r: L.reduce((a, p) => Math.max(a, dist(p, m)), 0) };
-    },
-    [a, z] = [A, Z].map(Q => Q.filter(L => L.length).map(ball)),
-    pairs = a.flatMap(x => z.map(y => ({ x: x.L, y: y.L, least: dist(x.m, y.m) - x.r - y.r })));
-  let d = Infinity;
-  for (const { x, y, least } of pairs.sort((p, q) => p.least - q.least)) {
-    if (least > 0 && least * least >= d) break;
-    for (const [px, py, pz] of x)
-      for (const q of y) {
-        const [u, v, w] = [px - q[0], py - q[1], pz - q[2]],
-          n = u * u + v * v + w * w;
-        if (n < d) d = n;
-      }
-  }
-  return Math.sqrt(d);
-}
-
 // `A touches B [Ncm] [T|T-T] [for S]` und `A clear B [Ncm] [T-T]`: A und B sind Ketten, Gruppen, `CHAIN.tip`, body, figure, ein Ding oder floor.
 // Gemessen wird der kleinste Abstand der Haut, bei einem Ding auch, wie tief etwas darin steckt
 function close(B, S, e, P, floor, fail, good, lost = fail) {
@@ -825,6 +772,8 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     (Z.caps && A.ids && Z.caps.every(c => c.joints.slice(-2).every(j => A.ids.includes(j))))
   )
     return fail(`${who} and ${what} are the same`);
+  // Bei `clear` zählt nur die engste Stelle: Was weiter ist als der beste Fund bisher, muss niemand genau wissen
+  let least = Infinity;
   const gap = i => {
     const parts = (Q, not = []) =>
       Q.ids ? Q.ids.filter(j => !not.includes(j)).map(j => P[i][j] ?? []) : [pts(Q, i)];
@@ -840,38 +789,23 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
       }
     else {
       const o = Z.caps ? [pts(Z, i)] : other.map(j => P[i][j] ?? []);
-      d = apart(parts(A, Z.caps ? Z.caps.flatMap(c => c.joints.slice(-2)) : []), o);
+      d = apart(parts(A, Z.caps ? Z.caps.flatMap(c => c.joints.slice(-2)) : []), o, least);
+      if (verb === 'clear') least = d;
     }
     if (Z.floor && d < 0) [d, deep] = [0, -d];
     return { i, d, deep };
   };
   // Punkte der Haut sagen nur, wie weit etwas weg ist, nie, dass es drinsteckt. Bei Nachbarn am selben Knochen sieht das auch `HIT` nicht:
   // Dort misst `clear` mit Kapseln, wie tief sie über die Ruhelage hinaus ineinander stecken
-  const sunk = () => {
-    const near = (A.chains ?? []).flatMap(a =>
-      (Z.chains ?? [])
-        .filter(z => z !== a && B.J[a.joints[0]].parent === B.J[z.joints[0]].parent)
-        .map(z => [a, z]),
-    );
-    if (!near.length || A.caps || Z.caps) return null;
-    const C = capsules(B),
-      rest = { p: B.J.map(j => j.rest), W: B.J.map(() => [0, 0, 0, 1]) },
-      over = (f, x, y) =>
-        x.r +
-        y.r -
-        between(...[x, y].flatMap(c => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))])),
-      most = { d: 0 };
-    for (const [a, z] of near)
-      for (const x of C.filter(c => a.joints.includes(c.j)))
-        for (const y of C.filter(c => z.joints.includes(c.j))) {
-          const was = Math.max(0, over(rest, x, y)),
-            least = Math.max(0.5 * Math.min(x.r, y.r), 0.02 * B.size);
-          for (const i of I) {
-            const d = over(S.frames[i], x, y) - was;
-            if (d > least && d > most.d) Object.assign(most, { d, i });
-          }
-        }
-    return most.d ? most : null;
+  const sinks = () => {
+    if (A.caps || Z.caps) return null;
+    const most = { over: 0 };
+    for (const a of A.chains ?? [])
+      for (const z of Z.chains ?? [])
+        sunk(B, S.frames, a, z).forEach((q, i) => {
+          if (q.over > most.over && (!span || I.includes(i))) Object.assign(most, { ...q, i });
+        });
+    return most.over ? most : null;
   };
   const V = I.map(gap),
     lim = tol ?? 0.03 * B.size,
@@ -887,7 +821,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     if (deepest.deep > (tol === null ? 0.006 * B.size : 0))
       return fail(`${cm(deepest.deep)} deep inside at ${at(deepest)}`);
     const low = V.reduce((a, q) => (q.d < a.d ? q : a)),
-      deep = tol && sunk();
+      deep = tol && sinks();
     // Was da hilft, ist nachgerechnet: Der Körper und die Schritte ändern es, die Zahlen der beiden Ketten nicht
     if (deep)
       return fail(

@@ -64,7 +64,7 @@ function sparse(n) {
 export function globalPlan(B, S, check) {
   // What the body stands on is no obstacle.
   const things = Object.values(B.things).filter(t => t.hi[1] > B.floor + 0.012 * B.size);
-  if (S.rows.some(r => r.on?.length || r.at) || S.frames.some(f => f.things) || !S.dur) return S;
+  if (S.rows.some(r => r.on?.length) || S.frames.some(f => f.things) || !S.dur) return S;
   const F = S.frames;
   const targets = new Set(F.flatMap(f => (f.ends ?? []).map(x => x.c)));
   if (!things.length && targets.size < 2) return S;

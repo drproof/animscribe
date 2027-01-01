@@ -25,6 +25,8 @@ import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { placeOn } from './things.js';
 import { avoid } from './avoid.js';
+import { keepClear, wishes } from './clear.js';
+import { giveWay } from './yield.js';
 
 const Y = [0, 1, 0],
   QI = [0, 0, 0, 1],
@@ -55,7 +57,13 @@ export function pick(B, name, fail) {
   return L;
 }
 
-export function moveBody(B, spec, clip, planDetours = true) {
+// planDetours: um Dinge herum. yields: Der Körper macht seinen Beinen Platz, und freie Ketten halten den verlangten Abstand
+export function moveBody(B, spec, clip, planDetours = true, yields = true) {
+  const move = give => moveOnce(B, spec, clip, planDetours, yields, give);
+  const S = move(null);
+  return (yields ? giveWay(B, S, move, wishes(B, clip, S.times.at(-1), pick)) : S).finish();
+}
+function moveOnce(B, spec, clip, planDetours, yields, give) {
   const { J, fwd: F, left: X } = B,
     fail = (ln, m) => {
       throw new Error(`line ${ln}: ${m}`);
@@ -193,8 +201,18 @@ export function moveBody(B, spec, clip, planDetours = true) {
   // Endet der Clip mit `hold`, ist die Figur am Schluss wirklich ruhig: Atmen, Wellen und Nachziehen klingen vorher aus
   let last = rows.length - 1;
   while (last > 0 && rows[last].hold && !Object.keys(rows[last].v).length) last--;
+  // Verlangt eine Zeile `still last S`, klingen sie so früh aus, soweit das `hold` reicht
   const rests = dur - rows[last].t,
-    still = rests > 0.4 ? dur - Math.min(0.35, 0.4 * rests) : dur;
+    quiet = Math.max(
+      0,
+      ...(clip.expect ?? []).map(({ a }) => (a?.[1] === 'still' && a[2] === 'last' && +a[3] > 0 ? +a[3] : 0)),
+    ),
+    still =
+      rests > 0.4 || (quiet && rests > quiet)
+        ? dur - Math.max(Math.min(0.35, 0.4 * rests), quiet && Math.min(quiet + 0.03, rests - 0.05))
+        : dur;
+  // Auch das Nachschwingen nach der letzten Zeile endet dann dort
+  if (quiet && still < dur && still > rows.at(-2).t + 0.1) rows.splice(-1, 0, { ...rows.at(-1), t: still });
 
   // Spalten zu Kurven
   const keyed = {},
@@ -912,7 +930,8 @@ export function moveBody(B, spec, clip, planDetours = true) {
       rate: hz((0.45 * n.pace) / root),
       waves: 0.9,
       a: 0,
-      b: dur,
+      // Ohne eigene Zeile ist sie nur Leben in der Ruhe, und am Schluss soll es ruhig sein
+      b: loop ? dur : still,
       ends: false,
       own: true,
     });
@@ -1587,6 +1606,14 @@ export function moveBody(B, spec, clip, planDetours = true) {
       frames = times.map((_, i) => pose(i));
     }
   }
+  // Wo er einem Bein Platz macht
+  if (give) {
+    mass = {
+      mid: frames.map((f, i) => add(f.mid, mul(Y, give.y * give.e[i]))),
+      W: frames.map((f, i) => qmul(f.Wb, qaxis(X, give.pitch * give.e[i]))),
+    };
+    frames = times.map((_, i) => pose(i));
+  }
 
   // Nachziehen: Was lose an der Figur hängt, folgt träge
   const extra = {};
@@ -2025,41 +2052,48 @@ export function moveBody(B, spec, clip, planDetours = true) {
       });
   }
   const detours = planDetours ? avoid(B, frames, times, rows, all, bendAll, overs, touches, loop) : [];
-  // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
-  for (const f of frames) {
-    const seen = new Set();
-    for (const x of [...(f.ends ?? [])].reverse()) {
-      if (!seen.has(x.c)) x.miss = dist(tipOf(f, x.c), x.goal);
-      seen.add(x.c);
+  // Was nur am Ergebnis gemessen wird, erst wenn feststeht, wie viel Platz der Körper macht
+  const finish = () => {
+    const cleared = yields ? keepClear(B, clip, frames, times, bendAll, pick, loop) : [];
+    // Der Boden hat manche Kette noch verschoben: Was ihr zum Ziel fehlt, misst `check` am fertigen Bild
+    for (const f of frames) {
+      const seen = new Set();
+      for (const x of [...(f.ends ?? [])].reverse()) {
+        if (!seen.has(x.c)) x.miss = dist(tipOf(f, x.c), x.goal);
+        seen.add(x.c);
+      }
     }
-  }
-  for (const f of frames) {
-    f.W = f.W.map(qnorm);
-    delete f.old;
-  }
-  return {
-    name: clip.name,
-    detours,
-    touches,
-    clip,
-    dur,
-    times,
-    frames,
-    loop,
-    move: tread,
-    style,
-    moves,
-    steps,
-    rows,
-    late: short,
-    // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
-    held: frames.reduce(
-      (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
-      null,
-    ),
-    ground,
-    natures: { body: NB, chains: NC },
+    for (const f of frames) {
+      f.W = f.W.map(qnorm);
+      delete f.old;
+    }
+    return {
+      name: clip.name,
+      detours,
+      gave: give,
+      cleared,
+      touches,
+      clip,
+      dur,
+      times,
+      frames,
+      loop,
+      move: tread,
+      style,
+      moves,
+      steps,
+      rows,
+      late: short,
+      // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
+      held: frames.reduce(
+        (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
+        null,
+      ),
+      ground,
+      natures: { body: NB, chains: NC },
+    };
   };
+  return { frames, times, loop, finish };
 }
 // Wie dick die Haut am sichtbaren Ende einer Kette ist, halb: So weit bleibt die Spitze von dem weg, wonach sie greift.
 // Trifft sie gerade auf, liegt sie fast an, trifft sie schräg auf, steckt ihre Kante höchstens ebenso weit darin

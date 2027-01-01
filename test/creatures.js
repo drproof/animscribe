@@ -435,3 +435,47 @@ export const looper = o =>
     ],
     o,
   );
+
+// Three legs, one of them in front, right under the trunk. With fins: two of them on a bone of their own on the back
+export const tripod = ({ fins = false, things = [], front = true } = {}) => {
+  const P = Array.from({ length: 8 }, (_, i) => [0, 0.72 - 0.3 * Math.sin((Math.PI * i) / 14), 0.26 + i / 8]);
+  return body(
+    [
+      ['core', undefined, [0, 0.62, 0], 0.13, [0, 0.62, 0.22]],
+      ...(front
+        ? [
+            [0, 0.34],
+            [0.3, -0.2],
+            [-0.3, -0.2],
+          ]
+        : []
+      ).flatMap(([x, z], i) => [
+        ['hip' + i, 'core', [x * 0.5, 0.55, z * 0.55], 0.05],
+        ['knee' + i, 'hip' + i, [x * 1.3, 0.33, z * 1.5], 0.04],
+        ['foot' + i, 'knee' + i, [x * 1.1, 0.04, z * 1.15], 0.04, [x * 1.1, 0.04, z * 1.15 + 0.08]],
+      ]),
+      ...P.slice(0, -1).map((p, i) => [
+        'nose' + i,
+        i ? 'nose' + (i - 1) : 'core',
+        p,
+        0.05,
+        i === 6 ? P[7] : undefined,
+      ]),
+      ...(fins
+        ? [
+            ['back', 'core', [0, 0.8, -0.05], 0.05],
+            ...[1, -1].flatMap(s =>
+              [0, 1, 2].map(k => [
+                `fin${s}${k}`,
+                k ? `fin${s}${k - 1}` : 'back',
+                [s * (0.1 + 0.17 * k), 0.84 + 0.02 * k, -0.12],
+                0.02,
+                k === 2 ? [s * 0.62, 0.9, -0.12] : undefined,
+              ]),
+            ),
+          ]
+        : []),
+    ],
+    { things },
+  );
+};

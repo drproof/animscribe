@@ -38,20 +38,27 @@ export function openBody(src, read, names = []) {
               Object.defineProperty(S, 'report', { value: { asked: S.clip.expect?.length, ...seen.get(S) } });
             return S;
           };
-        const planned = globalPlan(B, moveBody(B, spec, c), check);
-        if (!planned.detours.length) return done(planned);
-        // An obstacle detour must not trade a hit for a slide, self-collision
-        // or missed expectation. Check both motions with the ordinary checker.
-        const after = check(B, planned);
-        if (!after.problems.length) return done(planned);
-        const original = moveBody(B, spec, c, false);
-        const before = check(B, original);
-        return done(
-          after.problems.length < before.problems.length &&
+        const plan = yields => {
+          const planned = globalPlan(B, moveBody(B, spec, c, true, yields), check);
+          if (!planned.detours.length) return planned;
+          // An obstacle detour must not trade a hit for a slide, self-collision
+          // or missed expectation. Check both motions with the ordinary checker.
+          const after = check(B, planned);
+          if (!after.problems.length) return planned;
+          const original = moveBody(B, spec, c, false, yields);
+          const before = check(B, original);
+          return after.problems.length < before.problems.length &&
             after.problems.every(p => before.problems.includes(p))
             ? planned
-            : globalPlan(B, original, check),
-        );
+            : globalPlan(B, original, check);
+        };
+        // Wer ausweicht und dabei etwas anderes verdirbt, weicht besser nicht aus
+        const yields = plan(true);
+        if (!yields.gave && !yields.cleared.length) return done(yields);
+        const { problems } = check(B, yields);
+        if (problems.every(p => /^MISS (figure still|length) |: use: /.test(p))) return done(yields);
+        const stays = plan(false);
+        return done(problems.length <= check(B, stays).problems.length ? yields : stays);
       }),
   }));
 }
