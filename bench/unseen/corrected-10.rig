@@ -1,0 +1,16 @@
+creature from model.glb
+kind arm.l tail
+kind arm.r tail
+clip Trot auto
+nature body organic playful
+poses
+0 rest
+0.25 at=0,45 arm.l=28,8 arm.r=28,8
+0.5 at=0,90
+0.75 at=0,135 arm.l=-18,4 arm.r=-18,4
+1 at=0,180
+1.25 at=0,225 arm.l=28,8 arm.r=28,8
+1.5 at=0,270
+1.75 at=0,315 arm.l=-18,4 arm.r=-18,4
+2 at=0,360
+
