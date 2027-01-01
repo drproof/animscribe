@@ -1,6 +1,6 @@
 # Sichtprüfung zu BLINDTEST-10B
 
-Nachgerechnet aus den Protokollen in Blindtest-10B.zip und Blindtest-10.zip. Schritte, CLI-Aufrufe, Tokens und Sekunden stimmen mit dem Bericht überein (o200k_base, LF: 24185 und 6802). Alle 505 Tests von 1c68c83 bestehen auch unter Linux.
+Nachgerechnet aus den Protokollen in Blindtest-10B.zip und Blindtest-10.zip. Schritte, CLI-Aufrufe, Tokens und Sekunden stimmen mit dem Bericht überein (o200k_base, LF: 24185 und 6802). Alle 505 Tests von d0d07f7 bestehen auch unter Linux.
 
 `check` meldete alle elf Clips als fertig. Auf den Bildern und in den Messungen waren vier davon es nicht.
 
@@ -20,10 +20,10 @@ Die übrigen sieben Clips passen zum Auftrag. Der Sprung des Flossentiers und di
 - Bei mehreren Objekten nimmt er das nächste und nennt die übrigen. `animscribe guide model.glb NAME` wählt ein anderes.
 - `REACH` nennt bei Körpern ohne Beine, die am Platz bleiben, für alle betroffenen Zeilen den erreichbaren Ort.
 
-Gegenprobe an sechs Körpern, die im Blindtest nicht vorkamen (Hüpfer, Kran, Qualle, Raupe, Skorpion, Stelzvogel): Die unveränderte Vorlage besteht `check` bei allen sechs, mit 1c68c83 bei vier. Für die zehn Aufträge des Blindtests bleiben die Vorlagen gleich.
+Gegenprobe an sechs Körpern, die im Blindtest nicht vorkamen (Hüpfer, Kran, Qualle, Raupe, Skorpion, Stelzvogel): Die unveränderte Vorlage besteht `check` bei allen sechs, mit d0d07f7 bei vier. Für die zehn Aufträge des Blindtests bleiben die Vorlagen gleich.
 
 ## Was die 90 % nicht sagen
 
 Vier der elf Clips hatten `expect`-Zeilen. Bei den anderen sieben prüft `check` nur die Technik, nicht den Auftrag. Beim Taster ist die Lösung bis auf zwei Zeiten und `mech` die Vorlage. Der Ablauf ist mit den Änderungen hier nicht neu mit Agenten gemessen.
 
-200 Hindernis-Szenen (Seed 58173): mit 1c68c83 und jetzt je 182 ohne Befund, keine Szene schlechter.
+200 Hindernis-Szenen (Seed 58173): mit d0d07f7 und jetzt je 182 ohne Befund, keine Szene schlechter.

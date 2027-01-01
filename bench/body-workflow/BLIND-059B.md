@@ -1,6 +1,6 @@
 # Zweiter Blindtest mit dem Dreibein
 
-Vergleich von 6c7e6d1 und 0c20770. Je ein Agent ohne übernommenen Chatverlauf, gleiche Aufgabenstellung und identisches tripod.glb. Der Auftrag enthielt keine Schrittvorgabe. Beide sollten mit AnimScribe zwei Clips liefern, einmal schwerfällig und einmal verspielt. Das Dreibein läuft zur Frucht, berührt mit dem Rüssel 0,3 Sekunden die Oberseite und hebt ihn an.
+Vergleich von 0e9b367 und ddcee54. Je ein Agent ohne übernommenen Chatverlauf, gleiche Aufgabenstellung und identisches tripod.glb. Der Auftrag enthielt keine Schrittvorgabe. Beide sollten mit AnimScribe zwei Clips liefern, einmal schwerfällig und einmal verspielt. Das Dreibein läuft zur Frucht, berührt mit dem Rüssel 0,3 Sekunden die Oberseite und hebt ihn an.
 
 | Messwert | Vorher | Jetzt |
 |---|---:|---:|
@@ -20,7 +20,7 @@ Die vier Aufrufe waren guide, guide body tripod.glb, check und export mit --keep
 
 ## Gegenprobe
 
-Der neue Entwurf [blind-059b.rig](blind-059b.rig) erzeugt auf 6c7e6d1 in Playful Sprünge von 24° und 22° bei 0,47 s und 0,90 s. Jetzt werden bei gleicher Gangdauer von 1,35 s zwei statt drei Schritte je Bein gewählt. Ebenso besteht der unveränderte Erstentwurf des ersten Blindtests. Ein neuer Gang wird nur bei bestandenem check übernommen. Fest vorgegebene Schrittfrequenz, Schrittlänge und einzelne Schritte bleiben erhalten.
+Der neue Entwurf [blind-059b.rig](blind-059b.rig) erzeugt auf 0e9b367 in Playful Sprünge von 24° und 22° bei 0,47 s und 0,90 s. Jetzt werden bei gleicher Gangdauer von 1,35 s zwei statt drei Schritte je Bein gewählt. Ebenso besteht der unveränderte Erstentwurf des ersten Blindtests. Ein neuer Gang wird nur bei bestandenem check übernommen. Fest vorgegebene Schrittfrequenz, Schrittlänge und einzelne Schritte bleiben erhalten.
 
 Bei einer Zeitreparatur folgt ein exakt passendes Berührungsfenster der benannten Zielpose und ihrer Haltezeit. Für absolute Zeitvorgaben dient z. B. `expect head.tip touches Fruit 1.85-2.15 fixed`. Ein neuer MISS verhindert die Übernahme der Reparatur.
 
@@ -33,7 +33,7 @@ Für .top wird die sichtbare Haut am letzten Kettenglied gegen die Oberseite des
 
 Keine der geprüften Hautproben lag im Objekt. Die Reserve von etwa 1 mm vermeidet Eindringen nach der GLB-Kompression. Das ist eine Stichprobenmessung, keine Garantie exakten Kontakts zwischen den Frames. Bei mehr als 6000 Dreiecken dient die Oberkante der Bounding Box als Näherung. Die Stilwirkung wurde nicht unabhängig bewertet.
 
-Alle 503 Tests bestanden, darunter vier neue Tests. Die Prüfausgaben für pick_up.rig, cat.rig, dog.rig und horse.rig waren mit 6c7e6d1 identisch.
+Alle 503 Tests bestanden, darunter vier neue Tests. Die Prüfausgaben für pick_up.rig, cat.rig, dog.rig und horse.rig waren mit 0e9b367 identisch.
 
 ## Reproduktion in PowerShell
 

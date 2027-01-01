@@ -1,6 +1,6 @@
 # AnimScribe 0.59 · Wiederholung mit anatomischer Guide-Auswahl
 
-Stand 1846990 gegenüber 95057f2. 9 von 10 Aufgaben ohne Änderung nach dem ersten Entwurf, zuvor 6. Acht Aufgaben in höchstens fünf Schritten, zuvor vier. Alle elf Clips nach erneutem Öffnen ohne technische Befunde. Die Messung betrifft den Arbeitsablauf. Es gab keine visuelle Jury.
+Stand 59e82b2 gegenüber cf89110. 9 von 10 Aufgaben ohne Änderung nach dem ersten Entwurf, zuvor 6. Acht Aufgaben in höchstens fünf Schritten, zuvor vier. Alle elf Clips nach erneutem Öffnen ohne technische Befunde. Die Messung betrifft den Arbeitsablauf. Es gab keine visuelle Jury.
 
 Zehn neue Agenten ohne geerbten Verlauf, je ein separater Ordner mit einer per SHA-256 abgeglichenen model.glb. Dieselben Aufträge wie zuvor. Erlaubt waren die AnimScribe-CLI ab guide und der eigene Ordner. Die Agenten kannten den Zielwert nicht. **Die Aufgaben waren bei der Entwicklung bekannt.** Die Vorlagen enthalten passende Bewegungsbeispiele, teilweise sehr nah am Auftrag. Ein Lauf pro Fall erlaubt keine Aussage zur Erfolgsquote bei neuen Körpern oder anderen Aufträgen.
 
