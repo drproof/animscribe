@@ -11,7 +11,7 @@ const line = (f, c) => [f.p[c.j], add(f.p[c.j], qrot(f.W[c.j], sub(c.end, c.a)))
 
 // Glieder zweier Ketten am selben Knochen: wie tief sie in jedem Bild über die Ruhelage hinaus ineinander stecken, und wie viel davon zu viel
 // ist. Kapseln sind grob: Weniger als die halbe Dicke des dünneren Glieds zählt nicht. free: nur Glieder, die sich in Ruhe nicht berühren
-export function sunk(B, frames, a, z, free = false) {
+export function sunk(B, frames, a, z, free = false, plan = false) {
   const out = frames.map(() => ({ d: 0, over: -Infinity }));
   if (a === z || B.J[a.joints[0]].parent !== B.J[z.joints[0]].parent) return out;
   const C = capsules(B),
@@ -23,8 +23,12 @@ export function sunk(B, frames, a, z, free = false) {
       const was = deep(rest, x, y),
         // Weiter außen zählt, was auch `check` als HIT meldet
         far = free && !kin(B.J, x.j, y.j),
-        least = Math.max((far ? 0.33 : 0.5) * Math.min(x.r, y.r), (far ? 0.0075 : 0.02) * B.size);
-      if (free && was > 0) continue;
+        // The checker tolerates capsule error. Plan for actual separation instead,
+        // without requesting more space than the skeleton has at rest.
+        least = plan
+          ? -Math.min(0.002, 0.04 * Math.min(x.r, y.r), Math.max(0, -was))
+          : Math.max((far ? 0.33 : 0.5) * Math.min(x.r, y.r), (far ? 0.0075 : 0.02) * B.size);
+      if (free && was > 0 && !plan) continue;
       frames.forEach((f, i) => {
         const d = deep(f, x, y) - Math.max(0, was);
         if (d - least > out[i].over) out[i] = { d, over: d - least };
@@ -45,7 +49,7 @@ function tight(B, S) {
     if (legs.has(a))
       for (const z of all)
         if (!legs.has(z))
-          sunk(B, S.frames, a, z, true).forEach((q, i) => {
+          sunk(B, S.frames, a, z, true, true).forEach((q, i) => {
             over[i] = Math.max(over[i], q.over);
             if (q.over > worst.over) Object.assign(worst, { over: q.over, i, a, z });
           });
