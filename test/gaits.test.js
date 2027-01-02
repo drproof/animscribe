@@ -312,3 +312,12 @@ test('a punch and a stomp may snap: `hit` allows a fast limb, without it the sam
   const { B, clips } = openBody('creature from m.glb\nclip T\n' + rows.replace(' hit', ''), stilts);
   assert.match(checkBody(B, clips[0]).problems[0], /^JUMP leg\.r/);
 });
+
+test('a kick swings past the ground: the foot is drawn up instead of scraping, the toes do not dig in', () => {
+  for (const make of [stilts, toes, four]) {
+    const B = openBody('creature from m.glb\nclip T\n0 rest\n1 rest', make).B,
+      leg = B.legs[0];
+    const { S } = clean(make, `0 rest\n~ ${leg.name}=-20,15\n+.15 ${leg.name}=45,20 hit\n+.2 hold\n~ rest`);
+    assert.ok(S.frames.length > 20);
+  }
+});

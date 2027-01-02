@@ -2533,7 +2533,16 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (own > 0.01 && B.lies) {
       const e = c.joints.at(-1),
         now = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));
-      if (now[1] < c.foot[1] - 1e-4) bendTo(J, { ...c, tip: c.foot }, f, [now[0], c.foot[1], now[2]]);
+      const h = Math.max(0, now[1] - c.foot[1]),
+        high = c.foot[1] + h + (x.brush > 1e-4 ? own * x.brush * Math.exp(-h / (2.5 * x.most)) : 0);
+      if (now[1] < high - 1e-4) bendTo(J, { ...c, tip: c.foot }, f, [now[0], high, now[2]]);
+      // Hinter dem Körper zeigen die Zehen nach unten: Das Bein zieht sie so weit an, dass sie nicht in den Boden stechen
+      for (let n = 0; n < 2 && R.paw; n++) {
+        const low = rimOf(c).reduce((m, v) => Math.min(m, f.p[e][1] + qrot(f.W[e], v)[1]), Infinity),
+          at = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));
+        if (low > B.floor - 1e-4) break;
+        bendTo(J, { ...c, tip: c.foot }, f, [at[0], at[1] + B.floor - low, at[2]]);
+      }
     }
     again(f, c.joints.at(-1));
   };
@@ -2718,6 +2727,22 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         return rise(p, q, w, arcs.get(c));
       };
+    // Schwingt ein Bein in seiner eigenen Haltung schnell am Boden vorbei, etwa beim Tritt, zieht es den Fuß an, statt zu schleifen
+    const brush = new Map();
+    for (const c of B.legs) {
+      if (!chan[c.name] || !B.lies) continue;
+      const e = c.joints.at(-1),
+        at = frames.map(f => add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)))),
+        fast = at.map((p, i) => {
+          const [a, b] = [at[Math.max(0, i - 1)], at[Math.min(N, i + 1)]];
+          return smooth(
+            clamp((Math.hypot(b[0] - a[0], b[2] - a[2]) * N) / dur / 2 / (1.2 * Math.sqrt(c.len)), 0, 1),
+          );
+        }),
+        half = Math.round(0.06 * FPS);
+      const most = Math.max(0.06 * c.len, 0.016 * size);
+      brush.set(c, { most, L: evened(widen(fast, half, loop), half, loop).map(v => v * most) });
+    }
     frames.forEach((f, i) => {
       if (soft[i] > 1e-5) f.p = f.p.map(q => sub(q, [0, soft[i], 0]));
       f.low = soft[i];
@@ -2764,6 +2789,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           continue;
         }
         x.own = own;
+        [x.brush, x.most] = [brush.get(c)?.L[i] ?? 0, brush.get(c)?.most];
         x.soft = smooth(clamp((soon[i] - 0.02 * B.tall) / (0.1 * B.tall), 0, 1));
         stand(f, x);
       }
