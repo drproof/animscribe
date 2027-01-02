@@ -47,3 +47,12 @@ test('a stroke keeps its own places: no row of it is replaced by the name of the
   );
   assert.doesNotMatch(r.text, /arm\.r\.to=Kapsel/);
 });
+
+test('a stroke that ends out of reach: the body comes nearer, and the dome is stroked from foot to foot', () => {
+  const src =
+      'creature from model.glb\nclip T auto\nposes\n0 rest\n1.2 head.to=0,4,24\n4 head.to=0,4,92\n4.5 hold\n' +
+      'expect head.tip touches Kuppel 0.3cm 1.2-4.5\nexpect legs planted',
+    f = fixBody(src, () => models[1]);
+  assert.match(f.src, /4 head\.to=0,4,92 body=0,-8,8/);
+  assert.deepEqual(f.reports[0].problems, []);
+});

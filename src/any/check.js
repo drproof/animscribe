@@ -981,7 +981,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
       : '';
   };
   const ok = q => q.d <= lim && q.deep <= most,
-    aim = () => onto(B, S, who, what, S.times[best.i], best.deep > most || !!span),
+    aim = () => onto(B, S, who, what, S.times[best.i], best.deep > most || !!span, best.deep > most),
     said = q => (q.deep > most ? `${cm(q.deep)} deep inside` : `${cm(q.d)} away`),
     fine = q => `${cm(q.d)}${q.deep > 0.004 * B.size ? `, ${cm(q.deep)} deep inside` : ''}`;
   if (long) {
@@ -1008,10 +1008,11 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     return result;
   };
   if (span && !one) {
-    const bad = V.find(q => !ok(q));
+    const off = V.filter(q => !ok(q)),
+      bad = off.length && off.reduce((a, q) => (q.d + q.deep > a.d + a.deep ? q : a));
     return bad
       ? fail(
-          `${said(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))} at ${at(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))}${ok(best) ? `, it touches at ${at(best)}` : aim()}`,
+          `${said(bad)} at ${at(bad)}${ok(best) ? `, it touches at ${at(best)}` : ''}${onto(B, S, who, what, S.times[(ok(best) ? bad : best).i], true, bad.deep > most)}`,
         )
       : contactResult(worst, `${fine(worst)} at most${hint(worst)}`);
   }

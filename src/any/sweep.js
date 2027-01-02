@@ -180,6 +180,8 @@ export function sweep(B, clip, c, L, to, io) {
         half,
         v => (len(v) > 1e-6 ? norm(v) : up),
       );
+    // So tief darf das Glied hinter der Spitze die Fläche streifen, knapp unter dem, was `check` an einer Kante als Treffer zählt
+    const graze = Math.min(0.0028, 0.0015 * B.size + 0.0004);
     let off = 0.5 * io.thick;
     s.led = path.map(({ q }, k) => {
       const i = s.i0 + k,
@@ -199,7 +201,7 @@ export function sweep(B, clip, c, L, to, io) {
         gap = g[0];
         // The tip lies on. Where the limb behind it is in the way, first the tip gives a little, then the limb.
         // A limb that is far inside stays there, and `check` says so, instead of losing the contact as well
-        const limb = Math.max(Math.min(AIM - g[1], EASY - g[0]), -0.0015 * B.size - g[1]),
+        const limb = Math.max(Math.min(AIM - g[1], EASY - g[0]), -graze - g[1]),
           by = Math.max(AIM - g[0], io.stiff ? -Infinity : Math.min(limb, 0.01 * B.size - g[0]));
         if (Math.abs(by) < 0.0003) break;
         if (by > 0) low = off;

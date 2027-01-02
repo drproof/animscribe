@@ -10,8 +10,8 @@ const peak = a => Math.max(...a);
 const width = a => peak(a) - Math.min(...a);
 
 // The edit that leads a tip onto a thing it misses, in the row nearest to where it comes closest.
-// alone: not where the rows around it place the same tip as well, there it strokes along something
-export function onto(B, S, who, what, t, alone = false) {
+// alone: not where the rows around it place the same tip as well, there it strokes along something. inIt: it is too deep, not too far
+export function onto(B, S, who, what, t, alone = false, inIt = false) {
   const key = who.replace(/\.tip$/, ''),
     c = B.chains[key] ?? B.chains[B.alias[key]];
   if (!c || c.ground || !B.things[what]) return '';
@@ -19,11 +19,21 @@ export function onto(B, S, who, what, t, alone = false) {
     r = (S.rows ?? [])
       .filter(r => r.ln && !r.hold && names.some(k => r.v?.[k]))
       .reduce((a, b) => (a && Math.abs(a.t - t) <= Math.abs(b.t - t) ? a : b), null);
-  if (!r || r.on?.some(o => o.k === c.name + '.to' && o.v.replace(/\.top$/, '') === what)) return '';
-  if (alone) {
-    const L = S.rows.filter(r => !r.hold),
-      k = L.indexOf(r);
-    if ([L[k - 1], L[k + 1]].some(q => q?.v?.[c.name + '.to'])) return '';
+  if (!r) return '';
+  // Already sent there, by name or by its own places along it, and still short: the body comes nearer
+  const sent = r.on?.some(o => o.k === c.name + '.to' && o.v.replace(/\.top$/, '') === what),
+    L = S.rows.filter(r => !r.hold),
+    k = L.indexOf(r),
+    stroke = alone && [L[k - 1], L[k + 1]].some(q => q?.v?.[c.name + '.to']);
+  if (sent || stroke) {
+    if (inIt || !r.v[c.name + '.to']) return '';
+    const f = S.frames[Math.max(0, S.times.findIndex(x => x >= t - 1e-6))],
+      tip = add(f.p[c.joints.at(-1)], qrot(f.W[c.joints.at(-1)], sub(c.tip, B.J[c.joints.at(-1)].rest))),
+      d = qrot(qinv(f.G?.q ?? [0, 0, 0, 1]), sub(nearest(B.things[what], toRest(B.things[what], f, tip)), f.p[c.joints[0]])),
+      flat = Math.hypot(d[0], d[2]),
+      by = 5 * B.size;
+    if (!B.legs.length || B.rigid || r.v.body || flat < 1e-3) return '';
+    return ` -> \`body=${[(by * dot(d, B.left)) / flat, d[1] < 0 ? -by : 0, (by * dot(d, B.fwd)) / flat].map(Math.round).map(v => v || 0).join(',')}\` in row ${+r.t.toFixed(2)}`;
   }
   return ` -> \`${key}.to=${what}\` in row ${+r.t.toFixed(2)}`;
 }
@@ -97,7 +107,7 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       for (const q of samples) {
         if (!Number.isFinite(q.d)) return fail('missing surface samples for ' + from);
         if (q.deep > 0.003)
-          return fail(`${from} enters ${to} by ${fine(q.deep)} at ${at(q.i)}${onto(B, S, from, to, T[q.i], true)}`);
+          return fail(`${from} enters ${to} by ${fine(q.deep)} at ${at(q.i)}${onto(B, S, from, to, T[q.i], true, true)}`);
         const hit = q.d <= 0.003;
         if (hit && !active) starts.push(q.i);
         if (hit) active = true;
