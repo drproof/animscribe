@@ -171,3 +171,24 @@ test('wings: a `go fly` loop without a seam, a take-off with `flap wings`, and t
   }
   clean(bird, '0 rest\n.4 crouch:.5\n1.4 body=0,90 at=0,60\n3 body=0,90 at=0,300\nflap wings 40 .4-3');
 });
+
+test('six and eight legs close together: long feet keep their distance, forward, backward and turning', () => {
+  const many = (n, gap, foot) => () =>
+    body([
+      ['Huefte', null, [0, 0.4, -0.25], 0.05, [0, 0.4, -0.08], 0.05],
+      ['Bauch', 'Huefte', [0, 0.4, -0.08], 0.05, [0, 0.4, 0.08], 0.05],
+      ['Schulter', 'Bauch', [0, 0.4, 0.08], 0.05, [0, 0.4, 0.25], 0.05],
+      ...Array.from({ length: n }, (_, i) => gap * ((n - 1) / 2 - i)).flatMap((z, i) =>
+        both([
+          ['O' + i, 'Bauch', [0.04, 0.4, z], 0.02, [0.14, 0.18, z + 0.02], 0.016],
+          ['U' + i, `O${i}_`, [0.14, 0.18, z + 0.02], 0.016, [0.32, 0.012, z], 0.011],
+          ['F' + i, `U${i}_`, [0.32, 0.011, z], 0.011, [0.32, 0.011, z + foot], 0.009],
+        ]),
+      ),
+    ]);
+  for (const make of [many(4, 0.155, 0.135), many(3, 0.155, 0.08)]) {
+    for (const z of [70, -70]) clean(make, `0 rest\n~ at=0,${z}`);
+    clean(make, '0 rest\n~ face=90');
+    clean(make, 'go walk', 'clip T 2 loop');
+  }
+});

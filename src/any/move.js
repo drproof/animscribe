@@ -706,6 +706,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         .filter(d => d > 3 * size);
     return gap.length ? Math.min(...gap) / 100 : Infinity;
   }
+  // Wie dick die Beine sind, wo sie aneinander vorbeigehen: vom Knie abwärts
+  function fatOf(L) {
+    return (fatOf.most ??= Math.max(
+      ...L.map(c => {
+        const ends = [...c.joints.slice(1).map(j => J[j].rest), c.tip];
+        return Math.max(...c.joints.slice(1).map((j, k) => 2 * across(B, j, ends[k + 1])), 0);
+      }),
+    ));
+  }
   // So viel von einem Bein schwingt: Ein sehr langer Fuß, der flach aufliegt, macht den Schritt nicht länger
   function swings([c]) {
     const sole = soleOf([c]);
@@ -746,17 +755,21 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       fast = (far / T) ** 2 / (9.8 * Math.max(0.05, B.tall)) > 0.08,
       soft = L.some(c => c.kind === 'tentacle'),
       trot = style === 'trot' || run > 0 || (rows === 2 && fast && !clip.go),
-      // Reihen von Beinen kommen sich nicht in die Quere
-      // Im Schritt setzt der hintere Fuß dort auf, wo der vordere gerade noch steht: Da braucht es seine Länge als Abstand
-      room = Math.min(
-        // Wer rennt, steht kürzer: Da dürfen die Schritte weiter werden
-        (rows > 2 ? 0.8 : 0.85) * (1 + 0.5 * run) * apartRows(L),
-        rows === 2 && !trot && style !== 'hop'
-          ? Math.max(0.5 * apartRows(L), apartRows(L) - 1.2 * soleOf(L))
-          : Infinity,
-      ),
+      // Reihen von Beinen kommen sich nicht in die Quere. Wer rennt, steht kürzer: Da dürfen die Schritte weiter werden
+      gap = apartRows(L),
+      wide = (rows > 2 ? 0.8 : 0.85) * (1 + 0.5 * run) * gap,
       // Lange Füße dicht hintereinander: Nachbarn im Gegentakt träten sich auf die Fersen, darum gehen die einer Seite fast zusammen
-      close = rows > 1 && 2 * (0.92 * apartRows(L) - soleOf(L)) < 0.6 * room,
+      close = rows > 1 && 2 * (0.92 * gap - soleOf(L)) < 0.6 * wide,
+      // Im Schritt setzt der hintere Fuß dort auf, wo der vordere gerade noch steht: Da braucht es seine Länge als Abstand.
+      // Nachbarn im Gegentakt kommen sich beim Anlaufen fast um einen ganzen Schritt näher, dazwischen müssen Fuß und Bein Platz haben
+      room = Math.min(
+        wide,
+        rows === 2 && !trot && style !== 'hop'
+          ? Math.max(0.5 * gap, gap - 1.2 * soleOf(L))
+          : rows > 2 && !close && style !== 'hop'
+            ? Math.max(0.3 * gap, Math.min(1.3 * (0.95 * gap - soleOf(L)), gap - fatOf(L)))
+            : Infinity,
+      ),
       long = clip.go?.stride
         ? clip.go.stride / 100
         : Math.min(
@@ -794,19 +807,23 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                   ? 0.42
                   : clamp(0.3 * NB.pace, 0.28, 0.34);
     L.filter(c => c.ring !== undefined).forEach((c, k) => (c.ix = k));
-    const phase = c => {
+    const phase = (c, back) => {
       // Beim Hüpfen gehen alle zusammen, die hinteren einen Hauch später
       if (style === 'hop') return c.ring !== undefined ? 0 : 0.05 * c.row;
       if (c.ring !== undefined) return ((c.ix ?? 0) * (L.length % 2 ? 2 / L.length : 0.5)) % 1;
       const k = rows - 1 - c.row,
         side = c.side === 'r' ? 0.5 : 0;
       if (rows === 1) return side;
-      if (close) return c.side ? side + 0.1 * c.row : 0.25;
+      if (close) return c.side ? side + 0.1 * (back ? k : c.row) : 0.25;
       if (rows === 2) return (side + k * (trot ? 0.5 : 0.25)) % 1;
       // Sechs und mehr Beine: benachbarte wechseln sich ab, bei sehr vielen läuft eine Welle nach vorn
       return (side + k * (rows > 4 ? 0.22 : 0.5)) % 1;
     };
-    return { n, want, swing, phase, top, long };
+    // Gehen die Beine einer Seite kurz nacheinander, setzen sie so auf, dass ihr Abstand bleibt: Die hinteren kämen sonst zu weit vor
+    // Rückwärts, und im Drehen auf der Seite, die zurückgeht, fangen die hinteren an
+    const lag = (c, back) =>
+      close && style !== 'hop' && c.ring === undefined ? 0.1 * (back ? -1 : 1) * (c.row - (rows - 1) / 2) : 0;
+    return { n, want, swing, phase, top, long, lag, close };
   }
   // Wie lange ein Weg dauert, damit kein Bein hetzen muss
   function walkTime(way, turned = 0, aside = 0, run = style === 'run' ? 1 : 0) {
@@ -856,6 +873,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return Math.min(0.5 * B.tall, 0.85 * ((9.8 * t * t) / 8)) * clamp(NB.bounce, 0.7, 1.4);
   }
   // Wie sehr ein Fuß in einem Gang zur Seite geht oder sich dreht (w = 0 bis 1) und welche Seite dabei vorangeht
+  // Ob ein Bein auf diesem Weg rückwärts geht, gesehen von der Figur aus
+  function goesBack(c, m) {
+    let along = 0;
+    for (let k = 0; k < 16; k++) {
+      const [a, b] = [k, k + 1].map(q => ground(m.a + ((m.b - m.a) * q) / 16));
+      along += dot(sub(b.put(c.foot), a.put(c.foot)), qrot(a.q, F));
+    }
+    return along < 0;
+  }
   function sideways(c, m, never) {
     if (never || !c.side) return { w: 0 };
     let lat = 0,
@@ -956,7 +982,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       if (m.hop) continue;
       const T = m.b - m.a,
         g = gait(m.way + m.turn * D * reach, T, m.way, m.aside, m.turn, m.run),
-        { swing, phase, long } = g,
+        { swing, long } = g,
+        backs = new Map(L.map(c => [c, goesBack(c, m)])),
+        [phase, lag] = [g.phase, g.lag].map(f => c => f(c, backs.get(c))),
         n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
       if (style !== 'hop' && m.way < Math.min(0.12 * long, 0.04 * size) && m.turn < 6) {
@@ -971,11 +999,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           L.find(
             k => k !== c && k.row === c.row && k.side && c.side && k.side !== c.side && k.ring === undefined,
           ),
-        timed = c => {
+        swaps = c => {
           const k = mate(c),
             w = aside.get(c).w + (k ? aside.get(k).w : 0);
-          return k && w > 0 && (c.side === aside.get(c).lead) !== phase(c) < phase(k) ? phase(k) : phase(c);
+          return k && w > 0 && (c.side === aside.get(c).lead) !== phase(c) < phase(k);
         },
+        // Gehen die Beine einer Seite fast zusammen, tauschen alle Reihen oder keine
+        alone = g.close && !L.every(swaps),
+        timed = c => phase(!alone && swaps(c) ? mate(c) : c),
         ph = L.map(timed),
         first = Math.min(...ph),
         last = Math.max(...ph) - first,
@@ -989,11 +1020,11 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       L.forEach((c, i) => {
         const S = [],
           { w, lead: front } = aside.get(c),
-          shift = mate(c) ? w * 0.25 * P * (c.side === front ? 1 : -1) : 0;
+          shift = mate(c) && !alone ? w * 0.25 * P * (c.side === front ? 1 : -1) : 0;
         for (let k = 0; k < n; k++) {
           const a = m.a + P * (k + ph[i] - first + lead),
             b = a + P * swing,
-            when = k === n - 1 ? m.b : Math.min(m.b, b + (P * (1 - swing)) / 2 + shift);
+            when = k === n - 1 ? m.b : Math.min(m.b, b + P * ((1 - swing) / 2 - lag(c)) + shift);
           S.push({ a, b, up: null, to: ground(when).put(c.foot), q: qaxis(Y, turn(when)) });
         }
         // Winzige Schritte tippeln nur. Der Fuß wartet, bis sich ein Schritt lohnt: beim Anlaufen, beim Auslaufen und innen in einer Kurve.
@@ -1107,12 +1138,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         // Der Boden läuft unter ihr durch
         const x = (((t / belt.P - belt.phase(c)) % 1) + 1) % 1,
           half = 0.5 * belt.long * (1 - belt.swing),
+          back = belt.lag(c) * belt.long,
           swings = x < belt.swing,
           u = swings ? x / belt.swing : 0,
           // Bis er frei ist und sobald er wieder aufsetzt, geht er mit dem Boden mit, auch im Schwung
           z = swings
-            ? belt.long * (swung(u, c, lift(c)) - belt.swing * u) - half
-            : half * (1 - (2 * (x - belt.swing)) / (1 - belt.swing)),
+            ? belt.long * (swung(u, c, lift(c)) - belt.swing * u) - half - back
+            : half * (1 - (2 * (x - belt.swing)) / (1 - belt.swing)) - back,
           air = swings ? high1(u) : 0;
         return {
           p: add(add(c.foot, mul(F, z)), mul(Y, lift(c) * air)),
