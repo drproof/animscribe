@@ -2002,12 +2002,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             used[j] += go;
             return l > go ? mul(v, go / Math.max(l, 1e-9)) : v;
           }),
-          big = j => around(near, j, r, r).reduce((a, v) => (len(v) > len(a) ? v : a), [0, 0, 0]);
+          big = j => around(near, j, r, r).reduce((a, v) => (len(v) > len(a) ? v : a), [0, 0, 0]),
+          // Am Anfang und Ende steht er wie geschrieben. Braucht das Bein den Platz auch dort noch, bleibt er stehen, statt zurückzuzucken
+          calls = [0, N].map(i => len(pull[i]) > 1e-3 * size),
+          ends = i => (calls[+(i > N / 2)] ? 1 : edge0(times[i]));
         frames.forEach((f, i) => {
           // Erst auf den größten Wert der Umgebung, dann weich
           const v = mul(
             bell(i, r, j => (peak[j] ??= big(j)), [0, 0, 0], add, mul),
-            edge0(times[i]),
+            ends(i),
           );
           if (len(v) < 1e-6) return;
           gone[i] = add(gone[i], v);

@@ -111,3 +111,11 @@ test('a tentacle stroking over a dome bows aside at the near rim instead of pass
   const deep = [...q.r.text.matchAll(/HIT head\/Kuppel.*?deepest ([\d.]+)cm/g)].map(m => +m[1]);
   assert.ok(deep.every(d => d < 3), 'deepest ' + deep);
 });
+
+test('a body that makes room for a leg stays where it is at the end of the clip instead of twitching back', () => {
+  const { B, S } = run(models[1], 'clip Turn auto\nposes\n0 rest\n1 head=30,50\n1.4 hold'),
+    at = t => S.frames[Math.round(t * 60)].p[B.body],
+    way = [1.2, 1.25, 1.3, 1.35, 1.4].map(t => Math.hypot(...at(t).map((v, k) => v - at(1.15)[k])));
+  // Vorher 1,9 cm in der letzten Zehntelsekunde
+  assert.ok(Math.max(...way) < 0.005, 'moves ' + way.map(v => (100 * v).toFixed(1)));
+});
