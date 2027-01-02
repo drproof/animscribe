@@ -1,0 +1,19 @@
+creature from model.glb
+clip Welle auto
+poses
+0 rest
+0.18 fin1.l=10,0 fin2.l=0,0 fin3.l=0,0 head=0,0 arm1.r=0,0 arm2.r=0,0 arm3.r=0,0
+0.36 fin1.l=26,0 fin2.l=10,0 fin3.l=0,0 head=0,0 arm1.r=0,0 arm2.r=0,0 arm3.r=0,0
+0.54 fin1.l=15,0 fin2.l=26,0 fin3.l=10,0 head=0,0 arm1.r=0,0 arm2.r=0,0 arm3.r=0,0
+0.72 fin1.l=-4,0 fin2.l=15,0 fin3.l=26,0 head=10,0 arm1.r=0,0 arm2.r=0,0 arm3.r=0,0
+0.90 fin1.l=-2,0 fin2.l=-4,0 fin3.l=15,0 head=26,0 arm1.r=10,0 arm2.r=0,0 arm3.r=0,0
+1.08 fin1.l=0,0 fin2.l=-2,0 fin3.l=-4,0 head=15,0 arm1.r=26,0 arm2.r=10,0 arm3.r=0,0
+1.26 fin1.l=0,0 fin2.l=0,0 fin3.l=-2,0 head=-4,0 arm1.r=15,0 arm2.r=26,0 arm3.r=10,0
+1.44 fin1.l=0,0 fin2.l=0,0 fin3.l=0,0 head=-2,0 arm1.r=-4,0 arm2.r=15,0 arm3.r=26,0
+1.62 fin1.l=0,0 fin2.l=0,0 fin3.l=0,0 head=0,0 arm1.r=-2,0 arm2.r=-4,0 arm3.r=15,0
+1.80 fin1.l=0,0 fin2.l=0,0 fin3.l=0,0 head=0,0 arm1.r=0,0 arm2.r=-2,0 arm3.r=-4,0
+1.98 fin1.l=0,0 fin2.l=0,0 fin3.l=0,0 head=0,0 arm1.r=0,0 arm2.r=0,0 arm3.r=-2,0
+2.16 fin1.l=0,0 fin2.l=0,0 fin3.l=0,0 head=0,0 arm1.r=0,0 arm2.r=0,0 arm3.r=0,0
+2.6 hold
+expect motion wave fin1.l fin2.l fin3.l head arm1.r arm2.r arm3.r
+expect figure still last .3

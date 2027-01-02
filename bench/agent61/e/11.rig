@@ -1,0 +1,19 @@
+creature from model.glb
+kind head2 leg
+nature body organic calm
+clip Bloom auto
+poses
+0 rest
+1.15 head1.to=0,62,70 arm1.l.to=67,62,22 arm1.r.to=-67,62,22 arm2.l.to=41,62,-57 arm2.r.to=-41,62,-57
+1.4 hold
+2.45 rest
+2.7 hold
+3.85 head1.to=0,62,70 arm1.l.to=67,62,22 arm1.r.to=-67,62,22 arm2.l.to=41,62,-57 arm2.r.to=-41,62,-57
+4.1 hold
+5.15 rest
+5.45 hold
+expect legs planted
+expect motion excursion head1 35
+expect motion excursion arm1.l 35
+expect motion excursion arm2.l 35
+expect motion return head1 4

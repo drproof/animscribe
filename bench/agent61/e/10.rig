@@ -1,0 +1,22 @@
+creature from model.glb
+clip Schlaege auto
+nature body mech
+poses
+0 rest
+0.45 head.to=Klangplatte.top
+0.53 hold
+1 rest
+1.45 arm.lr.to=Klangplatte.top
+1.53 hold
+2 rest
+2.4 hold
+expect head.tip touches Klangplatte 0.45-0.53
+expect arm.l.tip touches Klangplatte 1.45-1.53
+expect arm.r.tip touches Klangplatte 1.45-1.53
+expect motion taps head.tip Klangplatte 1
+expect motion taps arm.l.tip Klangplatte 1
+expect motion taps arm.r.tip Klangplatte 1
+expect motion return head 4
+expect motion return arm.l 4
+expect motion return arm.r 4
+expect figure still last .3

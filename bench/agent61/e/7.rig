@@ -1,0 +1,20 @@
+creature from model.glb
+clip Nicken auto
+poses
+0 rest
+.16 hold
+.47 arm.r.to=-19,106,0
+.86 rest
+1.01 hold
+1.35 arm.l.to=19,105,0
+1.77 rest
+1.93 hold
+2.22 arm.r.to=-18,109,0
+2.56 rest
+2.72 hold
+3.02 arm.l.to=18,108,0
+3.4 rest
+3.8 hold
+expect motion excursion arm.r 10
+expect motion excursion arm.l 10
+expect figure still last .3

@@ -1,0 +1,14 @@
+creature from model.glb
+clip Bloom auto
+poses
+0 rest
+1.6 head.to=0,148,11 wing.l.to=10.46,148,3.4 wing.r.to=-10.46,148,3.4 arm.l.to=6.47,148,-8.9 arm.r.to=-6.47,148,-8.9
+2.2 hold
+6 rest
+6.5 hold
+expect motion excursion head 40
+expect motion excursion wing.l 40
+expect motion excursion wing.r 40
+expect motion excursion arm.l 40
+expect motion excursion arm.r 40
+expect motion return head 3

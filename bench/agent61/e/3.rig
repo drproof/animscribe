@@ -1,0 +1,22 @@
+creature from model.glb
+clip Streichen auto
+poses
+0 rest
+0.65 head.to=-26,62,82
+1 head.to=-24,57.85,82
+1.25 head.to=-22,59,82
+1.55 head.to=-19,59.5,82
+1.85 head.to=-16,59,82
+2.1 head.to=-14,57.85,82
+2.5 head.to=-7,64,83
+2.9 head.to=4,65,84
+3.3 head.to=11,59.2,85
+3.7 head.to=15,61.9,85
+4.2 head.to=20,62.9,85
+4.7 head.to=25,62.5,85
+5.15 head.to=28,61.45,85
+5.55 head.to=34,63,82
+6.5 rest
+expect head.tip touches Klein 1-2.1
+expect head.tip touches Gross 3.3-5.15
+expect motion sequence head.tip Klein Gross
