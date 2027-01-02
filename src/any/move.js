@@ -1960,6 +1960,43 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       a = b;
     }
   }
+  // Das untere Ende eines Beins, vom letzten Gelenk aus
+  const rims = new Map(),
+    rimOf = c => {
+      if (!rims.has(c)) {
+        const e = J[c.joints.at(-1)],
+          all = e.skin.map(([m, n]) => B.meshes[m].pos[n]).filter(p => p[1] < B.floor + 0.1 * c.len),
+          some = all.filter((_, n) => n % Math.ceil(all.length / 40) === 0);
+        // Eine Kufe liegt der Länge nach auf und steht nie auf einem Rand
+        rims.set(c, soleOf([c]) > 0.3 * c.len ? [] : some.map(p => sub(p, e.rest)));
+      }
+      return rims.get(c);
+    };
+  // Ein Bein mit dem Fuß an seinen Platz stellen
+  const stand = (f, x) => {
+    const { c, goal, own } = x,
+      R = reach.get(c);
+    f.old = [...f.W];
+    R.solve(f, goal, x, own);
+    // Ein dickes Bein ohne Fußknochen steht schräg auf seinem Rand, nicht mit der Mitte: Sonst sänke der Rand in den Boden
+    if (!R.paw && B.lies && own < 0.01) {
+      const e = c.joints.at(-1),
+        may = 0.7 * Math.min(0.01 * size, 0.03 * c.len);
+      for (let n = 0, up = 0; n < 3; n++) {
+        const low = rimOf(c).reduce((m, v) => Math.min(m, f.p[e][1] + qrot(f.W[e], v)[1]), Infinity),
+          lack = B.floor - may - low;
+        if (!(lack > 1e-4)) break;
+        up += lack;
+        R.solve(f, add(goal, mul(Y, up)), x, own);
+      }
+    }
+    if (own > 0.01 && B.lies) {
+      const e = c.joints.at(-1),
+        now = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));
+      if (now[1] < c.foot[1] - 1e-4) bendTo(J, { ...c, tip: c.foot }, f, [now[0], c.foot[1], now[2]]);
+    }
+    again(f, c.joints.at(-1));
+  };
   if (B.legs.length) {
     // Steigt der Körper gleich über die Beine hinaus? Dann lösen sie sich schon vorher weich
     const near = Math.round(0.22 * FPS),
@@ -2113,18 +2150,6 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         return rise(p, q, w, arcs.get(c));
       };
-    // Das untere Ende eines Beins, vom letzten Gelenk aus
-    const rims = new Map(),
-      rimOf = c => {
-        if (!rims.has(c)) {
-          const e = J[c.joints.at(-1)],
-            all = e.skin.map(([m, n]) => B.meshes[m].pos[n]).filter(p => p[1] < B.floor + 0.1 * c.len),
-            some = all.filter((_, n) => n % Math.ceil(all.length / 40) === 0);
-          // Eine Kufe liegt der Länge nach auf und steht nie auf einem Rand
-          rims.set(c, soleOf([c]) > 0.3 * c.len ? [] : some.map(p => sub(p, e.rest)));
-        }
-        return rims.get(c);
-      };
     frames.forEach((f, i) => {
       if (soft[i] > 1e-5) f.p = f.p.map(q => sub(q, [0, soft[i], 0]));
       f.low = soft[i];
@@ -2172,26 +2197,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         x.own = own;
         x.soft = smooth(clamp((soon[i] - 0.02 * B.tall) / (0.1 * B.tall), 0, 1));
-        f.old = [...f.W];
-        R.solve(f, goal, x, own);
-        // Ein dickes Bein ohne Fußknochen steht schräg auf seinem Rand, nicht mit der Mitte: Sonst sänke der Rand in den Boden
-        if (!R.paw && B.lies && own < 0.01) {
-          const e = c.joints.at(-1),
-            may = 0.7 * Math.min(0.01 * size, 0.03 * c.len);
-          for (let n = 0, up = 0; n < 3; n++) {
-            const low = rimOf(c).reduce((m, v) => Math.min(m, f.p[e][1] + qrot(f.W[e], v)[1]), Infinity),
-              lack = B.floor - may - low;
-            if (!(lack > 1e-4)) break;
-            up += lack;
-            R.solve(f, add(goal, mul(Y, up)), x, own);
-          }
-        }
-        if (own > 0.01 && B.lies) {
-          const e = c.joints.at(-1),
-            now = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));
-          if (now[1] < c.foot[1] - 1e-4) bendTo(J, { ...c, tip: c.foot }, f, [now[0], c.foot[1], now[2]]);
-        }
-        again(f, c.joints.at(-1));
+        stand(f, x);
       }
     });
   }
@@ -2209,22 +2215,56 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
       };
     if (!tip && !to) continue;
-    if (tip) frames.forEach(bump);
-    if (!to) continue;
-    const before = frames.map(f => ({ W: [...f.W], p: [...f.p], ends: f.ends && [...f.ends], old: f.old })),
+    // Hängen Beine an der Kette, die greift, bleiben ihre Füße trotzdem stehen
+    const carried = new Set(B.legs.filter(l => c.joints.includes(l.base) && !reach.get(l).soft)),
+      keep = () => {
+        if (carried.size)
+          for (const f of frames) for (const x of f.feet ?? []) if (carried.has(x.c) && x.goal) stand(f, x);
+      };
+    const go = () => {
+        if (tip) frames.forEach(bump);
+        if (to) lead(c, to);
+        keep();
+      },
+      start = carried.size ? snapshot() : null;
+    go();
+    if (!start) continue;
+    // Hebt der Weg dorthin die Schultern höher, als die Beine reichen, geht der Körper so weit hinunter, statt die Füße abzuheben
+    const lack = frames.map(f =>
+      Math.max(0, ...(f.feet ?? []).filter(x => x.on && !x.own && carried.has(x.c)).map(x => x.miss ?? 0)),
+    );
+    if (Math.max(...lack) < 0.003 * size) continue;
+    const half = Math.round(0.12 * FPS),
+      sag = evened(widen(lack, half, loop), half, loop).map(v => Math.min(1.1 * v, 0.2 * B.tall));
+    start();
+    rolls.delete(c);
+    steeps.delete(c);
+    frames.forEach((f, i) => {
+      if (sag[i] < 1e-5) return;
+      f.p = f.p.map(q => sub(q, [0, sag[i], 0]));
+      f.low = (f.low ?? 0) + sag[i];
+      for (const x of f.feet ?? []) if (x.goal && !reach.get(x.c).soft) stand(f, x);
+    });
+    go();
+  }
+  // Alle Bilder, wie sie jetzt sind. Der Aufruf stellt sie wieder her
+  function snapshot() {
+    const kept = frames.map(f => ({ W: [...f.W], p: [...f.p], ends: f.ends && [...f.ends], old: f.old }));
+    return () =>
+      frames.forEach((f, i) => {
+        const k = kept[i];
+        [f.W, f.p, f.ends, f.old] = [[...k.W], [...k.p], k.ends && [...k.ends], k.old];
+      });
+  }
+  // Die Spitze an ihren Ort, und der Arm dahinter um die Dinge herum
+  function lead(c, to) {
+    const back = snapshot(),
       near = c.joints.length > 2 && !B.rigid ? Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size) : [];
     const bad = led => buried(B, c, near, frames, tipOf) + (led ?? []).reduce((n, s) => n + s.gave, 0),
       first = play(c, to);
-    if (!near.length) continue;
+    if (!near.length) return;
     const was = bad(first);
-    if (was < 1e-3) continue;
-    const back = () =>
-        frames.forEach((f, i) => {
-          f.W = [...before[i].W];
-          f.p = [...before[i].p];
-          f.ends = before[i].ends && [...before[i].ends];
-          f.old = before[i].old;
-        });
+    if (was < 1e-3) return;
     // Erst der Arm, der nirgends nachgibt, zeigt, wo er ausweichen muss
     const deepOf = () => {
         back();

@@ -131,3 +131,14 @@ test('a thick leg without a foot bone stands on its rim when it leans, not with 
   const { r } = run(models[1], 'clip Walk auto\nposes\n0 rest\n~ at=0,120');
   assert.doesNotMatch(r.text, /FLOOR|SLIDE/);
 });
+
+test('a trunk that bends down to a thing leaves the front feet where they stand', () => {
+  for (const at of ['', '.top']) {
+    const { r } = run(
+      ibex,
+      `clip Sniff auto\nposes\n0 rest\n1.2 spine.to=Quader${at}\n1.6 hold\n2.8 rest\n3.2 hold\n` +
+        'expect motion touch spine.tip Quader\nexpect legs planted',
+    );
+    assert.deepEqual(r.problems, []);
+  }
+});
