@@ -1147,8 +1147,20 @@ function answer(B, S, e, P, floor) {
     if (x === 'any') return fail('use LEG planted [T-T] inside the clip');
     const indices = window ? frames(window) : frames(null);
     if (!indices.length) return fail('no samples in planted window');
-    const L = indices.map(i => P[i][ids.at(-1)].reduce((a, p) => (p[1] < a[1] ? p : a), P[i][ids.at(-1)][0])),
-      d = Math.max(...L.map(p => dist(p, L[0])));
+    // Float32 can swap the lowest two corners of a flat sole. Follow every
+    // initially supporting vertex, and still flag a real change of support.
+    const soles = indices.map(i => P[i][ids.at(-1)]),
+      low = soles.map(s => s.reduce((y, p) => Math.min(y, p[1]), Infinity)),
+      eps = 1e-6 * B.size,
+      anchors = soles[0].map((p, k) => k).filter(k => soles[0][k][1] <= low[0] + eps);
+    let d = 0;
+    for (const [i, sole] of soles.entries()) {
+      for (const k of anchors) d = Math.max(d, dist(sole[k], soles[0][k]));
+      if (!anchors.some(k => sole[k][1] <= low[i] + eps)) {
+        const next = sole.find(p => p[1] === low[i]);
+        d = Math.max(d, Math.min(...anchors.map(k => dist(next, soles[0][k]))));
+      }
+    }
     return d < 0.02 * B.size ? good() : fail(`it moves ${cm(d)}`);
   }
   return fail(

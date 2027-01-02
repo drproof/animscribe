@@ -36,7 +36,7 @@ export function openBody(src, read, names = []) {
 export function solveClip(B, spec, c) {
   const S = planClip(B, spec, c);
   // Messbare Ziele gelten für die Datei, die man bekommt: Was erst nach dem Runden beim Export schiefgeht, steht gleich im Bericht
-  if (!c.expect.some(e => e.a[0] === 'motion')) return S;
+  if (!c.expect.some(e => e.a[0] === 'motion' || e.a[1] === 'planted')) return S;
   const before = reportOf(B, S);
   if (before.problems.length) {
     if (before.open) return S;
