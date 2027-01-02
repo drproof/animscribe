@@ -186,6 +186,8 @@ export function checkBody(B, S) {
           : 0;
       });
     touch.set(c, down);
+    // Liegt der Körper, rutscht kein Fuß, auch wenn das Bein sich noch legt
+    v.forEach((_, i) => S.frames[i].tipped > 0 && (v[i] = 0));
     for (const R of runs(v, x => x > 0.12 * Math.sqrt(size), 3)) {
       const way = v.slice(R.a, R.b + 1).reduce((a, x) => a + x * dt, 0);
       if (way > 0.03 * size) slid.push({ c, ...R, way });
@@ -439,7 +441,10 @@ export function checkBody(B, S) {
 
   // In der Luft, ohne zu fallen oder zu fliegen
   const flies = S.style === 'fly' || S.style === 'swim' || !B.lies,
-    air = feet.length ? T.map((_, i) => feet.every(c => !touch.get(c)[i])) : [];
+    // Wer umgefallen ist, liegt und steht nicht
+    air = feet.length
+      ? T.map((_, i) => !(S.frames[i].tipped > 0.5) && feet.every(c => !touch.get(c)[i]))
+      : [];
   if (feet.length && !flies)
     for (const R of runs(air, x => x, 1)) {
       const t = T[R.b] - T[R.a],

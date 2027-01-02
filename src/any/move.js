@@ -1764,6 +1764,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       feet = loads.map(c => ({ c, ...foot(c, t) }));
     let off = [(v[0] ?? 0) / 100, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100],
       rot = qmul(qmul(qaxis(Y, v[3] ?? 0), qaxis(X, v[4] ?? 0)), qaxis(F, v[5] ?? 0));
+    // Holt er zum Sinken aus, hebt er nicht ab: Die Beine stehen in Ruhe fast gestreckt
+    if (B.legs.length && B.lies && !(keyed.body ?? []).some(q => q.v?.[1] > 0))
+      off[1] = Math.min(off[1], 0.01 * B.tall);
     const y0 = off[1],
       walk = gaitOff(i);
     off[0] += walk[0];
@@ -1924,7 +1927,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       W[j.i] = j.parent >= 0 && W[j.parent] && !above.includes(j.parent) ? W[j.parent] : Wb;
       p[j.i] = add(mid, qrot(Wb, sub(j.rest, pivot)));
     });
-    return { W, p, feet, G, off, mid, Wb, yRaw: (v[1] ?? 0) / 100 };
+    return { W, p, feet, G, off, mid, Wb, yRaw: y0 };
   };
   const again = (f, from) => {
     for (const k of J[from].kids) {
@@ -2291,6 +2294,94 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       });
     }
   }
+  // Kippt der Rumpf um, lösen sich die Füße, und die Beine gehen mit ihm. Er fällt, bis etwas an ihm auf dem Boden liegt.
+  // Zur Seite kippt er früh. Nach vorn und hinten nur, wenn er dabei sinkt: Sonst verbeugt er sich oder bäumt sich auf
+  const ramp = (v, a, b) => smooth(clamp((v - a) / (b - a), 0, 1)),
+    falls = frames.map(f => {
+      if (!B.legs.length || !laid) return { w: 0, g: 0 };
+      const U = qrot(qinv(f.G.q), qrot(f.Wb, Y)),
+        A = Math.acos(clamp(U[1], -1, 1)) / D,
+        flat = Math.hypot(U[0], U[2]),
+        side = flat > 1e-6 ? ramp(Math.abs(dot(U, X)) / flat, 0.4, 0.8) : 0,
+        low = ramp(-f.yRaw / B.tall, 0.1, 0.35),
+        on = 1 - ramp(f.yRaw / B.tall, 0, 0.1),
+        // Nach hinten schießen die Füße vor, dafür brauchen sie mehr Zeit
+        back = dot(U, F) < 0 ? 15 : 0,
+        at = (a, b, c, d) =>
+          on * Math.max(ramp(A, 95, 115), mix1(low * ramp(A, c - back, d - back), ramp(A, a, b), side));
+      return { w: at(25, 55, 40, 70), g: at(50, 75, 60, 82) };
+    }),
+    topples = falls.some(x => x.w > 0);
+  // Eine waagrechte Richtung, die nicht von den Füßen weg zeigt
+  const toward = (v, way, l = len(v)) => {
+    if (!way) return v;
+    const a = dot(v, way);
+    return add(v, mul(way, Math.max(Math.abs(a), 0.5 * l) - a));
+  };
+  if (topples) {
+    const hull = hullOf(B),
+      thick = new Map(B.legs.map(c => [c, across(B, c.joints.at(-1), c.tip)])),
+      // Wie weit die Beine zur Seite ausladen, gemessen an ihrer Länge
+      sprawl = Math.max(
+        ...B.legs.map(c => {
+          const v = sub(c.foot, J[c.joints[0]].rest);
+          return len(v) * ramp(Math.abs(dot(v, X)) / (len(v) || 1), 0.3, 0.6);
+        }),
+      ),
+      // Auf Hüfte und Schulter liegt er auch
+      sides = all
+        .filter(c => c.joints.length > 1 && /^(leg|arm|wing|tail)$/.test(c.kind))
+        .map(c => [c.joints[0], 0.9 * across(B, c.joints[0], J[c.joints[1]].rest)]);
+    const least = frames.map(() => -Infinity),
+      sinks = frames.map((f, i) => {
+        const { w, g } = falls[i];
+        if (!w) return 0;
+        f.tipped = w;
+        f.lies = g;
+        const down = qrot(f.Wb, [0, -1, 0]);
+        f.feetward = Math.hypot(down[0], down[2]) > 1e-6 ? norm([down[0], 0, down[2]]) : null;
+        const trunk = Math.min(...hull.map(([j, v]) => f.p[j][1] + qrot(f.W[j], v)[1]));
+        let low = Math.min(...sides.map(([j, r]) => f.p[j][1] - r * g)),
+          prop = Infinity;
+        for (const x of f.feet) {
+          const { c } = x,
+            b = c.base >= 0 ? c.base : B.body,
+            e = c.joints.at(-1),
+            hip = f.p[c.joints[0]],
+            // Locker, nicht durchgestreckt
+            way = mul(sub(add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest))), hip), 0.96),
+            // Es legt sich dorthin, wo am Ende die Füße liegen
+            flat = toward([way[0], 0, way[2]], f.feetward),
+            // Liegt er schon fast, legt sich auch das Bein hin
+            up = way[1] < 0 && len(flat) > 1e-6 ? slerp(QI, qfromto(way, flat), g) : QI,
+            v = qrot(up, way),
+            inv = qinv(f.W[b]),
+            // Auf dem Bauch streckt sich der Fuß, statt mit den Zehen in den Boden zu zeigen
+            toes = qaxis(qrot(f.Wb, X), 80 * g * clamp(-qrot(f.Wb, F)[1], 0, 1));
+          x.limp = { v: qrot(inv, v), q: qmul(inv, qmul(qmul(up, toes), f.W[e])) };
+          if (!reach.get(c).soft)
+            prop = Math.min(
+              prop,
+              hip[1] + v[1] - (g * thick.get(c) * Math.hypot(v[0], v[2])) / (len(v) || 1),
+            );
+        }
+        // Lockere Beine stemmen ihn nicht höher, als er steht. Über weit gespreizte rollt er hinweg
+        low = Math.min(
+          trunk,
+          low,
+          Math.max(prop, B.floor + f.p[B.body][1] - J[B.body].rest[1] - (1 - g) * sprawl),
+        );
+        least[i] = B.floor - trunk;
+        return Math.max(least[i], (B.floor - low) * w);
+      });
+    // Er fällt weich in die neue Höhe, nicht von einem Bild zum nächsten
+    const near = Math.round(0.05 * FPS);
+    evened(widen(sinks, near, loop), near, loop).forEach((v, i) => {
+      const f = frames[i],
+        by = Math.max(least[i], mix1(sinks[i], v, falls[i].w));
+      if (Math.abs(by) > 1e-6) f.p = f.p.map(q => add(q, [0, by, 0]));
+    });
+  }
   // Wer den Rumpf nur ein Stück hebt und oben hält, streckt sich und springt nicht: Für die Höhe wäre er längst wieder unten.
   // Die Füße bleiben dann stehen, und der Rumpf steigt so weit, wie die Beine reichen. Vorher schwebte er, und `check` meldete FLOATS
   if (B.legs.length && B.lies && style !== 'fly' && style !== 'swim') {
@@ -2379,9 +2470,28 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       own: smooth(clamp((own - 0.75) / 0.25, 0, 1)),
     };
   };
+  // Beim Umfallen dreht sich das Bein um seine Hüfte vom Standplatz zu seiner lockeren Haltung
+  const letGo = (f, x) => {
+    const { c, limp } = x,
+      b = c.base >= 0 ? c.base : B.body,
+      e = c.joints.at(-1),
+      hip = add(f.p[b], qrot(f.W[b], sub(J[c.joints[0]].rest, J[b].rest))),
+      from = sub(x.goal, hip),
+      to = qrot(f.W[b], limp.v),
+      way = qrot(slerp(QI, qfromto(from, to), f.tipped), from),
+      goal = add(hip, mul(way, mix1(len(from), len(to), f.tipped) / (len(from) || 1))),
+      q = slerp(x.q, qmul(f.W[b], limp.q), f.tipped),
+      // Dreht sich der Fuß, hebt sich die Ferse so weit, dass die Zehen über dem Boden bleiben
+      low = reach.get(c).paw
+        ? rimOf(c).reduce((m, v) => Math.min(m, qrot(q, sub(add(J[e].rest, v), c.foot))[1]), 0)
+        : 0;
+    goal[1] = Math.max(goal[1], mix1(c.foot[1], B.floor, f.tipped) - low);
+    return { ...x, q, goal, air: (x.air || 0) * (1 - f.tipped) };
+  };
   // Ein Bein mit dem Fuß an seinen Platz stellen
-  const stand = (f, x) => {
-    const { c, goal, own } = x,
+  const stand = (f, at) => {
+    const x = f.tipped && at.limp ? letGo(f, at) : at,
+      { c, goal, own } = x,
       R = reach.get(c);
     f.old = [...f.W];
     const over = own > 0 && own < 1 && B.lies ? swingOver(f, x) : null;
@@ -2393,7 +2503,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         may = 0.7 * Math.min(0.01 * size, 0.03 * c.len);
       for (let n = 0, up = 0; n < 3; n++) {
         const low = rimOf(c).reduce((m, v) => Math.min(m, f.p[e][1] + qrot(f.W[e], v)[1]), Infinity),
-          lack = B.floor - may - low;
+          lack = (B.floor - may - low) * (1 - (f.tipped ?? 0));
         if (!(lack > 1e-4)) break;
         up += lack;
         R.solve(f, add(goal, mul(Y, up)), x, own);
@@ -2428,7 +2538,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (f.off) return [0, 0, 0];
         for (const { c, p, on } of f.feet) {
           const R = reach.get(c),
-            own = Math.max(...['', '.tip', '.to'].map(k => chan[c.name + k]?.w(times[i]) ?? 0));
+            own = Math.max(
+              f.tipped ?? 0,
+              ...['', '.tip', '.to'].map(k => chan[c.name + k]?.w(times[i]) ?? 0),
+            );
           if (!on || own > 0.3 || R.soft) continue;
           const b0 = c.base >= 0 ? c.base : B.body,
             hip = add(f.p[b0], qrot(f.W[b0], sub(J[c.joints[0]].rest, J[b0].rest))),
@@ -2493,10 +2606,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         f.p = f.p.map(q => add(q, v));
       });
     }
-    const need = frames.map(f => {
+    const need = frames.map((f, i) => {
       let y = 0;
       for (const { c, p, on } of f.feet) {
-        const own = chan[c.name]?.w(times[frames.indexOf(f)]) ?? 0;
+        const own = Math.max(f.tipped ?? 0, chan[c.name]?.w(times[i]) ?? 0);
         // Auch wer schwingt, zählt: Er setzt gleich auf
         if ((!on && style === 'hop') || own > 0.3 || reach.get(c).soft) continue;
         const R = reach.get(c),
@@ -2622,7 +2735,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           goal = mix(goal, [f.p[c.joints[0]][0], goal[1], f.p[c.joints[0]][2]], 0.1 * amount(times[i]));
           // Ein Fangarm am Boden behält seine Haltung, nur die Spitze bleibt, wo sie liegt
           f.old = [...f.W];
-          x.miss = bendTo(J, c, f, mix(goal, tipOf(f, c), own), B.floor + R.thick);
+          x.miss = bendTo(J, c, f, mix(goal, tipOf(f, c), Math.max(own, f.tipped ?? 0)), B.floor + R.thick);
           x.on &&= false;
           again(f, c.joints.at(-1));
           const w = to?.w(times[i]) ?? 0;
@@ -2776,16 +2889,32 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     const lay = () => {
       const hit = new Set();
       for (const c of all) {
-        if ((c.ground && c.kind === 'leg') || c.sub) continue;
+        const stands = c.ground && c.kind === 'leg';
+        if ((stands && !topples) || c.sub) continue;
         const pts = [...c.joints.slice(1).map(j => J[j].rest), c.tip],
-          thick = pts.map((p, k) => Math.max(0, Math.min(p[1] - B.floor, across(B, c.joints[k], p))));
-        for (const f of frames)
+          thick = pts.map((p, k) => Math.max(0, Math.min(p[1] - B.floor, across(B, c.joints[k], p)))),
+          full = stands ? pts.map((p, k) => across(B, c.joints[k], p)) : thick;
+        for (const f of frames) {
+          if (stands && !f.tipped) continue;
+          // Fällt er auf den Schwanz, biegt der sich schon ab der Wurzel nach vorn und knickt nicht erst am Boden
+          if (c.kind === 'tail' && f.tipped) {
+            const d = norm(qrot(f.W[c.joints[0]], sub(pts[0], J[c.joints[0]].rest)));
+            if (d[1] < 0) {
+              f.old = [...f.W];
+              f.W[c.joints[0]] = qmul(
+                slerp(QI, qfromto(d, toward([d[0], 0, d[2]], f.feetward, 1)), 0.5 * f.tipped),
+                f.W[c.joints[0]],
+              );
+              again(f, c.joints[0]);
+              hit.add(c);
+            }
+          }
           c.joints.forEach((j, k) => {
             const o = f.p[j],
               v = sub(pts[k], J[j].rest),
               to = add(o, qrot(f.W[j], v)),
               l = len(v),
-              r = thick[k],
+              r = stands ? mix1(thick[k], full[k], f.tipped) : thick[k],
               a = o[1] - B.floor,
               dy = l < 1e-6 ? 0 : (to[1] - o[1]) / l;
             // Ein Glied, das liegt, bleibt um seine halbe Dicke über dem Boden. Eines, das auf ihn zeigt, kommt mit dem Ende bis an ihn heran
@@ -2795,7 +2924,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 -1,
                 1,
               ),
-              flat = [to[0] - o[0], 0, to[2] - o[2]],
+              side0 = [to[0] - o[0], 0, to[2] - o[2]],
+              // Wer umgefallen ist, streckt den Kopf von den Füßen weg, den Schwanz zu ihnen hin
+              flat =
+                !f.tipped || !f.feetward || !/^(head|tail)$/.test(c.kind)
+                  ? side0
+                  : toward(side0, mul(f.feetward, c.kind === 'tail' ? 1 : -1), l),
               side = len(flat) > 1e-6 ? norm(flat) : F,
               go = add(mul(side, l * Math.sqrt(1 - h * h)), [0, l * h, 0]);
             f.old = [...f.W];
@@ -2803,6 +2937,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             again(f, j);
             hit.add(c);
           });
+        }
       }
       return hit;
     };
@@ -2862,9 +2997,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           if (dist(f.p[b], was[i][b]) < 1e-7 && Math.abs(dot4(f.W[b], before[i][b])) > 1 - 1e-12) continue;
           const kept = c.joints.map(j => f.W[j]);
           f.old = [...f.W];
-          R.solve(f, x.goal, x, 0);
+          const to = f.tipped && x.limp ? letGo(f, x) : x;
+          R.solve(f, to.goal, to, 0);
           // Reicht es auch gestreckt bei weitem nicht hinunter, bleibt es, wie es war, statt steif auf seinen Fuß zu zeigen
-          const w = 1 - smooth(clamp(x.miss / (0.3 * R.most), 0, 1)),
+          const w = (1 - smooth(clamp(to.miss / (0.3 * R.most), 0, 1))) * (1 - (f.tipped ?? 0)),
             W = c.joints.map((j, k) => (w < 1 ? slerp(kept[k], f.W[j], w) : f.W[j]));
           c.joints.forEach((j, k) => (f.W[j] = kept[k]));
           bendAll(f, c, W);
@@ -2916,6 +3052,33 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     };
   };
   return { frames, times, loop, walking: !!(tread || moves.length), finish };
+}
+// Die Hülle des Rumpfs als wenige Punkte je Knochen, in jede Richtung der äußerste
+function hullOf(B) {
+  return (B.hull ??= (() => {
+    // Ein Hinterleib wie bei einer Spinne trägt mit, ein dünner Schwanz nicht
+    const tail = c =>
+        across(B, c.joints[0], c.joints.length > 1 ? B.J[c.joints[1]].rest : c.tip) >
+        0.15 * (B.hi[1] - B.lo[1]),
+      stop = new Set(
+        Object.values(B.chains)
+          .filter(c => !(c.kind === 'spine' || c.kind === 'head' || (c.kind === 'tail' && tail(c))))
+          .flatMap(c => c.joints),
+      ),
+      dirs = [-1, 0, 1]
+        .flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z])))
+        .filter(d => len(d) > 0),
+      out = [],
+      walk = i => {
+        const P = B.J[i].skin.map(([m, n]) => sub(B.meshes[m].pos[n], B.J[i].rest));
+        if (P.length)
+          for (const v of new Set(dirs.map(d => P.reduce((a, q) => (dot(q, d) > dot(a, d) ? q : a)))))
+            out.push([i, v]);
+        for (const k of B.J[i].kids) if (!stop.has(k)) walk(k);
+      };
+    walk(B.body);
+    return out;
+  })());
 }
 // Wie dick die Haut am sichtbaren Ende einer Kette ist, ein Viertel: So weit bleibt die Spitze von dem weg, wonach sie greift.
 // Sie kommt von dort, wo ihr letztes Glied steht, also fast gerade: Nah dran sieht man eine Berührung, mit Abstand nicht

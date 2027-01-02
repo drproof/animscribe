@@ -252,3 +252,32 @@ test('a jump on the spot with `~` lasts as long as its height needs, and two in 
     clean(make, '0 rest\n.3 crouch:.5\n.5 body=0,20\n.75 crouch:.4\n.95 body=0,20\n1.2 crouch:.4\n1.6 rest');
   }
 });
+
+test('a body that tips over falls on its side and lies there, its legs go along instead of staying planted', () => {
+  for (const make of [stilts, toes, four])
+    for (const side of [1, -1]) {
+      const h = Math.round(100 * openBody('creature from m.glb\nclip T\n0 rest\n1 rest', make).B.tall),
+        { B, S } = clean(
+          make,
+          `0 rest\n.3 body=0,0,0,0,0,${10 * side}\n1.1 body=0,${-0.7 * h},0,0,0,${80 * side}\n2 hold`,
+        ),
+        end = S.frames.at(-1),
+        low = Math.min(...end.p.map(p => p[1]));
+      // Nichts steht mehr: Alle Füße und der Rumpf liegen tief
+      assert.ok(low > -0.01, `${low}`);
+      for (const c of B.legs) {
+        const [hip, foot] = [end.p[c.joints[0]], end.p[c.joints.at(-1)]];
+        assert.ok(Math.abs(hip[1] - foot[1]) < 0.35 * B.tall, `${c.name} ${hip[1]} ${foot[1]}`);
+      }
+    }
+  // Nach vorn und nach hinten, und wieder hoch
+  for (const lean of [85, -85])
+    clean(stilts, `0 rest\n.3 body=0,0,0,0,${lean / 8}\n1.1 body=0,-64,0,0,${lean}\n2 hold`);
+  clean(four, '0 body=0,-42,0,0,0,80\n.5 hold\n1.8 rest\n2.2 hold');
+  // Wer sich nur verbeugt oder aufbäumt, bleibt auf seinen Füßen
+  for (const [make, rows] of [
+    [stilts, '0 rest\n.8 body=0,-3,0,0,60\n1.4 hold\n2.2 rest'],
+    [four, '0 rest\n.8 body=0,8,0,0,-30 leg1.lr.tip=0,25,10\n1.4 hold\n2.2 rest'],
+  ])
+    assert.ok(!clean(make, rows).S.frames.some(f => f.tipped));
+});
