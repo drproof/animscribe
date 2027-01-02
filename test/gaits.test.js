@@ -81,3 +81,28 @@ test('the folded hind legs of a frog are legs', () => {
   assert.equal(B.legs.length, 4);
   clean(frog, 'go walk', 'clip T loop');
 });
+
+test('a leap with `~` takes as long as rising and falling takes, and no foot drags along the ground', () => {
+  for (const [make, far, up] of [
+    [four, 120, 18],
+    [stilts, 120, 25],
+    [frog, 45, 7],
+  ]) {
+    const { S } = clean(make, `0 rest\n~ crouch:.6\n~ at=0,${far / 2} body=0,${up}\n~ at=0,${far} crouch:.4\n~ at=0,${far}`);
+    assert.ok(S.rows[3].t - S.rows[1].t < 1.2, `${S.rows[3].t - S.rows[1].t}s`);
+  }
+});
+
+test('a leg that leaves the ground lifts its foot first and comes down from above', () => {
+  for (const [make, l] of [
+    [stilts, 'leg.l'],
+    [toes, 'leg.r'],
+    [four, 'leg1.l'],
+  ])
+    clean(make, `0 rest\n~ ${l}=0,25\n+.4 hold\n~ rest`);
+});
+
+test('there and back again: the turn in between has its own steps', () => {
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ at=0,130\n~ at=0,130 face=180\n~ at=0,0 face=180');
+});

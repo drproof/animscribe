@@ -371,7 +371,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       const K = L.map((x, i) => {
         let v = x.v?.[q];
         // Ein Ort in der Welt hat keinen Ruhewert: davor und danach gilt der nächste genannte, das Gewicht blendet
-        if (v === undefined && kind === 'to')
+        // Auch ein Bein, das sonst steht, geht aus dem Stand gleich auf seine Haltung zu
+        if (v === undefined && (kind === 'to' || (C?.ground && !kind && C.kind !== 'tentacle')))
           v = (
             L.slice(i).find(o => o.v) ??
             L.slice(0, i)
@@ -672,7 +673,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return Math.abs(d[0] * Math.cos(face * D) - d[1] * Math.sin(face * D)) + Math.abs(turned) * D * row;
   }
   // Wie viele Schritte es für einen Weg braucht und welches Bein wann dran ist
-  function gait(way, T, far = way, aside = 0) {
+  function gait(way, T, far = way, aside = 0, turned = 0) {
     const L = B.legs,
       rows = new Set(L.filter(c => c.ring === undefined).map(c => c.row)).size,
       most = 2.3 / Math.sqrt(Math.max(0.05, B.tall)) / (NB.kind === 'mech' ? 1.5 : 1),
@@ -704,6 +705,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       want = Math.max(
         way > 0.55 * long ? 2 : 1,
         Math.ceil(aside / clamp(asideStep(), 0.3 * long, long) - 0.3),
+        // Auf zwei Beinen dreht man sich nicht weiter als etwa ein Sechstel je Schritt, sonst verdrehen sie sich umeinander
+        L.length < 3 ? Math.ceil(turned / 60 - 0.3) : 1,
         Math.ceil(way / long - 0.1),
         Math.ceil(top / (1.15 * long) - 0.3),
       ),
@@ -744,10 +747,11 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (!L.length || !/^(walk|trot|hop)$/.test(style)) return T0;
     const all = way + turned * D * footReach(),
       // Ein Bein schwingt wie ein Pendel: lange Beine langsamer
-      least = (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25);
+      // und auch ein sehr kleines braucht ein paar Bilder dafür
+      least = Math.max(0.14, (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25));
     let T = Math.max(T0, 0.2);
     for (let k = 0; k < 140; k++) {
-      const { n, want, swing, phase, top } = gait(all, T, way, aside),
+      const { n, want, swing, phase, top } = gait(all, T, way, aside, turned),
         ph = L.map(phase),
         P = T / (n - 1 + Math.max(...ph) - Math.min(...ph) + swing + (style === 'hop' ? 0.4 : 0));
       const quick = top / T / swing > 1.35 * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
@@ -787,10 +791,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       lat += dot(d, qrot(a.q, X));
       along += Math.abs(dot(d, qrot(a.q, F)));
     }
-    const spin = (turn(m.b) - turn(m.a)) * D * 0.5 * soleOf([c]),
+    const spin = (turn(m.b) - turn(m.a)) * D * 0.5 * Math.max(soleOf([c]), m.spins ? Math.abs(dot(c.foot, X)) : 0),
       cross = Math.abs(lat) + Math.abs(spin);
     return {
-      w: smooth(clamp((cross / (cross + along + 1e-9) - 0.35) / 0.25, 0, 1)),
+      w: m.spins ? 1 : smooth(clamp((cross / (cross + along + 1e-9) - 0.35) / 0.25, 0, 1)),
       lead: (Math.abs(lat) > Math.abs(spin) ? lat : spin) > 0 ? 'l' : 'r',
     };
   }
@@ -825,7 +829,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     for (const m of moves) {
       if (m.hop) continue;
       const T = m.b - m.a,
-        g = gait(m.way + m.turn * D * reach, T, m.way, m.aside),
+        g = gait(m.way + m.turn * D * reach, T, m.way, m.aside, m.turn),
         { swing, phase, long } = g,
         n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
@@ -932,6 +936,34 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         ? smooth(clamp((u - Math.max(0.2, a)) / (0.8 - Math.max(0.2, a)), 0, 1))
         : ease(clamp((u - a) / (b - a), 0, 1));
     },
+    // Gefaltete Beine reichten im Flug noch bis zum Boden und schleiften darüber: Sie steigen mit dem Körper, vom Abheben bis zur
+    // Landung, auch wenn der Weg erst oben beginnt
+    folded = new Map(),
+    aloft = (c, t) => {
+      const above = x => (bodyKeys(x)[1] ?? 0) / 100 - 0.12 * B.tall;
+      for (const m of moves) {
+        if (!m.hop || above(t) <= 0) continue;
+        m.sky ??= (() => {
+          const up = times.map(x => above(x) > 0),
+            on = times.findIndex((x, i) => up[i] && x >= m.a && x <= m.b);
+          let [a, b] = [on, on];
+          while (up[a - 1]) a--;
+          times.forEach((x, i) => up[i] && x <= m.b && (b = Math.max(b, i)));
+          while (up[b + 1]) b++;
+          return [times[a] ?? 0, times[b] ?? 0];
+        })();
+        if (t < m.sky[0] - 1e-6 || t > m.sky[1] + 1e-6) continue;
+        if (!folded.has(c)) {
+          const whole = c.joints.reduce(
+            (s, j, n) => s + dist(J[j].rest, n + 1 < c.joints.length ? J[c.joints[n + 1]].rest : c.foot),
+            0,
+          );
+          folded.set(c, clamp((whole - dist(J[c.joints[0]].rest, c.foot)) / (0.1 * B.tall) - 1, 0, 1));
+        }
+        return folded.get(c) * above(t);
+      }
+      return 0;
+    },
     // Wo der Fuß steht oder gerade schwingt
     foot = (c, t) => {
       if (belt) {
@@ -1007,6 +1039,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         p = mix(a.put(c.foot), b.put(c.foot), k);
         q = slerp(a.q, b.q, k);
       }
+      p = add(p, mul(Y, aloft(c, t)));
       return { p, q, air, u, on: true };
     };
 
@@ -2057,12 +2090,36 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       }
       return rims.get(c);
     };
+  // Zwischen Stand und eigener Haltung hebt sich der Fuß zuerst und geht dann hinüber: Gemischte Winkel allein zogen ihn über den Boden
+  const swingOver = (f, { c, goal, own, q, ...x }) => {
+    const b = c.base >= 0 ? c.base : B.body,
+      e = c.joints.at(-1);
+    let P = b,
+      at = f.p[b];
+    for (const j of c.joints) {
+      at = add(at, qrot(P === b ? f.W[b] : f.old[P], sub(J[j].rest, J[P].rest)));
+      P = j;
+    }
+    const posed = add(at, qrot(f.old[e], sub(c.foot, J[e].rest))),
+      u = clamp((own - 0.08) / 0.78, 0, 1),
+      over = (u + smooth(u)) / 2,
+      up = Math.max(0.06 * c.len, 0.8 * lift(c)) * smooth(clamp(own / 0.25, 0, 1)) * smooth(clamp((1 - own) / 0.5, 0, 1));
+    return {
+      ...x,
+      c,
+      q: slerp(q, f.old[e], over),
+      goal: add(mix(goal, posed, over), mul(Y, up)),
+      own: smooth(clamp((own - 0.75) / 0.25, 0, 1)),
+    };
+  };
   // Ein Bein mit dem Fuß an seinen Platz stellen
   const stand = (f, x) => {
     const { c, goal, own } = x,
       R = reach.get(c);
     f.old = [...f.W];
-    R.solve(f, goal, x, own);
+    const over = own > 0 && own < 1 && B.lies ? swingOver(f, x) : null;
+    if (over) R.solve(f, over.goal, over, over.own);
+    else R.solve(f, goal, x, own);
     // Ein dickes Bein ohne Fußknochen steht schräg auf seinem Rand, nicht mit der Mitte: Sonst sänke der Rand in den Boden
     if (!R.paw && B.lies && own < 0.01) {
       const e = c.joints.at(-1),
@@ -2264,7 +2321,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           x.free = Math.max(x.free ?? 0, to.w(times[i]));
         }
         // Zwischen Stand und eigener Haltung hebt er sich, statt zu schleifen
-        goal = add(goal, mul(Y, 0.8 * lift(c) * hump(own)));
+        if (R.soft) goal = add(goal, mul(Y, 0.8 * lift(c) * hump(own)));
         // Ausholen und Nachschwingen drücken keinen Fuß in den Boden
         if (goal[1] < c.foot[1]) goal = [goal[0], c.foot[1], goal[2]];
         x.goal = goal;
@@ -2897,6 +2954,10 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
       for (const [k, v] of Object.entries(r.v))
         if (/\.to$/.test(k)) need = Math.max(need, reachTime(k, v, was.v[k], r.ln));
       if (r.words.length) need = Math.max(need, (0.4 * root) / N.pace);
+      // Ein Bein, das gerade noch stand oder gleich wieder steht, hebt den Fuß erst und geht dann hinüber
+      const stood = new Set(B.legs.map(c => c.name));
+      if ([...Object.keys(r.v), ...Object.keys(was.v)].some(k => stood.has(k) && !!r.v[k] !== !!was.v[k]))
+        need = Math.max(need, Math.max(0.4 * root, 0.2) / N.pace);
       // Ein Sprung dauert so lange, wie das Steigen und Fallen aus dieser Höhe dauert, nicht so lange wie ein Gang über denselben Weg
       // Dazu kommt die Zeit, in der die Beine ihn aus der Hocke heraus schnell machen oder nachher abfangen
       const way = Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100,
