@@ -2045,17 +2045,6 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       rLink = Math.max(across(B, c.joints.at(-1), c.tip), thickAt(B, c) * 2, 0.008 * B.size),
       band = rLink + 0.03 * B.size,
       raw = [];
-    for (const { a } of clip.expect ?? []) {
-      if (a?.[1] !== 'touches' || !B.things[a[2]]) continue;
-      const T = B.things[a[2]];
-      if (!things.includes(T)) continue;
-      const who = a[0].replace(/\.tip$/, '');
-      if (!pick(B, who, () => [])?.includes(c)) continue;
-      const spanArg = a.slice(3).find(w => /^\d*\.?\d+-\d*\.?\d+$/.test(w));
-      if (!spanArg) continue;
-      const [t1, t2] = spanArg.split('-').map(Number);
-      if (t2 > t1 + 0.05) raw.push({ thing: T, a: t1, b: t2 });
-    }
     for (let k = 1; k < L.length; k++) {
       if (!L[k - 1].v || !L[k].v || L[k].t - L[k - 1].t < 0.05) continue;
       const p0 = spot(L[k - 1].v),
@@ -2085,7 +2074,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       else spans.push({ ...s });
     }
     const cap = capOf(B, c),
-      skin = c.joints.slice(-2).flatMap(j => skinOf(B)[j] ?? []),
+      skin = c.joints.flatMap(j => skinOf(B)[j] ?? []),
       activeKeys = L.filter(x => x.v);
     for (const s of spans) {
       touches.set(c, (touches.get(c) ?? new Set()).add(s.thing));
@@ -2152,11 +2141,11 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         );
       if (!Number.isFinite(capG) || !Number.isFinite(skinG)) break;
       let err;
-      if (skinG < 0.0008 || capG < 0.0008) err = 0.0012 - Math.min(skinG, capG);
-      else if (capG > 0.0014) err = Math.max(0.0008 - skinG, 0.0012 - capG);
+      if (skinG < 0.001 || capG < 0.001) err = 0.0014 - Math.min(skinG, capG);
+      else if (capG > 0.0016) err = Math.max(0.001 - skinG, 0.0014 - capG);
       else break;
       if (Math.abs(err) < 0.0002) break;
-      off = clamp(off + err, -2 * s.rLink, 4 * s.rLink);
+      off = clamp(off + err, -2 * s.rLink, 6 * s.rLink);
     }
     s.lastOff = off;
     W0.forEach((q, k) => (f.W[k] = q));
