@@ -1,3 +1,4 @@
+// Usage: BRAIN=<folder with the agents' transcripts> node bench/agent62/measure.mjs
 // Parse exact transcript metrics (tokens, wall-clock seconds, CLI calls, writes, revisions)
 // directly from subagent transcript.jsonl files. Never estimates anything.
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,11 @@ const trials = JSON.parse(readFileSync(new URL('trials.json', ROOT), 'utf8'));
 function parseTranscript(convId) {
   const file = join(BRAIN, convId, '.system_generated', 'logs', 'transcript.jsonl');
   if (!existsSync(file)) return { missing: true };
-  const lines = readFileSync(file, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l));
+  const lines = readFileSync(file, 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(l => JSON.parse(l));
   let input = 0,
     cacheRead = 0,
     output = 0,

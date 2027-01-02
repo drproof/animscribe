@@ -1,5 +1,5 @@
 // Dinge, die fest in der Datei stehen: Kiste, Baum, Wand. Ketten können nach ihnen greifen, und `check` misst den Abstand
-import { add, sub, mul, dot, cross, dist, len, norm, clamp, qrot, qinv } from '../math.js';
+import { add, sub, mul, dot, cross, dist, clamp, qrot, qinv } from '../math.js';
 
 // tris: Dreiecke in der Welt
 export function thing(name, tris) {
@@ -188,31 +188,6 @@ export function rayExit(T, p, dir) {
     if (t >= 0 && t > far) far = t;
   }
   return far >= 0 ? add(p, mul(dir, far)) : null;
-}
-
-// Project a 3D point p onto T's outer surface and return surface point q,
-// smooth outward normal n, and signed distance (negative inside T).
-export function surfaceAt(T, p, refDir = [0, 1, 0]) {
-  const dir = len(refDir) > 1e-6 ? norm(refDir) : [0, 1, 0];
-  if (inside(T, p)) {
-    const exit = rayExit(T, p, dir),
-      near = nearest(T, p),
-      q = exit ?? near;
-    // Probe a few mm outside along dir so Voronoi normal stays smooth across mesh edges.
-    const probe = add(q, mul(dir, 0.005)),
-      q2 = nearest(T, probe),
-      diff = sub(probe, q2),
-      n = len(diff) > 1e-6 && dot(diff, dir) > 0 ? norm(diff) : dir;
-    return { q, n, signed: -dist(p, near) };
-  }
-  const q = nearest(T, p),
-    diff = sub(p, q),
-    d = len(diff),
-    probe = d > 1e-4 ? p : add(q, mul(dir, 0.005)),
-    q2 = d > 1e-4 ? q : nearest(T, probe),
-    nd = sub(probe, q2),
-    n = len(nd) > 1e-6 ? norm(nd) : dir;
-  return { q, n, signed: d };
 }
 
 // Minimum signed surface distance of a set of points (in T's rest frame).

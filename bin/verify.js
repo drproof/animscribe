@@ -53,8 +53,9 @@ export function reopened(B, M, source) {
 
 export function verifyTimes(problems, dur) {
   const clamp = t => Math.min(dur, Math.max(0, t));
+  // A number with a unit is a length or an angle, not a time: `enters Table by 4.0mm at 0.68s`
   const at =
-    problems.map(p => /(?:at |by )(\d+(?:\.\d+)?)/.exec(p)).find(Boolean) ??
+    problems.map(p => /\b(?:at|by) (\d*\.?\d+)(?![\d.]*(?:mm|cm|m\b|°|%|,-?[\d.]))/.exec(p)).find(Boolean) ??
     problems.map(p => /t=(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
   if (at) {
     const t = +at[1];

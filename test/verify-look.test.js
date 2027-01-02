@@ -25,6 +25,10 @@ test('verifyTimes samples the end window for "last N" and "end" findings', () =>
     round(verifyTimes(['NO figure still last .2: moves 16.4cm (toe.r) by 3.58'], 3.6)),
     [3.53, 3.58, 3.6],
   );
+  assert.deepEqual(
+    round(verifyTimes(['MISS motion taps arm.l.tip Table 3: arm.l.tip enters Table by 1.0mm at 0.68s'], 4)),
+    [0.63, 0.68, 0.73],
+  );
   assert.deepEqual(round(verifyTimes(['MISS unknown finding'], 4)), [1.95, 2, 2.05]);
 });
 

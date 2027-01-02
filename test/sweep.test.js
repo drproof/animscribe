@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { body } from './creatures.js';
 import { models } from '../bench/agent61/models.mjs';
 import { Bin, readGLB } from '../src/gltf.js';
-import { openBody, exportBody, checkBody } from '../src/any/tools.js';
+import { openBody, loadBody, exportBody, checkBody, pathBody } from '../src/any/tools.js';
+import { bodyGuide } from '../src/any/guide.js';
 import { completion } from '../src/any/command.js';
 
 // Append a custom static mesh (cylinder or tilted prism) as a named thing to a GLB
@@ -208,4 +209,128 @@ test('probe glides flush along a slanted ramp face', () => {
   const o = roundtrip(B, clips),
     r2 = checkBody(o.B, o.s);
   assert.deepEqual(r2.problems, [], r2.text);
+});
+
+// Two arms before a table, a ball or a crate
+const TABLE = [['Tisch', [0, 0.6, 0.85], [1, 0.1, 0.5]]],
+  BALL = [['Kugel', [0.2, 0.7, 0.85], 0.15]];
+function hands(things, rows, expect = []) {
+  const arm = (n, x) => [
+      [`${n}0`, 'Rumpf', [x, 0.9, 0], 0.05],
+      [`${n}1`, `${n}0`, [1.4 * x, 1.05, 0.35], 0.05],
+      [`${n}2`, `${n}1`, [1.3 * x, 0.92, 0.7], 0.05, [1.2 * x, 0.78, 0.875], 0.05],
+    ],
+    glb = body([['Rumpf', null, [0, 0, 0], 0.16, [0, 1, 0], 0.12], ...arm('L', 0.25), ...arm('R', -0.25)], {
+      things,
+    }),
+    src = ['creature from model.glb', 'clip X auto', 'poses', ...rows, ...expect.map(e => `expect ${e}`)],
+    { B, clips } = openBody(src.join('\n'), () => glb);
+  return { B, s: clips[0], r: checkBody(B, clips[0]) };
+}
+const tipPath = (B, s) =>
+  pathBody(B, s, { names: ['arm.l'], step: 0.05 })
+    .split('\n')
+    .slice(2)
+    .map(l => l.split(' '))
+    .map(([t, p]) => [+t, ...p.split(',').map(Number)]);
+
+test('a hand that hovers over a table is not pulled onto it', () => {
+  const { B, s, r } = hands(TABLE, ['0 rest', '1 arm.l.to=40,71,85', '2.2 arm.l.to=5,71,85', '3.2 rest']);
+  assert.match(completion(r), /^READY/);
+  for (const [t, , y] of tipPath(B, s))
+    if (t >= 1 && t <= 2.2) assert.ok(Math.abs(y - 71) <= 1, `${t}: ${y}`);
+});
+
+test('tapping lifts between the hits although every lift is small', () => {
+  const { r } = hands(
+    TABLE,
+    [
+      '0 rest',
+      '1 arm.l.to=Tisch.top',
+      '1.4 arm.l.to=25,72,85',
+      '1.8 arm.l.to=Tisch.top',
+      '2.2 arm.l.to=25,72,85',
+      '2.6 arm.l.to=Tisch.top',
+      '3.6 rest',
+    ],
+    ['motion taps arm.l.tip Tisch 3'],
+  );
+  assert.deepEqual(r.problems, [], r.text);
+});
+
+test('rows on opposite sides of a ball lead over it in one smooth way', () => {
+  const { B, s, r } = hands(
+    BALL,
+    ['0 rest', '1 arm.l.to=35,70,85', '2.2 arm.l.to=5,70,85', '3.2 rest'],
+    ['arm.l.tip touches Kugel 0.3cm 1-2.2'],
+  );
+  assert.deepEqual(r.problems, [], r.text);
+  assert.match(completion(r), /^READY/);
+  const top = Math.max(
+    ...tipPath(B, s)
+      .filter(([t]) => t > 1.3 && t < 1.9)
+      .map(q => q[2]),
+  );
+  assert.ok(top >= 85, `over the top: ${top}`);
+});
+
+test('the lead holds through a hold, before, between and after strokes', () => {
+  const { r } = hands(
+    BALL,
+    [
+      '0 rest',
+      '1 arm.l.to=33,80,85',
+      '1.5 hold',
+      '2.5 arm.l.to=7,80,85',
+      '3 hold',
+      '4 arm.l.to=33,80,85',
+      '4.4 hold',
+      '5.2 rest',
+    ],
+    ['arm.l.tip touches Kugel 0.3cm 1-4.4'],
+  );
+  assert.deepEqual(r.problems, [], r.text);
+  assert.match(completion(r), /^READY/);
+});
+
+test('a stroke over an edge leaves the crate without a jump', () => {
+  const { r } = hands(
+    [['Kiste', [0.2, 0.6, 0.85], [0.5, 0.4, 0.3]]],
+    ['0 rest', '1 arm.l.to=25,81,85', '1.8 arm.l.to=25,81,72', '2.6 arm.l.to=25,66,69', '3.6 rest'],
+    ['arm.l.tip touches Kiste 0.3cm 1-2.6'],
+  );
+  assert.deepEqual(r.problems, [], r.text);
+});
+
+test('the guide offers a stroke that this body can do as written', () => {
+  const glb = models[2],
+    B = loadBody(glb),
+    hint = bodyGuide(B, 'model.glb').match(/^Stroke: (\S+) then (\S+) and expect (.*) T-T\./m);
+  assert.ok(hint);
+  const src = ['creature from model.glb', 'clip X auto', 'poses', '0 rest', `1 ${hint[1]}`, `2 ${hint[2]}`];
+  const o = openBody([...src, '3 rest', `expect ${hint[3]} 1-2`].join('\n'), () => glb);
+  assert.match(completion(checkBody(o.B, o.clips[0])), /^READY/);
+});
+
+test('a floating body that dips below height 0 is shown for review', () => {
+  const glb = body([
+      ['Leib', null, [0, 1, 0], 0.08, [0, 1, 0.4], 0.06],
+      ['FL1', 'Leib', [0.1, 1, 0.1], 0.04],
+      ['FL2', 'FL1', [0.5, 1, 0.1], 0.03, [0.9, 1, 0.1], 0.02],
+      ['FR1', 'Leib', [-0.1, 1, 0.1], 0.04],
+      ['FR2', 'FR1', [-0.5, 1, 0.1], 0.03, [-0.9, 1, 0.1], 0.02],
+    ]),
+    wing =
+      Object.keys(loadBody(glb).chains)
+        .find(n => n.endsWith('.l'))
+        .slice(0, -1) + 'lr',
+    run = down => {
+      const rows = ['0 rest', `1 body=0,-${down},0 ${wing}=0,-60`, '2 rest'],
+        o = openBody(['creature from model.glb', 'clip X auto', 'poses', ...rows].join('\n'), () => glb);
+      return checkBody(o.B, o.clips[0]);
+    };
+  assert.doesNotMatch(run(5).text, /below the ground/);
+  const deep = run(45);
+  assert.match(deep.text, /MOTION \S+ dips [\d.]+cm below the ground \(height 0\) at/);
+  assert.match(completion(deep), /^REVIEW/);
 });

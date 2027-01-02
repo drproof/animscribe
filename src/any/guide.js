@@ -1,6 +1,6 @@
 import { add, dist, dot, qrot, sub, mix } from '../math.js';
 import { reachTo } from './reach.js';
-import { nearest } from './things.js';
+import { nearest, topGap } from './things.js';
 import { parseBody } from './parse.js';
 import { reportOf, solveClip } from './tools.js';
 
@@ -118,6 +118,29 @@ export function goalForms(B, name, target) {
   ];
 }
 
+// Two places on top of a thing, left and right of its middle, that the chain can stroke between
+function strokeOver(B, T, n, draft, k) {
+  if (k < 0) return null;
+  const side = Math.abs(B.left[0]) >= Math.abs(B.left[2]) ? 0 : 2,
+    place = u => {
+      const p = mix(T.lo, T.hi, 0.5);
+      p[side] = T.lo[side] + u * (T.hi[side] - T.lo[side]);
+      p[1] = T.hi[1];
+      const gap = topGap(T, p);
+      p[1] -= gap;
+      return Number.isFinite(gap) ? `${n}.to=${B.coords(p).map(cm)}` : null;
+    },
+    t = parseFloat(draft.rows[k]);
+  for (const u of [0.25, 0.35]) {
+    const [from, to] = [place(u), place(1 - u)];
+    if (!from || !to || (1 - 2 * u) * (T.hi[side] - T.lo[side]) < 0.02) continue;
+    const rows = [...draft.rows.slice(0, k), `${t} ${from}`, `${t + 1} ${to}`, `${t + 2} rest`],
+      expect = `expect ${n}.tip touches ${T.name} 0.3cm ${t}-${t + 1}`;
+    if (!firstClean(B, [{ ...draft, rows, expect, bad: undefined }]).bad.length) return { from, to };
+  }
+  return null;
+}
+
 export function bodyGuide(B, model, want) {
   const C = B.chains,
     chains = Object.values(C),
@@ -202,6 +225,13 @@ export function bodyGuide(B, model, want) {
             ' 1',
         );
       const n = draft.c.name;
+      // Nobody has to write the arc over a round thing by hand. Shown only with two rows this body really manages
+      const contact = draft.rows.findIndex(r => r.includes(`${n}.to=${thing}`)),
+        stroke = draft.bad.length ? null : strokeOver(B, B.things[thing], n, draft, contact);
+      if (stroke)
+        hints.push(
+          `Stroke: ${stroke.from} then ${stroke.to} and expect ${n}.tip touches ${thing} 0.3cm T-T. Two rows on the surface are enough, the tip follows it in between.`,
+        );
       if (!legs && draft.bad.length) {
         const c = draft.c,
           base = B.J[c.joints[0]].rest,

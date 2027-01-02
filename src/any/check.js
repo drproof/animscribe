@@ -85,6 +85,15 @@ export function checkBody(B, S) {
         o = under.get(k) ?? { c, d: d.map(() => 0) };
       under.set(k, { c, d: o.d.map((v, i) => Math.max(v, d[i])) });
     });
+  else {
+    // Who floats need not have a ground below. But it is drawn at 0, so a dip through it is worth a look
+    const L = J.map(j => ({ j, d: deepAt(j.i) })).map(({ j, d }) => ({ j, d, most: Math.max(...d) })),
+      q = L.reduce((a, b) => (b.most > a.most ? b : a));
+    if (q.most > 0.012 * size)
+      info.push(
+        `MOTION ${home(q.j.i)?.name ?? 'body'} dips ${cm(q.most)} below the ground (height 0) at ${r2(T[q.d.indexOf(q.most)])}. Meant to stay above: raise body there. No ground in this scene: fine as it is`,
+      );
+  }
   const whole = under.size > 1 && under.size >= 0.6 * all.length;
   for (const [k, { c, d }] of under) {
     const most = Math.max(...d),
@@ -1231,9 +1240,11 @@ export function pathBody(B, S, { names, step, times } = {}) {
       .map((f, i) => ({ f, i }))
       .filter(q => (at ? at.includes(q.i) : q.i % n === 0 || q.i === S.frames.length - 1))
       .map(({ f, i }) => [r2(S.times[i]), ...cols.map(col => own(pos(col, f)))]);
-  return [`${S.name} ${r2(S.dur)}s`, ['t', ...cols.map(c => c.label)].join(' '), ...rows.map(r => r.join(' '))].join(
-    '\n',
-  );
+  return [
+    `${S.name} ${r2(S.dur)}s`,
+    ['t', ...cols.map(c => c.label)].join(' '),
+    ...rows.map(r => r.join(' ')),
+  ].join('\n');
 }
 
 // Dasselbe in Worten zu den wichtigen Zeiten
