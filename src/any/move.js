@@ -435,11 +435,17 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         { plain: true, walk: true },
       ),
     ),
-    turn = curve(
+    facing = curve(
       base.map(b => ({ t: b.t, v: b.face })),
       calmN,
       { plain: true, walk: B.legs.length > 0 },
     ),
+    // Gedreht wird im Sprung erst, wenn die Füße sich lösen: Am Boden hielten sie ihn fest oder rutschten mit
+    whirls = [],
+    turn = t => {
+      const m = whirls.find(q => t > q.a && t < q.b);
+      return facing(m ? m.a + (m.b - m.a) * clamp((t - m.from) / (m.to - m.from), 0, 1) : t);
+    },
     ground = t => {
       const q = qaxis(Y, turn(t)),
         o = add(add(c0, mul(X, go[0](t))), mul(F, go[1](t)));
@@ -513,6 +519,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     high = m => times.some(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.22 * B.tall);
   for (const m of moves) {
     m.hop = B.legs.length && high(m);
+    if (m.hop && m.turn > 20) {
+      const up = times.filter(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.12 * B.tall);
+      whirls.push({
+        a: m.a,
+        b: m.b,
+        from: mix1(up[0], m.a, 0.3),
+        to: mix1(up.at(-1), m.b, 0.3),
+      });
+    }
     m.least = m.hop ? 0 : walkTime(m.way, m.turn, m.aside);
     // Ist die Zeit zu knapp zum Gehen, rennt sie, so sehr wie nötig
     if (/^(walk|trot)$/.test(style) && !clip.go?.rate && !clip.go?.stride && m.least > 1.03 * (m.b - m.a))
@@ -2270,7 +2285,25 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       const run = frames.slice(a, b + 1),
         air = (run.filter(f => f.yRaw > hi).length * dur) / N,
         top = Math.max(...run.map(f => f.yRaw));
-      if (air > 0.2 && top < (0.35 * 9.8 * air * air) / 8) for (const f of run) [f.yRaw, f.tall] = [lo, true];
+      if (air > 0.2 && top < (0.35 * 9.8 * air * air) / 8) {
+        // Kommt er dabei woanders hin, ist es ein Sprung: Der geht so hoch, wie er für seine Dauer muss. Sonst rutschten die Füße mit
+        const goes = moves.some(
+          m => m.hop && (m.way > 0.04 * size || m.turn > 20) && times[a] < m.b && times[b] > m.a,
+        );
+        let k = 1;
+        while (goes && k < 3) {
+          k += 0.1;
+          const long = (run.filter(f => k * f.yRaw > hi).length * dur) / N;
+          if (k * top >= (0.5 * 9.8 * long * long) / 8) break;
+        }
+        if (goes && k < 3)
+          for (const f of run) {
+            const more = (k - 1) * f.yRaw * smooth(clamp(f.yRaw / hi, 0, 1));
+            f.yRaw += more;
+            f.p = f.p.map(q => add(q, [0, more, 0]));
+          }
+        else for (const f of run) [f.yRaw, f.tall] = [lo, true];
+      }
       a = b;
     }
   }
@@ -3193,6 +3226,8 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
               t +
               Math.max(
                 Math.sqrt((2 * up) / 9.8) + (2 * deep) / Math.sqrt(2 * 9.8 * up),
+                // Schneller dreht sich auch ein kleines Tier nicht in der Luft
+                turn / 420,
                 way / (2.5 * Math.sqrt(9.8 * B.tall)),
                 0.1,
               )

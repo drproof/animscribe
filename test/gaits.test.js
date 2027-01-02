@@ -192,3 +192,29 @@ test('six and eight legs close together: long feet keep their distance, forward,
     clean(make, 'go walk', 'clip T 2 loop');
   }
 });
+
+test('small jumpers: a short hop backward rises as high as it lasts, and a spin starts when the feet are free', () => {
+  const small = () =>
+    body([
+      ['Rumpf', null, [0, 0.13, 0], 0.02, [0, 0.19, 0], 0.02],
+      ['Kopf', 'Rumpf', [0, 0.2, 0], 0.015, [0, 0.22, 0.02], 0.01],
+      ...both([
+        ['O', 'Rumpf', [0.02, 0.125, 0], 0.008, [0.025, 0.065, 0.006], 0.007],
+        ['U', 'O_', [0.025, 0.065, 0.006], 0.007, [0.03, 0.006, 0], 0.005],
+      ]),
+    ]);
+  const { B, S } = clean(
+    small,
+    '0 rest\n.35 crouch:.6\n.6 at=0,-9 body=0,3.9\n.85 at=0,-18 crouch:.4\n1.3 at=0,-18',
+  );
+  const top = Math.max(...S.frames.map(f => f.p[B.body][1])) - B.J[B.body].rest[1];
+  assert.ok(top > 0.035 && top < 0.1, `${top}`);
+  for (const make of [small, stilts, four])
+    clean(
+      make,
+      '0 rest\n~ crouch:.6\n~ face=90 body=0,4.5\n~ face=180 crouch:.4\n~ face=180'.replace(
+        '4.5',
+        make === small ? '4.5' : '26',
+      ),
+    );
+});
