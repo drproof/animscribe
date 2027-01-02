@@ -46,3 +46,14 @@ Acht neue, unabhängig entworfene Modelle und Aufträge (davon Aufgabe 1 `Tromme
 - 0.62-Exporte & Kontaktbögen: `out/agent62/v062/1..8/` (`f.rig`, `out.glb`, `s.png`, plus `7/top.png`)
 - Neuer-Stand-Exporte & Kontaktbögen: `out/agent62/vnew/1..8/` (`f.rig`, `out.glb`, `s.png`, plus `7/top.png`)
 - Archivierte `.rig`-Dateien, Modellgenerator & Zähler: `bench/agent62/`
+
+## Nachtrag zu 0.63.0
+
+Die Zahlen oben gelten für den Stand vor den letzten Korrekturen. 0.63.0 selbst ist nicht mit Agenten gemessen.
+
+- **Aufwand:** Aufgabe 6 erklärt den Mehrverbrauch nicht allein. Ohne sie bleiben 68 statt 52 CLI-Aufrufe und 17 % mehr Tokens ohne Cache. In den Aufgaben 3 bis 8 liefern beide Versionen aus derselben `.rig` dieselbe Datei, dort misst der Vergleich nur die Streuung der Agenten.
+- **Streichführung:** Der gemessene Stand zog auch Spitzen an eine Fläche, die knapp darüber schweben, tippen oder drücken sollten (5 von 13 eigenen Szenen). 0.63.0 führt nur Wege, die wirklich auf der Fläche liegen oder laut `expect … touches … T-T` dort liegen sollen. Diese 13 Szenen sind wieder wie in 0.62.
+- **`hold`:** Die Führung gilt auch im `hold` vor, zwischen und nach dem Streichen. `vnew/1` ist damit `READY`. `vnew/2` bleibt `REVIEW`: Die Spitze setzt am Fuß der Kuppel mit 1,6 cm Abstand auf.
+- **Boden:** Taucht ein schwebender Körper unter die Höhe 0, meldet `check` das zur Ansicht. `vnew/7` ist jetzt `REVIEW` statt `READY`.
+- **Guide:** Er nennt zwei Zeilen zum Streichen, die der jeweilige Körper nachweislich schafft.
+- **Offen:** Von 19 eigenen Streich-Szenen gelingen 15. Es fehlen die Unterseite eines Balkens, das Innere einer Rinne, eine dünne Säule und ein Ziel außer Reichweite. `check` meldet dort `FIX`.
