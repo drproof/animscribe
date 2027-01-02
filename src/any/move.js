@@ -805,9 +805,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         Math.ceil(way / long - 0.1),
         Math.ceil(top / (1.15 * long) - 0.3),
       ),
-      n = clip.go?.rate
-        ? Math.max(1, Math.round(clip.go.rate * T))
-        : clamp(want, 1, Math.max(1, Math.floor(most * T))),
+      cap = Math.max(1, Math.floor(most * T)),
+      n = clip.go?.rate ? Math.max(1, Math.round(clip.go.rate * T)) : clamp(want, 1, cap),
       // Schwungphase: wer langsam und schwer geht, lässt mehr Beine stehen
       swing =
         style === 'hop'
@@ -838,7 +837,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Rückwärts, und im Drehen auf der Seite, die zurückgeht, fangen die hinteren an
     const lag = (c, back) =>
       close && style !== 'hop' && c.ring === undefined ? 0.1 * (back ? -1 : 1) * (c.row - (rows - 1) / 2) : 0;
-    return { n, want, swing, phase, top, long, lag, close };
+    return { n, want, swing, phase, top, long, lag, close, cap };
   }
   // Wie lange ein Weg dauert, damit kein Bein hetzen muss
   function walkTime(way, turned = 0, aside = 0, run = style === 'run' ? 1 : 0) {
@@ -955,6 +954,22 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       pass();
     }
   }
+  // Ist ein Stück des Wegs viel schneller als der Rest, zählt das schnelle: Nach dem Mittel bemessen wären die Schritte dort zu weit
+  function enough(m, g) {
+    const T = m.b - m.a,
+      far = n => {
+        const P = T / (n - 1 + 0.5 + g.swing),
+          at = Array.from({ length: 4 * n + 1 }, (_, i) => ground(m.a + (T * i) / (4 * n))),
+          k = Math.max(1, Math.round((4 * n * P) / T));
+        return Math.max(
+          0,
+          ...B.legs.flatMap(c => at.slice(k).map((q, i) => dist(q.put(c.foot), at[i].put(c.foot)))),
+        );
+      };
+    let n = g.n;
+    while (n > 1 && n < g.cap && far(n) > 1.35 * g.long) n++;
+    return n;
+  }
   function plan() {
     const L = B.legs,
       out = new Map(L.map(c => [c, []])),
@@ -1000,7 +1015,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         { swing, long } = g,
         backs = new Map(L.map(c => [c, goesBack(c, m)])),
         [phase, lag] = [g.phase, g.lag].map(f => c => f(c, backs.get(c))),
-        n = clip.stepCounts?.get(m.a) ?? g.n;
+        n = clip.stepCounts?.get(m.a) ?? (clip.go?.rate || m.run ? g.n : enough(m, g));
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
       if (style !== 'hop' && m.way < Math.min(0.12 * long, 0.04 * size) && m.turn < 6) {
         m.still = true;
@@ -2412,7 +2427,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             b[q] = Math.max(b[q], v);
           });
         }
-        return [a[0] + b[0], 0, a[1] + b[1]];
+        // Ziehen zwei Füße in verschiedene Richtungen, steht er in der Mitte. Ganz nachgegeben fehlte gleich darauf der andere weiter,
+        // und der Rumpf schaukelte
+        const [x, z] = [0, 1].map(q => (a[q] + b[q]) * (a[q] && b[q] ? 0.5 : 1));
+        return [x, 0, z];
       });
       if (!pull.some(v => len(v) > 1e-3 * size)) break;
       {
@@ -2444,6 +2462,16 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           f.p = f.p.map(q => add(q, v));
         });
       }
+    }
+    // Auch dabei hat der Rumpf Masse
+    if (gone.some(v => len(v) > 1e-6)) {
+      const calm = eased(gone, 0.5 * 9.8 * Math.sqrt(Math.max(B.tall, 0.3)));
+      frames.forEach((f, i) => {
+        const v = sub(calm[i], gone[i]);
+        if (len(v) < 1e-6) return;
+        f.moved = len(calm[i]);
+        f.p = f.p.map(q => add(q, v));
+      });
     }
     const need = frames.map(f => {
       let y = 0;

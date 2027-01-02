@@ -218,3 +218,26 @@ test('small jumpers: a short hop backward rises as high as it lasts, and a spin 
       ),
     );
 });
+
+test('a big body does not rock back and forth between its feet, and a fast stretch of the way gets more steps', () => {
+  const big = () =>
+    body([
+      ['Becken', null, [0, 2.9, -2.6], 0.35, [0, 2.9, -0.8], 0.35],
+      ['Bauch', 'Becken', [0, 2.9, -0.8], 0.35, [0, 2.9, 0.8], 0.35],
+      ['Schulter', 'Bauch', [0, 2.9, 0.8], 0.35, [0, 2.9, 2.6], 0.35],
+      ['Kopf', 'Schulter', [0, 3, 2.7], 0.25, [0, 3.2, 3.6], 0.15],
+      ...leg('a', 'Schulter', 0.35, 2.8, 2.5),
+      ...leg('b', 'Becken', 0.35, 2.8, -2.5),
+    ]);
+  for (const rows of ['~ at=400,0', '~ at=400,660 face=50\n~ at=-130,1320 face=-50']) {
+    const { B, S } = clean(big, `0 rest\n${rows}\n+.4 hold`),
+      P = S.frames.map(f => f.p[B.body]),
+      dt = S.times[1] - S.times[0],
+      most = Math.max(
+        ...P.slice(1, -1).map(
+          (p, i) => Math.hypot(...[0, 2].map(k => P[i][k] + P[i + 2][k] - 2 * p[k])) / dt ** 2,
+        ),
+      );
+    assert.ok(most < 15, `${most.toFixed(1)} m/s² in ${rows}`);
+  }
+});
