@@ -809,6 +809,25 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       lead: (Math.abs(lat) > Math.abs(spin) ? lat : spin) > 0 ? 'l' : 'r',
     };
   }
+  // Kein Fuß setzt dem anderen seiner Reihe in den Weg: Wo eine Kurve ihn zu nah heranführt, kommt er so weit daneben auf,
+  // dass die Beine frei bleiben. Der letzte Schritt steht, wo er soll
+  function apart(out, L, mate, m) {
+    const all = L.flatMap(c => out.get(c).map((q, i, S) => ({ c, q, last: i === S.length - 1 })))
+        .filter(x => x.q.a >= m.a - 1e-6)
+        .sort((a, b) => a.q.b - b.q.b),
+      at = (c, t) => out.get(c).findLast(q => q.b <= t + 1e-6)?.to ?? c.foot;
+    for (const { c, q, last } of all) {
+      const k = mate(c);
+      if (!k || last) continue;
+      const side = qrot(q.q, mul(X, c.side === 'l' ? 1 : -1)),
+        gap = Math.abs(dot(sub(c.foot, k.foot), X)),
+        // Der andere Fuß steht dort oder kommt gleich dorthin, bevor dieser wieder geht
+        next = out.get(c).find(s => s.a > q.b)?.a ?? m.b,
+        near = [at(k, q.b), ...out.get(k).filter(s => s.b > q.b && s.b < next && s.a < q.b).map(s => s.to)],
+        lack = Math.max(...near.map(p => 0.75 * gap - dot(sub(q.to, p), side)));
+      if (lack > 0) q.to = add(q.to, mul(side, Math.min(lack, 0.6 * gap)));
+    }
+  }
   function plan() {
     const L = B.legs,
       out = new Map(L.map(c => [c, []])),
@@ -917,6 +936,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         m.most = Math.max(m.most ?? 0, keep.length);
         out.get(c).push(...keep);
       });
+      if (style !== 'hop') apart(out, L, mate, m);
     }
     return out;
   }
@@ -1046,14 +1066,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           // Zwischen zwei Flügen stehen sie dort, wo der Körper in der Mitte dieser Zeit ist
           stand = k =>
             k <= 0
-              ? ground(hop.a)
+              ? hop.a
               : k >= flights.length
-                ? ground(hop.b)
-                : ground((flights[k - 1][1] + flights[k][0]) / 2),
+                ? hop.b
+                : (flights[k - 1][1] + flights[k][0]) / 2,
           [a, b] = n < 0 ? [stand(flights.length), stand(flights.length)] : [stand(n), stand(n + 1)],
           k = n < 0 ? 1 : smooth(clamp((t - flights[n][0]) / (flights[n][1] - flights[n][0] || 1), 0, 1));
-        p = mix(a.put(c.foot), b.put(c.foot), k);
-        q = slerp(a.q, b.q, k);
+        // Im Drehsprung gehen die Füße um den Körper herum, nicht geradeaus unter ihm durch
+        q = qaxis(Y, mix1(turn(a), turn(b), k));
+        p = add(mix(ground(a).put(c0), ground(b).put(c0), k), qrot(q, sub(c.foot, c0)));
       }
       p = add(p, mul(Y, aloft(c, t)));
       return { p, q, air, u, on: true };
@@ -2980,7 +3001,7 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
         up = Math.max(...[r.v, was.v].map(v => (v.body?.[1] ?? 0) / 100)),
         deep = 0.3 * B.tall * Math.max(0.3, ...[r, was].flatMap(q => (q.words ?? []).filter(w => w.w === 'crouch').map(w => w.k)));
       now.t =
-        B.legs.length && way && up > 0.22 * B.tall
+        B.legs.length && (way || turn) && up > 0.22 * B.tall
           ? +(t + Math.max(Math.sqrt((2 * up) / 9.8) + (2 * deep) / Math.sqrt(2 * 9.8 * up), way / (2.5 * Math.sqrt(9.8 * B.tall)), 0.1)).toFixed(2)
           : +(t + Math.max(0.25 * root, need, 0.12)).toFixed(2);
     }
