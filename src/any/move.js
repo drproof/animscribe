@@ -464,11 +464,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   for (const m of moves) {
     m.hop = B.legs.length && high(m);
     m.least = m.hop ? 0 : walkTime(m.way, m.turn, m.aside);
+    // Ist die Zeit zu knapp zum Gehen, rennt sie, so sehr wie nötig
+    if (/^(walk|trot)$/.test(style) && !clip.go?.rate && m.least > 1.03 * (m.b - m.a))
+      for (const run of [0.25, 0.5, 0.75, 1]) {
+        m.run = run;
+        m.least = walkTime(m.way, m.turn, m.aside, run);
+        if (m.least <= m.b - m.a) break;
+      }
   }
   // `go walk speed 120`: auf der Stelle, für Spiele, die die Figur selbst verschieben
   let belt = null;
   // Ohne Tempo und ohne Weg in einer Schleife geht sie in dem Tempo, das ihren Beinen liegt
-  const own = loop && !moves.length && clip.go && /^(walk|trot|hop|slither|swim)$/.test(style),
+  const own = loop && !moves.length && clip.go && /^(walk|trot|run|hop|slither|swim)$/.test(style),
     tread = clip.go?.speed ? clip.go.speed / 100 : own ? +((2.1 * size) / walkTime(3 * size)).toPrecision(2) : 0;
   const laid = B.lies && !tread;
   if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
@@ -673,14 +680,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return Math.abs(d[0] * Math.cos(face * D) - d[1] * Math.sin(face * D)) + Math.abs(turned) * D * row;
   }
   // Wie viele Schritte es für einen Weg braucht und welches Bein wann dran ist
-  function gait(way, T, far = way, aside = 0, turned = 0) {
+  // run = 0 bis 1: Wer rennt, steht kürzer und fliegt dazwischen. So werden die Schritte länger, als die Beine reichen
+  function gait(way, T, far = way, aside = 0, turned = 0, run = style === 'run' ? 1 : 0) {
     const L = B.legs,
       rows = new Set(L.filter(c => c.ring === undefined).map(c => c.row)).size,
       most = 2.3 / Math.sqrt(Math.max(0.05, B.tall)) / (NB.kind === 'mech' ? 1.5 : 1),
       // Ein kleines Tier mit hohem Tempo trabt, sonst wären es zu viele hastige Schritte
       fast = (far / T) ** 2 / (9.8 * Math.max(0.05, B.tall)) > 0.08,
       soft = L.some(c => c.kind === 'tentacle'),
-      trot = style === 'trot' || (rows === 2 && fast && !clip.go),
+      trot = style === 'trot' || run > 0 || (rows === 2 && fast && !clip.go),
       // Reihen von Beinen kommen sich nicht in die Quere
       // Im Schritt setzt der hintere Fuß dort auf, wo der vordere gerade noch steht: Da braucht es seine Länge als Abstand
       room = Math.min(
@@ -697,7 +705,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             room,
             (soft ? 0.55 : style === 'hop' ? 1.3 : trot && L.length > 2 ? 1 : trot ? 0.88 : 0.92) *
               Math.sqrt(B.tall * 0.95 * swings(L)) *
-              clamp(NB.pace, 0.7, 1.15),
+              clamp(NB.pace, 0.7, 1.15) *
+              (1 + 0.8 * run),
           ),
       // Vom Stand in den Stand: Ein einziger großer Schritt je Bein wäre ein Satz
       // Nach dem Anlaufen ist er schneller als im Mittel, dort sind die Schritte am längsten
@@ -717,7 +726,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       swing =
         style === 'hop'
           ? 0.5
-          : L.length < 3
+          : run > 0
+            ? mix1(0.45, 0.64, run)
+            : L.length < 3
             ? 0.42
             : trot
               ? 0.45
@@ -740,21 +751,21 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return { n, want, swing, phase, top, long };
   }
   // Wie lange ein Weg dauert, damit kein Bein hetzen muss
-  function walkTime(way, turned = 0, aside = 0) {
+  function walkTime(way, turned = 0, aside = 0, run = style === 'run' ? 1 : 0) {
     if (!way && !turned) return 0;
     const L = B.legs,
-      T0 = way / (0.42 * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
-    if (!L.length || !/^(walk|trot|hop)$/.test(style)) return T0;
+      T0 = way / ((0.42 + 0.7 * run) * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
+    if (!L.length || !/^(walk|trot|run|hop)$/.test(style)) return T0;
     const all = way + turned * D * footReach(),
       // Ein Bein schwingt wie ein Pendel: lange Beine langsamer
       // und auch ein sehr kleines braucht ein paar Bilder dafür
       least = Math.max(0.14, (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25));
     let T = Math.max(T0, 0.2);
     for (let k = 0; k < 140; k++) {
-      const { n, want, swing, phase, top } = gait(all, T, way, aside, turned),
+      const { n, want, swing, phase, top } = gait(all, T, way, aside, turned, run),
         ph = L.map(phase),
         P = T / (n - 1 + Math.max(...ph) - Math.min(...ph) + swing + (style === 'hop' ? 0.4 : 0));
-      const quick = top / T / swing > 1.35 * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
+      const quick = top / T / swing > (1.35 + 1.1 * run) * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
       if (!quick && P * swing >= least && (n >= want || clip.go?.rate)) break;
       T *= 1.05;
     }
@@ -819,17 +830,21 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       for (const S of out.values()) S.sort((a, b) => a.a - b.a);
       return out;
     }
-    if (!L.length || !/^(walk|trot|hop)$/.test(style)) return out;
+    if (!L.length || !/^(walk|trot|run|hop)$/.test(style)) return out;
     const reach = footReach();
     if (tread) {
-      const g = gait(tread * dur, dur);
+      const hurry = /^(walk|trot)$/.test(style) && !clip.go?.rate ? [0, 0.25, 0.5, 0.75, 1] : [undefined],
+        // Ein Weg von vielen Schritten: So zählen Anlauf und Auslauf nicht mit
+        long = Math.max(6 * B.tall, tread * dur),
+        run = hurry.find(q => walkTime(long, 0, 0, q) <= (1.25 * long) / tread) ?? hurry.at(-1),
+        g = gait(tread * dur, dur, undefined, 0, 0, run);
       belt = { ...g, rise: rise((dur / g.n) * g.swing), P: dur / g.n, long: (tread * dur) / g.n };
       return out;
     }
     for (const m of moves) {
       if (m.hop) continue;
       const T = m.b - m.a,
-        g = gait(m.way + m.turn * D * reach, T, m.way, m.aside, m.turn),
+        g = gait(m.way + m.turn * D * reach, T, m.way, m.aside, m.turn, m.run),
         { swing, phase, long } = g,
         n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
@@ -972,8 +987,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           half = 0.5 * belt.long * (1 - belt.swing),
           swings = x < belt.swing,
           u = swings ? x / belt.swing : 0,
+          // Bis er frei ist und sobald er wieder aufsetzt, geht er mit dem Boden mit, auch im Schwung
           z = swings
-            ? half * (2 * swung(u, c, lift(c)) - 1)
+            ? belt.long * (swung(u, c, lift(c)) - belt.swing * u) - half
             : half * (1 - (2 * (x - belt.swing)) / (1 - belt.swing)),
           air = swings ? high1(u) : 0;
         return {

@@ -164,7 +164,7 @@ export function checkBody(B, S) {
       `TALL the trunk stays ${cm(S.held.by)} lower than the rows ask at ${r2(S.held.t)}: its legs are straight there and stay on the ground. A jump goes higher and comes down sooner`,
     );
   // `go` allein ist erlaubt (die Gangart zu einem Schritt oder Sprung am Ort), aber oft ist ein Weg gemeint
-  if (S.clip?.go && !S.move && !S.moves.length && /^(walk|trot|slither|swim)$/.test(S.clip.go.kind))
+  if (S.clip?.go && !S.move && !S.moves.length && /^(walk|trot|run|slither|swim)$/.test(S.clip.go.kind))
     info.push(
       `go ${S.clip.go.kind}, but no row goes anywhere: \`at=0,${Math.round(150 * size)}\` in a row leads it there, \`clip ${S.name} loop\` lets it ${S.clip.go.kind} in place`,
     );

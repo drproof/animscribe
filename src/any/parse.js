@@ -1,7 +1,7 @@
 // Das kurze Textformat für beliebige Körper. Fehler nennen immer, was es gibt.
 import { nature } from './nature.js';
 
-const GO = ['walk', 'trot', 'slither', 'swim', 'fly', 'hop', 'glide', 'roll'];
+const GO = ['walk', 'trot', 'run', 'slither', 'swim', 'fly', 'hop', 'glide', 'roll'];
 const nums = (s, fail, what) =>
   s.split(',').map(v => {
     const x = v === '' || v === '-' ? 0 : +v;
