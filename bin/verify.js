@@ -51,6 +51,26 @@ export function reopened(B, M, source) {
   return { S: { ...source, frames }, way, turn, positionNode, rotationNode, positionTime, rotationTime };
 }
 
+export function verifyTimes(problems, dur) {
+  const clamp = t => Math.min(dur, Math.max(0, t));
+  const at =
+    problems.map(p => /(?:at |by )(\d+(?:\.\d+)?)/.exec(p)).find(Boolean) ??
+    problems.map(p => /t=(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
+  if (at) {
+    const t = +at[1];
+    return [-0.05, 0, 0.05].map(d => clamp(t + d));
+  }
+  const last = problems.map(p => /\blast (\d*\.?\d+)\b/.exec(p)).find(Boolean);
+  if (last && +last[1] > 0) {
+    const w = Math.min(dur, +last[1]);
+    return [clamp(dur - w), clamp(dur - w / 2), dur];
+  }
+  if (problems.some(p => /\bend\b/.test(p))) return [clamp(dur - 0.1), clamp(dur - 0.05), dur];
+  if (problems.some(p => /\bstart\b/.test(p))) return [0, clamp(0.05), clamp(0.1)];
+  const mid = dur / 2;
+  return [-0.05, 0, 0.05].map(d => clamp(mid + d));
+}
+
 // Re-open the bytes actually delivered. A clean source check does not imply
 // a clean sampled clip. Keep the two sets of findings separate.
 export function verifyFile(file, sources, spec = {}, model = null, log = console.log, { full = false } = {}) {
@@ -181,10 +201,8 @@ export function verifyFile(file, sources, spec = {}, model = null, log = console
     log(full ? result.text : brief(result.text));
     if (!result.problems.length) continue;
     failed = true;
-    const match = result.problems.map(p => /(?:at |t=)(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
-    const t = match ? +match[1] : source.dur / 2;
     const path = file + '.' + name.replace(/[^\w-]/g, '_') + '.verify.png';
-    writeFileSync(path, preview([-0.05, 0, 0.05].map(d => Math.min(source.dur, Math.max(0, t + d)))));
+    writeFileSync(path, preview(verifyTimes(result.problems, source.dur)));
     log('GLB detail ' + path);
   }
   return failed;

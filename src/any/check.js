@@ -1182,21 +1182,35 @@ function answer(B, S, e, P, floor) {
 
 // Wo Körper und Spitzen über die Zeit sind, in cm
 export function pathBody(B, S, { names, step, times } = {}) {
-  const L = (
-      names?.map(n => (B.chains[n] ? n : (B.alias[n] ?? n))) ?? [
-        'body',
-        ...Object.values(B.chains)
-          .filter(
-            c =>
-              !c.sub &&
-              !(c.kind === 'spine' && c.joints.includes(B.body) && Object.keys(B.chains).length > 1),
-          )
-          .map(c => c.name),
-      ]
+  const resolve = raw => {
+    if (raw === 'body') return [{ label: 'body', kind: 'body' }];
+    const tip = /\.tip$/.test(raw),
+      base = raw.replace(/\.tip$/, ''),
+      exact = B.chains[base] ? base : B.alias[base];
+    if (exact) return [{ label: raw, kind: 'chain', name: exact }];
+    if (!tip && B.things[base]) return [{ label: base, kind: 'thing', thing: B.things[base] }];
+    const group = pick(B, base, () => []);
+    if (group?.length)
+      return group.map(c => ({ label: tip ? `${c.name}.tip` : c.name, kind: 'chain', name: c.name }));
+    throw new Error(
+      `no chain "${raw}": body ${[...Object.keys(B.chains), ...Object.keys(B.things)].join(' ')}`,
+    );
+  };
+  const cols = (
+      names?.length
+        ? names.flatMap(resolve)
+        : [
+            { label: 'body', kind: 'body' },
+            ...Object.values(B.chains)
+              .filter(
+                c =>
+                  !c.sub &&
+                  !(c.kind === 'spine' && c.joints.includes(B.body) && Object.keys(B.chains).length > 1),
+              )
+              .map(c => ({ label: c.name, kind: 'chain', name: c.name })),
+          ]
     ).slice(0, 12),
-    bad = L.find(n => n !== 'body' && !B.chains[n]);
-  if (bad) throw new Error(`no chain "${bad}": body ${Object.keys(B.chains).join(' ')}`);
-  const n = Math.max(1, Math.round((step ?? Math.max(0.1, S.dur / 14)) / (S.times[1] - S.times[0]))),
+    n = Math.max(1, Math.round((step ?? Math.max(0.1, S.dur / 14)) / (S.times[1] - S.times[0]))),
     // Die Tabelle rechnet wie die Eingabe: x nach links, y hoch, z nach vorn
     // Wer nach einzelnen Zeiten fragt, bekommt Millimeter
     own = p =>
@@ -1204,14 +1218,22 @@ export function pathBody(B, S, { names, step, times } = {}) {
     at = times?.map(t =>
       S.times.reduce((k, x, i) => (Math.abs(x - t) < Math.abs(S.times[k] - t) ? i : k), 0),
     ),
+    pos = (col, f) => {
+      if (col.kind === 'body') return f.p[B.body];
+      if (col.kind === 'thing') {
+        const T = col.thing,
+          ctr = [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2);
+        return toFrame(T, f, ctr);
+      }
+      return tipOf(B, B.chains[col.name], f);
+    },
     rows = S.frames
       .map((f, i) => ({ f, i }))
       .filter(q => (at ? at.includes(q.i) : q.i % n === 0 || q.i === S.frames.length - 1))
-      .map(({ f, i }) => [
-        r2(S.times[i]),
-        ...L.map(k => own(k === 'body' ? f.p[B.body] : tipOf(B, B.chains[k], f))),
-      ]);
-  return [`${S.name} ${r2(S.dur)}s`, ['t', ...L].join(' '), ...rows.map(r => r.join(' '))].join('\n');
+      .map(({ f, i }) => [r2(S.times[i]), ...cols.map(col => own(pos(col, f)))]);
+  return [`${S.name} ${r2(S.dur)}s`, ['t', ...cols.map(c => c.label)].join(' '), ...rows.map(r => r.join(' '))].join(
+    '\n',
+  );
 }
 
 // Dasselbe in Worten zu den wichtigen Zeiten
