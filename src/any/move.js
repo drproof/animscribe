@@ -446,7 +446,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       d = Math.hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) / 100,
       a = Math.abs(q.face - p.face);
     if (d < 0.004 * size && a < 1) continue;
-    const side = asideWay([0, 1].map(k => (q.at[k] - p.at[k]) / 100), (p.face + q.face) / 2, q.face - p.face);
+    const [side, slid] = [q.face - p.face, 0].map(turned =>
+      asideWay([0, 1].map(k => (q.at[k] - p.at[k]) / 100), (p.face + q.face) / 2, turned),
+    );
     const last = moves.at(-1),
       // Auf der Stelle drehen ist ein eigener Gang: Da treten die Füße anders als unterwegs
       spins = a > 30 && d < 0.05 * size;
@@ -455,7 +457,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       last.way += d;
       last.turn += a;
       last.aside += side;
-    } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side, spins });
+      last.slid += slid;
+    } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side, slid, spins });
   }
   const bodyRows = chan.body?.v ?? (() => []),
     mates = NB.kind !== 'mech' && clip.life ? company() : null,
@@ -920,6 +923,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         continue;
       }
       const aside = new Map(L.map(c => [c, sideways(c, m, style === 'hop')])),
+        // Im Kreis und zur Seite zählt jeder Schritt, sonst käme der andere Fuß nicht vorbei. Innen in einer Kurve nicht
+        sidles = m.spins || m.slid > 0.5 * m.way,
         // Seitwärts und im Drehen geht das Bein voran, das auf dieser Seite steht, das andere schließt auf: So kreuzt sich nichts
         mate = c => L.find(k => k !== c && k.row === c.row && k.side && c.side && k.side !== c.side && k.ring === undefined),
         timed = c => {
@@ -958,7 +963,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             tiny = dist(q.to, p) < 0.3 * long,
             // Warten kann er nur, solange ihm der Körper bis zum nächsten Schritt nicht davonläuft
             waits = !last && dist(ground(S[k + 1].a).put(c.foot), p) < 0.5 * long;
-          if (style === 'hop' || !tiny || (w > 0.5 && !last) || (last ? !keep.length : !waits)) {
+          if (style === 'hop' || !tiny || (sidles && w > 0.5 && !last) || (last ? !keep.length : !waits)) {
             keep.push(q);
             p = q.to;
           } else if (last) {
