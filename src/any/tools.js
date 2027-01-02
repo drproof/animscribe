@@ -116,25 +116,30 @@ function planClip(B, spec, c) {
 
 // Der Körper zu einer Tabelle. Seit 0.52 ist die Spitze einer Kette ihr sichtbares Ende, und manche Körper werden dadurch anders
 // und richtiger gelesen: mehr Beine, ein längerer Rumpf, andere Namen. Nennt eine Tabelle Ketten, die es so nicht mehr gibt,
-// aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. `check` sagt das dazu
+// aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. Dasselbe gilt für Reihen und Kreise gleicher Glieder, die bis 0.63
+// nach Seiten zerlegt hießen. `check` sagt das dazu
 export function bodyFor(spec, read, use = B => B) {
-  const load = legacy =>
+  const load = old =>
     use(
       loadBody(read(spec.file), {
         names: spec.names,
         faces: spec.faces,
         roles: spec.roles,
         pivots: spec.pivots,
-        legacy,
+        ...old,
       }),
     );
   try {
-    return load(false);
+    return load();
   } catch (e) {
     if (!/no (such )?chain|needs an existing/.test(e.message)) throw e;
-    try {
-      return load(true);
-    } catch {
+    for (const old of [{ groups: false }, { legacy: true }])
+      try {
+        return load(old);
+      } catch {
+        // die nächste Lesart
+      }
+    {
       // Alte und neue Namen in einer Tabelle: Der Fehler nennt die von heute und sagt, woher der fremde Name kommt
       const m = /no chain "([^"]+)"|(?:kind|rename) (\S+): no such chain/.exec(e.message),
         name = (m?.[1] ?? m?.[2] ?? '').replace(/\.(tip|to)$/, '');

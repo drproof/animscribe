@@ -1,0 +1,84 @@
+// Gleiche Glieder in einer Reihe oder im Kreis, der Fuß auf dem Kasten und der Guide dazu
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { models } from '../bench/agent62/models.mjs';
+import { loadBody } from '../src/any/tools.js';
+import { parseBody } from '../src/any/parse.js';
+import { bodyFor, exportBody, reportOf, solveClip } from '../src/any/tools.js';
+
+const [, , bird, , ibex, anemone] = models,
+  dir = mkdtempSync(join(tmpdir(), 'groups-')),
+  cli = (...a) => execFileSync(process.execPath, ['bin/animscribe.js', ...a], { encoding: 'utf8' }),
+  run = (model, rows) => {
+    const spec = parseBody('creature from a.glb\n' + rows);
+    return bodyFor(spec, () => model, B => {
+      const S = solveClip(B, spec, spec.clips[0]);
+      return { B, S, r: reportOf(B, S) };
+    });
+  };
+
+test('a row of equal stalks is counted through instead of split into head, left and right', () => {
+  const B = loadBody(anemone);
+  assert.deepEqual(Object.keys(B.chains).sort(), ['row1', 'row2', 'row3', 'row4', 'row5', 'row6']);
+  assert.equal(B.faces, '+z');
+  const z = k => B.coords(B.chains['row' + k].tip)[2];
+  for (let k = 2; k <= 6; k++) assert.ok(z(k) < z(k - 1), 'row1 stands in front');
+});
+
+test('wave ... each: one line lets every chain swing once, one after the other', () => {
+  const rows = 'clip W auto\nposes\n0 rest\n5 rest\n';
+  const q = run(anemone, rows + 'wave row6..1 35 each .3 .5-4.5\nexpect motion wave row6 row5 row4 row3 row2 row1');
+  assert.match(q.r.text, /EXPECT 1 of 1 met/);
+  assert.deepEqual(q.r.problems, []);
+  const back = run(anemone, rows + 'wave row1..6 35 each .3 .5-4.5\nexpect motion wave row1 row2 row3 row4 row5 row6');
+  assert.match(back.r.text, /EXPECT 1 of 1 met/);
+  assert.throws(() => run(anemone, rows + 'wave rows 35 each 1 .5-4.5'), /need a longer time/);
+  assert.throws(() => run(anemone, rows + 'wave rows 35 each .5-4.5'), /each SECONDS/);
+});
+
+test('a table and an export from 0.63 keep their names', () => {
+  const q = run(anemone, 'clip W auto\nposes\n0 rest\n1 arm1.l=20,0\n2 rest\nexpect motion excursion arm1.l 5');
+  assert.equal(q.B.groups, false);
+  assert.match(q.r.text, /OLD NAMES/);
+  assert.match(q.r.text, /EXPECT 1 of 1 met/);
+  const out = exportBody(q.B, [q.S], true);
+  assert.ok(loadBody(out).chains['arm1.l']);
+  const now = run(anemone, 'faces -z\nclip W auto\nposes\n0 rest\n1 row1=20,0\n2 rest\nexpect motion excursion row1 5'),
+    again = loadBody(exportBody(now.B, [now.S], true));
+  assert.ok(again.chains.row1);
+  assert.equal(again.faces, '-z', 'the file remembers where its front is');
+});
+
+test('a foot goes up and over the edge of a box, and back the same way', () => {
+  const q = run(
+    ibex,
+    'clip Step auto\nposes\n0 rest\n1 body=-4,0,-4 leg1.l.to=Quader.top\n1.8 hold\n2.8 rest\n3.2 hold\n' +
+      'expect leg1.l.tip touches Quader 0.3cm 1-1.8\nexpect leg1.r planted\nexpect leg2.lr planted',
+  );
+  assert.deepEqual(q.r.problems, []);
+  assert.match(q.r.text, /EXPECT 3 of 3 met/);
+});
+
+test('the guide of a four-legged animal with an object shows a clean first draft for it', () => {
+  const model = join(dir, 'ibex.glb'),
+    rig = join(dir, 'f.rig');
+  writeFileSync(model, ibex);
+  const page = cli('guide', model);
+  assert.match(page, /beast from ibex\.glb/);
+  assert.match(page, /leg1\.l\.to=Quader\.top/);
+  writeFileSync(rig, page.split('```')[1]);
+  assert.match(cli('check', rig), /READY/);
+});
+
+test('the guide takes the object it can reach, not the one in the way', () => {
+  const model = join(dir, 'bird.glb');
+  writeFileSync(model, bird);
+  const page = cli('guide', model);
+  assert.match(page, /head\.to=Kugel\.top/);
+  assert.match(page, /figure clear Balken/);
+  assert.doesNotMatch(page, /not clean/);
+});

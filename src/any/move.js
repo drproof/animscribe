@@ -23,7 +23,7 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn, topGap, spreadTop } from './things.js';
+import { placeOn, topGap, spreadTop, stuck } from './things.js';
 import { skinned } from './skin.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
@@ -38,6 +38,15 @@ const Y = [0, 1, 0],
 export function pick(B, name, fail) {
   const all = Object.values(B.chains);
   if (B.chains[name]) return [B.chains[name]];
+  // Mehrere in der genannten Reihenfolge: `row6..1`, `head,tail`
+  const run = /^([a-z]+)(\d+)\.\.(?:\1)?(\d+)(\.(?:l|r|lr))?$/.exec(name);
+  if (run) {
+    const [a, b] = [+run[2], +run[3]];
+    return Array.from({ length: Math.min(200, Math.abs(b - a) + 1) }, (_, k) => a + (b < a ? -k : k)).flatMap(k =>
+      pick(B, run[1] + k + (run[4] ?? ''), fail),
+    );
+  }
+  if (name.includes(',')) return [...new Set(name.split(',').flatMap(n => pick(B, n, fail)))];
   // Wer eine Rolle neu festlegt, darf den alten Namen weiter benutzen
   const old = (/\.lr$/.test(name) ? ['l', 'r'].map(s => name.slice(0, -2) + s) : [name])
     .map(n => B.chains[B.alias?.[n]])
@@ -149,7 +158,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             meet(c, name);
             const root = J[c.joints[0]].rest,
               from = add(add(o, qrot(q, [root[0] - c0[0], 0, root[2] - c0[2]])), [0, root[1], 0]),
-              thick = thickAt(B, c);
+              // Ein Fuß greift mit seiner Sohle, sie liegt schon außen
+              thick = c.ground && c.kind === 'leg' && /\.top$/.test(name) ? 0 : thickAt(B, c);
             let p = placeOn(B, name, from, thick);
             // Berührt wird das Ding dort, wo das letzte Glied herkommt, nicht dort, wo die Wurzel der Kette es sieht:
             // Eine Kette im Bogen kam sonst schräg an und steckte mit der Seite im Ding. Von dort her nähert sie sich auch
@@ -930,9 +940,35 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       }
       continue;
     }
-    for (const c of pick(B, q.who, m => fail(q.ln, m))) {
+    const who = pick(B, q.who, m => fail(q.ln, m)),
+      [from, to] = [q.a ?? 0, q.b ?? dur],
+      // `each`: Eine Kette nach der anderen, jede mit demselben Schwung. Ohne `rate` ist das ein Hin und Her je Kette
+      own = to - from - (q.each ?? 0) * (who.length - 1);
+    if (q.each && own < 0.3)
+      fail(
+        q.ln,
+        `${q.type}: ${who.length} chains ${q.each}s apart leave ${Math.max(0, own).toFixed(1)}s for each one, they need a longer time or a smaller \`each\``,
+      );
+    for (const [m, c] of who.entries()) {
       const n = NC.get(c),
         many = c.joints.length >= 5;
+      if (q.each) {
+        const a = from + m * q.each,
+          rate = q.rate ?? 1 / own;
+        waves.push({
+          c,
+          type: q.type,
+          dir: q.dir,
+          amp: q.amp ?? 30,
+          rate,
+          waves: q.waves ?? 0.1,
+          phase: rate * a,
+          a,
+          b: a + own,
+          ends: false,
+        });
+        continue;
+      }
       waves.push({
         c,
         type: q.type,
@@ -1963,6 +1999,35 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         soft[i] = v - frames[i].kept;
       });
     }
+    // Auf einen Kasten steigt ein Fuß erst hoch und dann hinüber, und auf demselben Weg zurück. Die gerade Linie ginge durch die Kante.
+    // Genommen wird der flachste Bogen, der frei ist. Ist schon die Linie frei, bleibt sie
+    const arcs = new Map(),
+      rise = (p, q, w, [k, h]) => {
+        const g = mix(p, q, k ? w ** (1 + k) : w);
+        g[1] = p[1] + (q[1] - p[1]) * (k ? 1 - (1 - w) ** (1 + k) : w) + h * hump(w);
+        return g;
+      },
+      over = (c, to, p, q, w) => {
+        if (w <= 0 || w >= 1) return mix(p, q, w);
+        if (!arcs.has(c)) {
+          const sole = J[c.joints.at(-1)].skin.map(([m, n]) => sub(B.meshes[m].pos[n], c.foot)),
+            some = sole.filter((_, n) => n % Math.ceil(sole.length / 60) === 0),
+            stands = Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size),
+            way = frames.flatMap((f, i) => {
+              const w = to.w(times[i]),
+                x = f.feet.find(x => x.c === c);
+              return x && w > 0 && w < 1 ? [[x.p, spot(to.v(times[i])), w]] : [];
+            }),
+            free = arc =>
+              way.every(([p, q, w]) => {
+                const g = rise(p, q, w, arc);
+                return some.every(v => stands.every(it => !stuck(it, add(g, v), 0.003 * size)));
+              });
+          const tries = [[0, 0], [0, 0.03], [0.5, 0.03], [1, 0.03], [1, 0.06], [2, 0.06], [3, 0.06], [3, 0.1]];
+          arcs.set(c, tries.map(([k, h]) => [k, h * size]).find(free) ?? [0, 0]);
+        }
+        return rise(p, q, w, arcs.get(c));
+      };
     frames.forEach((f, i) => {
       if (soft[i] > 1e-5) f.p = f.p.map(q => sub(q, [0, soft[i], 0]));
       f.low = soft[i];
@@ -1988,8 +2053,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         const to = chan[c.name + '.to'];
         if (to && !R.soft) {
-          const v = to.v(times[i]);
-          goal = mix(goal, spot(v), to.w(times[i]));
+          goal = over(c, to, goal, spot(to.v(times[i])), to.w(times[i]));
           x.free = Math.max(x.free ?? 0, to.w(times[i]));
         }
         // Zwischen Stand und eigener Haltung hebt er sich, statt zu schleifen

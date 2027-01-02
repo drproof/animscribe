@@ -155,6 +155,10 @@ export function checkBody(B, S) {
     info.push(
       'OLD NAMES this table uses chain names from animscribe 0.51 or earlier, the body is read as it was then: `animscribe pose FILE.glb` shows the names of today',
     );
+  else if (!B.groups && !S.bare)
+    info.push(
+      'OLD NAMES this body has a row or ring of equal limbs, and the table names them as animscribe 0.63 did: `animscribe guide FILE.glb` shows the names of today',
+    );
   if (S.held)
     info.push(
       `TALL the trunk stays ${cm(S.held.by)} lower than the rows ask at ${r2(S.held.t)}: its legs are straight there and stay on the ground. A jump goes higher and comes down sooner`,

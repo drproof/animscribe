@@ -11,9 +11,12 @@ export function knownBeast(bytes) {
   }
 }
 
-export function beastStart(name, { wings }) {
+// aim: Der allgemeine Weg mit den Dingen in der Datei folgt gleich darunter
+export function beastStart(name, { wings }, aim = false) {
   return [
-    `only for poses that none of the lines below cover: \`creature from ${name}\`, \`animscribe guide body\`; its steps${wings ? ' and wing beats' : ''} are plainer`,
+    aim
+      ? `touching, stepping on or avoiding something: \`creature from ${name}\`, all you need for it stands below this animal's own gaits`
+      : `only for poses that none of the lines below cover: \`creature from ${name}\`, \`animscribe guide body ${name}\`; its steps${wings ? ' and wing beats' : ''} are plainer`,
     `four legs${wings ? ' and wings' : ''}: gaits${wings ? ', flight' : ''} and acts are worked out for it, your file starts like this, \`animscribe guide creatures\` has the rest:`,
     `beast from ${name}`,
     'clip Stand 5 loop',

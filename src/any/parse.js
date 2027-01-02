@@ -116,19 +116,22 @@ export function parseBody(src) {
         dir: w === 'flap' ? 'up' : w === 'shake' ? 'roll' : 'side',
         rate: null,
         waves: null,
+        each: null,
         ln,
       };
-      if (!a[0]) fail(`use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [FROM-TO]`);
+      if (!a[0]) fail(`use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [each SECONDS] [FROM-TO]`);
       for (let k = 1; k < a.length; k++) {
         const x = a[k],
           r = /^(\d*\.?\d+)-(\d*\.?\d+)$/.exec(x);
         if (r) [q.a, q.b] = [+r[1], +r[2]];
         else if (x === 'side' || x === 'up' || x === 'roll') q.dir = x;
-        else if (x === 'rate' || x === 'waves') q[x] = +a[++k];
+        else if (x === 'each' && w !== 'shake' && !(+a[k + 1] > 0))
+          fail(`${w}: each SECONDS = how much later each next chain starts, e.g. \`${w} row6..1 35 each .25 .5-4\``);
+        else if (x === 'rate' || x === 'waves' || (x === 'each' && w !== 'shake')) q[x] = +a[++k];
         else if (!Number.isNaN(+x)) q.amp = +x;
         else
           fail(
-            `${w}: unknown "${x}", use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [FROM-TO]`,
+            `${w}: unknown "${x}", use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [each SECONDS] [FROM-TO]`,
           );
       }
       clip.lines.push(q);
