@@ -1746,9 +1746,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
               d = dist(x, nearest(grab.thing, x));
             return Math.min(m, inside(grab.thing, x) ? -d : d);
           }, Infinity),
-        most = 2 * dist(grab.p, q);
+        most = 4 * dist(grab.p, q);
       let by = 0;
-      for (let n = 0; n < 3; n++) {
+      for (let n = 0; n < 5; n++) {
         const probe = add(want, mul(u, by));
         if (dist(solve(probe, 1), probe) > 0.005 * c.len) {
           by = 0;
