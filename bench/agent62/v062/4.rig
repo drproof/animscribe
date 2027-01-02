@@ -1,0 +1,24 @@
+creature from model.glb
+clip Motion auto
+poses
+0 rest
+0.4 arm.l.to=16,43,66 arm.r.to=-16,32,66
+0.9 arm.l.to=16,36.8,66 arm.r.to=-16,25.6,66
+1.1 hold
+1.3 body.tip=0,-1.5,3.5 arm.l.to=16,36.8,66 arm.r.to=-16,25.6,66
+1.5 body.tip=0,-3,7 arm.l.to=16,36.8,66 arm.r.to=-16,25.6,66
+1.8 hold
+2.0 body.tip=0,-1.5,3.5 arm.l.to=16,36.8,66 arm.r.to=-16,25.6,66
+2.2 arm.l.to=16,36.8,66 arm.r.to=-16,25.6,66
+2.6 arm.l.to=16,43,66 arm.r.to=-16,32,66
+3.0 rest
+3.3 hold
+expect legs planted
+expect motion touch arm.l.tip Platte
+expect motion touch arm.r.tip Platte
+expect motion taps arm.l.tip Platte 1
+expect motion taps arm.r.tip Platte 1
+expect motion forward body 5
+expect motion return arm.l 4
+expect motion return arm.r 4
+expect figure still last .3

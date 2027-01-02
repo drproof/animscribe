@@ -155,3 +155,53 @@ export function topGap(T, [x, y, z]) {
   }
   return gap;
 }
+
+// Where a ray from p along unit vector dir exits T (furthest positive hit).
+export function rayExit(T, p, dir) {
+  if (T.tris.length > 6000) {
+    let hi = Infinity;
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(dir[k]) < 1e-9) {
+        if (p[k] < T.lo[k] || p[k] > T.hi[k]) return null;
+      } else {
+        const a = (T.lo[k] - p[k]) / dir[k],
+          b = (T.hi[k] - p[k]) / dir[k];
+        hi = Math.min(hi, Math.max(a, b));
+      }
+    }
+    return Number.isFinite(hi) && hi >= 0 ? add(p, mul(dir, hi)) : null;
+  }
+  let far = -1;
+  for (const [a, b, c] of T.tris) {
+    const e1 = sub(b, a),
+      e2 = sub(c, a),
+      h = cross(dir, e2),
+      det = dot(e1, h);
+    if (Math.abs(det) < 1e-12) continue;
+    const s = sub(p, a),
+      u = dot(s, h) / det;
+    if (u < -1e-6 || u > 1 + 1e-6) continue;
+    const q = cross(s, e1),
+      v = dot(dir, q) / det;
+    if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+    const t = dot(e2, q) / det;
+    if (t >= 0 && t > far) far = t;
+  }
+  return far >= 0 ? add(p, mul(dir, far)) : null;
+}
+
+// Minimum signed surface distance of a set of points (in T's rest frame).
+// Negative = deepest penetration inside T; positive = smallest clearance outside T.
+export function surfaceGap(T, points) {
+  let gap = Infinity,
+    deep = 0;
+  for (const p of points) {
+    const q = nearest(T, p),
+      d = dist(p, q);
+    if (inside(T, p)) {
+      gap = 0;
+      if (d > deep) deep = d;
+    } else if (d < gap) gap = d;
+  }
+  return deep > 0 ? -deep : gap;
+}

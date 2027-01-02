@@ -106,12 +106,11 @@ export function bodyCommand(cmd, file, names, o) {
     parts = [];
   if (cmd === 'look') {
     const t = names.find(n => /^\d*\.?\d+(,\d*\.?\d+)*$/.test(n)),
-      known = glb ? [] : parseBody(src).clips.map(c => c.name),
+      known = glb ? clipNames(loadBody(src)) : parseBody(src).clips.map(c => c.name),
       others = names.filter(n => n !== t);
     when = t?.split(',').map(Number) ?? null;
-    parts = others.filter(n => !known.includes(n) && !glb);
-    names = glb ? others.slice(0, 1) : others.filter(n => known.includes(n));
-    if (glb) parts = others.slice(1);
+    parts = others.filter(n => !known.includes(n));
+    names = others.filter(n => known.includes(n));
   }
   const { B, clips, spec } = openBody(src, read, cmd === 'sheet' ? names.slice(0, 1) : names);
   if (!clips.length)

@@ -1,0 +1,17 @@
+creature from model.glb
+clip Motion auto
+nature body mech
+poses
+0 rest
+0.55 head.to=0,118,56 tail=0,10
+1.12 head.to=Kugel.top tail=0,18
+1.28 hold
+1.70 head.to=0,118,56 tail=0,10
+2.05 rest
+2.4 hold
+expect head.tip touches Kugel 1.12-1.28
+expect motion taps head.tip Kugel 1
+expect figure clear Balken 1cm
+expect motion return head 4
+expect legs planted
+expect figure still last .3

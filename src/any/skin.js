@@ -1,5 +1,17 @@
 // Die Haut als wenige Punkte je Knochen, und wie nah sich zwei Teile kommen
-import { add, sub, mul, dot, dist, qrot } from '../math.js';
+import { add, sub, mul, dot, dist, norm, qrot } from '../math.js';
+
+// Die Hautpunkte am sichtbaren Ende einer Kette: Was vom letzten Knochen aus am weitesten in seine Richtung liegt
+export const capOf = (B, c) =>
+  (c.cap ??= (() => {
+    const j = B.J[c.joints.at(-1)],
+      u = norm(sub(c.tip, j.rest)),
+      L = j.skin.map(([m, v]) => ({ J: B.meshes[m].J[v], w: B.meshes[m].W[v], p: B.meshes[m].pos[v] })),
+      far = Math.max(1e-9, ...L.map(v => dot(sub(v.p, j.rest), u))),
+      O = L.filter(v => dot(sub(v.p, j.rest), u) > 0.88 * far),
+      k = Math.max(1, Math.ceil(O.length / 60));
+    return O.filter((_, i) => i % k === 0);
+  })());
 
 // Haut als wenige Punkte je Knochen, die äußersten immer dabei
 export function skinOf(B) {

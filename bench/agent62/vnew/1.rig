@@ -1,0 +1,16 @@
+creature from model.glb
+clip Glide auto
+poses
+0 rest
+0.5 spine.to=28,52,48
+1.0 spine.to=19.5,39.5,48
+1.3 spine.to=13.9,44.3,48
+1.6 spine.to=7.2,47.4,48
+1.9 spine.to=0,48.5,48
+2.2 spine.to=-7.2,47.4,48
+2.5 spine.to=-13.9,44.3,48
+2.8 spine.to=-19.5,39.5,48
+3.1 hold
+3.5 hold
+expect spine.tip touches Trommel 1.0-3.5
+expect figure still last .3

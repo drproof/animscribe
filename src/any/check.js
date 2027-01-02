@@ -2,7 +2,7 @@ import { capsules, between, kin } from './capsules.js';
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
-import { apart, skinOf, skinned } from './skin.js';
+import { apart, skinOf, skinned, capOf } from './skin.js';
 export { skinned };
 import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
@@ -85,6 +85,15 @@ export function checkBody(B, S) {
         o = under.get(k) ?? { c, d: d.map(() => 0) };
       under.set(k, { c, d: o.d.map((v, i) => Math.max(v, d[i])) });
     });
+  else {
+    // Who floats need not have a ground below. But it is drawn at 0, so a dip through it is worth a look
+    const L = J.map(j => ({ j, d: deepAt(j.i) })).map(({ j, d }) => ({ j, d, most: Math.max(...d) })),
+      q = L.reduce((a, b) => (b.most > a.most ? b : a));
+    if (q.most > 0.012 * size)
+      info.push(
+        `MOTION ${home(q.j.i)?.name ?? 'body'} dips ${cm(q.most)} below the ground (height 0) at ${r2(T[q.d.indexOf(q.most)])}. Meant to stay above: raise body there. No ground in this scene: fine as it is`,
+      );
+  }
   const whole = under.size > 1 && under.size >= 0.6 * all.length;
   for (const [k, { c, d }] of under) {
     const most = Math.max(...d),
@@ -808,18 +817,6 @@ function lifeless(B, S) {
     : [];
 }
 
-// Die Hautpunkte am sichtbaren Ende einer Kette: Was vom letzten Knochen aus am weitesten in seine Richtung liegt
-const capOf = (B, c) =>
-  (c.cap ??= (() => {
-    const j = B.J[c.joints.at(-1)],
-      u = norm(sub(c.tip, j.rest)),
-      L = j.skin.map(([m, v]) => ({ J: B.meshes[m].J[v], w: B.meshes[m].W[v], p: B.meshes[m].pos[v] })),
-      far = Math.max(1e-9, ...L.map(v => dot(sub(v.p, j.rest), u))),
-      O = L.filter(v => dot(sub(v.p, j.rest), u) > 0.88 * far),
-      k = Math.max(1, Math.ceil(O.length / 60));
-    return O.filter((_, i) => i % k === 0);
-  })());
-
 // `A touches B [Ncm] [T|T-T] [for S]` und `A clear B [Ncm] [T-T]`: A und B sind Ketten, Gruppen, `CHAIN.tip`, body, figure, ein Ding oder floor.
 // Gemessen wird der kleinste Abstand der Haut, bei einem Ding auch, wie tief etwas darin steckt
 function close(B, S, e, P, floor, fail, good, lost = fail) {
@@ -1194,21 +1191,35 @@ function answer(B, S, e, P, floor) {
 
 // Wo Körper und Spitzen über die Zeit sind, in cm
 export function pathBody(B, S, { names, step, times } = {}) {
-  const L = (
-      names?.map(n => (B.chains[n] ? n : (B.alias[n] ?? n))) ?? [
-        'body',
-        ...Object.values(B.chains)
-          .filter(
-            c =>
-              !c.sub &&
-              !(c.kind === 'spine' && c.joints.includes(B.body) && Object.keys(B.chains).length > 1),
-          )
-          .map(c => c.name),
-      ]
+  const resolve = raw => {
+    if (raw === 'body') return [{ label: 'body', kind: 'body' }];
+    const tip = /\.tip$/.test(raw),
+      base = raw.replace(/\.tip$/, ''),
+      exact = B.chains[base] ? base : B.alias[base];
+    if (exact) return [{ label: raw, kind: 'chain', name: exact }];
+    if (!tip && B.things[base]) return [{ label: base, kind: 'thing', thing: B.things[base] }];
+    const group = pick(B, base, () => []);
+    if (group?.length)
+      return group.map(c => ({ label: tip ? `${c.name}.tip` : c.name, kind: 'chain', name: c.name }));
+    throw new Error(
+      `no chain "${raw}": body ${[...Object.keys(B.chains), ...Object.keys(B.things)].join(' ')}`,
+    );
+  };
+  const cols = (
+      names?.length
+        ? names.flatMap(resolve)
+        : [
+            { label: 'body', kind: 'body' },
+            ...Object.values(B.chains)
+              .filter(
+                c =>
+                  !c.sub &&
+                  !(c.kind === 'spine' && c.joints.includes(B.body) && Object.keys(B.chains).length > 1),
+              )
+              .map(c => ({ label: c.name, kind: 'chain', name: c.name })),
+          ]
     ).slice(0, 12),
-    bad = L.find(n => n !== 'body' && !B.chains[n]);
-  if (bad) throw new Error(`no chain "${bad}": body ${Object.keys(B.chains).join(' ')}`);
-  const n = Math.max(1, Math.round((step ?? Math.max(0.1, S.dur / 14)) / (S.times[1] - S.times[0]))),
+    n = Math.max(1, Math.round((step ?? Math.max(0.1, S.dur / 14)) / (S.times[1] - S.times[0]))),
     // Die Tabelle rechnet wie die Eingabe: x nach links, y hoch, z nach vorn
     // Wer nach einzelnen Zeiten fragt, bekommt Millimeter
     own = p =>
@@ -1216,14 +1227,24 @@ export function pathBody(B, S, { names, step, times } = {}) {
     at = times?.map(t =>
       S.times.reduce((k, x, i) => (Math.abs(x - t) < Math.abs(S.times[k] - t) ? i : k), 0),
     ),
+    pos = (col, f) => {
+      if (col.kind === 'body') return f.p[B.body];
+      if (col.kind === 'thing') {
+        const T = col.thing,
+          ctr = [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2);
+        return toFrame(T, f, ctr);
+      }
+      return tipOf(B, B.chains[col.name], f);
+    },
     rows = S.frames
       .map((f, i) => ({ f, i }))
       .filter(q => (at ? at.includes(q.i) : q.i % n === 0 || q.i === S.frames.length - 1))
-      .map(({ f, i }) => [
-        r2(S.times[i]),
-        ...L.map(k => own(k === 'body' ? f.p[B.body] : tipOf(B, B.chains[k], f))),
-      ]);
-  return [`${S.name} ${r2(S.dur)}s`, ['t', ...L].join(' '), ...rows.map(r => r.join(' '))].join('\n');
+      .map(({ f, i }) => [r2(S.times[i]), ...cols.map(col => own(pos(col, f)))]);
+  return [
+    `${S.name} ${r2(S.dur)}s`,
+    ['t', ...cols.map(c => c.label)].join(' '),
+    ...rows.map(r => r.join(' ')),
+  ].join('\n');
 }
 
 // Dasselbe in Worten zu den wichtigen Zeiten

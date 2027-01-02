@@ -228,7 +228,7 @@ Use the matching guide only. Stop editing when checks pass.`);
   }
   if (cmd === 'clips') {
     const L = listClips(readFileSync(file), rest);
-    console.log(L.join('\n') || 'no clip with that name');
+    console.log(L.join('\n') || (rest.length ? 'no clip with that name' : 'no clips in this file'));
     process.exit();
   }
   if (cmd === 'bones') {

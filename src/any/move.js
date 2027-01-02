@@ -25,6 +25,7 @@ import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { placeOn, topGap, spreadTop } from './things.js';
 import { skinned } from './skin.js';
+import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
 import { giveWay } from './yield.js';
@@ -1584,7 +1585,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     });
     return W;
   };
-  const reachFor = (f, i, c, want, w) => {
+  const reachFor = (f, i, c, want, w, skipTop = null) => {
     const r = endOf(c),
       e = c.joints.at(-1),
       W0 = [...f.W],
@@ -1622,7 +1623,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Solve at full weight to measure the visible rim, even during approach.
     // Blend only the corrected target so changing speed cannot snap the wrist.
     const contact = tops
-      .filter(g => g.c === c && dist(g.p, want) < 0.25 * c.len)
+      .filter(g => g.c === c && g.thing !== skipTop && dist(g.p, want) < 0.25 * c.len)
       .sort((a, b) => dist(a.p, want) - dist(b.p, want))[0];
     if (contact && contact.thick && low === undefined) {
       const { thing, skin, thick, p } = contact;
@@ -2028,18 +2029,41 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   for (const c of all) {
     if (c.ground) continue;
     const tip = chan[c.name + '.tip'],
-      to = chan[c.name + '.to'];
-    if (!tip && !to) continue;
-    frames.forEach((f, i) => {
-      const t = times[i];
-      if (tip) {
-        const v = tip.v(t),
+      to = chan[c.name + '.to'],
+      bump = (f, i) => {
+        const v = tip.v(times[i]),
           by = add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100));
         if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
-      }
-      const w = to?.w(t) ?? 0;
-      if (w > 1e-4) reachFor(f, i, c, spot(to.v(t)), w);
+      };
+    if (!tip && !to) continue;
+    if (tip) frames.forEach(bump);
+    if (!to) continue;
+    const led = sweep(B, clip, c, keyed[c.name + '.to'], to, {
+      frames,
+      times,
+      spot,
+      tipOf,
+      over: overs.has(c),
+      thick: Math.max(across(B, c.joints.at(-1), c.tip), 2 * thickAt(B, c)),
+      chains: n => (n === 'figure' ? [c] : (pick(B, n, () => []) ?? [])),
+      // Solves one frame and hands back the way to undo it
+      solve: (f, i, goal, w, thing) => {
+        const W = [...f.W],
+          p = [...f.p];
+        reachFor(f, i, c, goal, w, thing);
+        return () => {
+          W.forEach((q, k) => (f.W[k] = q));
+          p.forEach((q, k) => (f.p[k] = q));
+          f.ends.pop();
+        };
+      },
     });
+    for (const s of led ?? []) touches.set(c, (touches.get(c) ?? new Set()).add(s.thing));
+    if (!led)
+      frames.forEach((f, i) => {
+        const w = to.w(times[i]);
+        if (w > 1e-4) reachFor(f, i, c, spot(to.v(times[i])), w);
+      });
   }
   // Was auf den Boden trifft, legt sich darauf, statt darin zu verschwinden
   if (laid) {

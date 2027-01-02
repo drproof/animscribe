@@ -1,0 +1,22 @@
+creature from model.glb
+nature body fluid calm
+clip MantaGlide auto
+poses
+0 rest
+0.75 at=2,40 face=6 body=0,2,0,0,0,-4 wing.l=0,26 wing.r=0,26 head=4,2 tail=-2,-6
+1.50 at=10,79 face=16 body=0,-4,0,0,8,-12 wing.l=0,-24 wing.r=0,-24 head=10,-6 tail=-10,8
+2.25 at=25,116 face=28 body=0,-16,0,0,14,-18 wing.l=0,26 wing.r=0,28 head=12,-10 tail=-14,12
+3.00 at=47,149 face=40 body=0,-28,0,0,14,-20 wing.l=0,-24 wing.r=0,-26 head=12,-10 tail=-16,14
+3.75 at=75,177 face=50 body=0,-35,0,0,6,-15 wing.l=0,26 wing.r=0,28 head=8,-4 tail=-12,6
+4.50 at=107,201 face=56 body=0,-30,0,0,-6,-9 wing.l=0,-24 wing.r=0,-24 head=5,6 tail=-8,-6
+5.25 at=141,222 face=60 body=0,-18,0,0,-10,-4 wing.l=0,18 wing.r=0,18 head=3,8 tail=-4,-8
+6.00 at=176,241 face=62 body=0,-10,0,0,-5,-1 wing.l=0,2 wing.r=0,2 head=1,4 tail=-1,-2
+6.40 at=195,251 face=63 body=0,-8,0,0,-2,0 wing.l=0,0 wing.r=0,0 head=0,2 tail=0,0
+expect motion forward body 200
+expect body.x 1.4..2.1 end
+expect motion fall body 25
+expect body.y 0.58..0.72 3.75
+expect body.y 0.84..0.98 end
+expect motion excursion wing.l 30
+expect motion excursion wing.r 30
+expect motion excursion tail 15

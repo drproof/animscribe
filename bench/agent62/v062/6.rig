@@ -1,0 +1,30 @@
+creature from model.glb
+faces +z
+nature body fluid
+clip Welle auto
+poses
+0 rest
+0.25 head6=7,0
+0.50 head6=22,0 head5=7,0
+0.75 head6=38,0 head5=22,0 head4=7,0
+1.00 head6=45,0 head5=38,0 head4=22,0 head3=7,0
+1.25 head6=45,0 head5=45,0 head4=38,0 head3=22,0 head2=7,0
+1.50 head6=36,0 head5=45,0 head4=45,0 head3=38,0 head2=22,0 head1=7,0
+1.75 head6=14,0 head5=36,0 head4=45,0 head3=45,0 head2=38,0 head1=22,0
+2.00 head6=-14,0 head5=14,0 head4=36,0 head3=45,0 head2=45,0 head1=38,0
+2.25 head6=-36,0 head5=-14,0 head4=14,0 head3=36,0 head2=45,0 head1=45,0
+2.50 head6=-45,0 head5=-36,0 head4=-14,0 head3=14,0 head2=36,0 head1=45,0
+2.75 head6=-45,0 head5=-45,0 head4=-36,0 head3=-14,0 head2=14,0 head1=36,0
+3.00 head6=-45,0 head5=-45,0 head4=-45,0 head3=-36,0 head2=-14,0 head1=14,0
+3.25 head6=-45,0 head5=-45,0 head4=-45,0 head3=-45,0 head2=-36,0 head1=-14,0
+3.50 head6=-45,0 head5=-45,0 head4=-45,0 head3=-45,0 head2=-45,0 head1=-36,0
+3.75 head6=-45,0 head5=-45,0 head4=-45,0 head3=-45,0 head2=-45,0 head1=-45,0
+4.25 hold
+expect motion wave head6 head5 head4 head3 head2 head1
+expect motion excursion head6 25
+expect motion excursion head1 25
+expect head6.tip.x >0.2 1-1.3
+expect head1.tip.x >0.2 2.2-2.5
+expect head6.tip.x <-0.2 2.5-4.2
+expect head1.tip.x <-0.2 3.7-4.2
+expect figure still last .3
