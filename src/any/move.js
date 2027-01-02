@@ -2482,10 +2482,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       goal = add(hip, mul(way, mix1(len(from), len(to), f.tipped) / (len(from) || 1))),
       q = slerp(x.q, qmul(f.W[b], limp.q), f.tipped),
       // Dreht sich der Fuß, hebt sich die Ferse so weit, dass die Zehen über dem Boden bleiben
-      low = reach.get(c).paw
-        ? rimOf(c).reduce((m, v) => Math.min(m, qrot(q, sub(add(J[e].rest, v), c.foot))[1]), 0)
+      rim = reach.get(c).paw ? rimOf(c).map(v => sub(add(J[e].rest, v), c.foot)) : [],
+      up = rim.length
+        ? Math.max(
+            0,
+            (1 - f.tipped) * Math.min(...rim.map(v => v[1])) - Math.min(...rim.map(v => qrot(q, v)[1])),
+          )
         : 0;
-    goal[1] = Math.max(goal[1], mix1(c.foot[1], B.floor, f.tipped) - low);
+    goal[1] = Math.max(goal[1], mix1(c.foot[1], B.floor, f.tipped) + up);
     return { ...x, q, goal, air: (x.air || 0) * (1 - f.tipped) };
   };
   // Ein Bein mit dem Fuß an seinen Platz stellen
