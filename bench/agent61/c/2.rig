@@ -1,0 +1,21 @@
+creature from model.glb
+clip Strike auto
+nature body mech
+poses
+0 rest
+0.2 hold
+0.52 head=0,-76
+0.95 rest
+1.2 hold
+1.52 arm.l=0,-55.25 arm.r=0,-55.25
+1.95 rest
+2.3 hold
+expect motion taps head.tip Klangplatte 1
+expect head.tip touches Klangplatte 0.53
+expect motion return head 2
+expect motion taps arm.l.tip Klangplatte 1
+expect arm.l.tip touches Klangplatte 1.53
+expect motion return arm.l 2
+expect motion taps arm.r.tip Klangplatte 1
+expect arm.r.tip touches Klangplatte 1.53
+expect motion return arm.r 2

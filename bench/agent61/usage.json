@@ -1,0 +1,162 @@
+[
+  {
+    "id": "a1",
+    "total": 47625,
+    "cache": 45766,
+    "output": 350,
+    "net": 1859,
+    "full": 2270,
+    "seconds": 26.0,
+    "n": 4
+  },
+  {
+    "id": "a2",
+    "total": 118799,
+    "cache": 114762,
+    "output": 664,
+    "net": 4037,
+    "full": 4563,
+    "seconds": 71.0,
+    "n": 8
+  },
+  {
+    "id": "a3",
+    "total": 47748,
+    "cache": 45759,
+    "output": 484,
+    "net": 1989,
+    "full": 2452,
+    "seconds": 35.0,
+    "n": 4
+  },
+  {
+    "id": "a4",
+    "total": 63763,
+    "cache": 61832,
+    "output": 416,
+    "net": 1931,
+    "full": 2187,
+    "seconds": 30.0,
+    "n": 5
+  },
+  {
+    "id": "a5",
+    "total": 47648,
+    "cache": 45683,
+    "output": 432,
+    "net": 1965,
+    "full": 2212,
+    "seconds": 27.0,
+    "n": 4
+  },
+  {
+    "id": "a6",
+    "total": 80804,
+    "cache": 78287,
+    "output": 500,
+    "net": 2517,
+    "full": 3113,
+    "seconds": 33.0,
+    "n": 6
+  },
+  {
+    "id": "a7",
+    "total": 115221,
+    "cache": 111690,
+    "output": 502,
+    "net": 3531,
+    "full": 3785,
+    "seconds": 31.0,
+    "n": 8
+  },
+  {
+    "id": "a8",
+    "total": 47656,
+    "cache": 45770,
+    "output": 384,
+    "net": 1886,
+    "full": 2123,
+    "seconds": 17.0,
+    "n": 4
+  },
+  {
+    "id": "b1",
+    "total": 65298,
+    "cache": 62597,
+    "output": 387,
+    "net": 2701,
+    "full": 2962,
+    "seconds": 17.0,
+    "n": 5
+  },
+  {
+    "id": "b2",
+    "total": 64854,
+    "cache": 62352,
+    "output": 488,
+    "net": 2502,
+    "full": 2851,
+    "seconds": 20.0,
+    "n": 5
+  },
+  {
+    "id": "b3",
+    "total": 137412,
+    "cache": 132373,
+    "output": 674,
+    "net": 5039,
+    "full": 5283,
+    "seconds": 37.0,
+    "n": 9
+  },
+  {
+    "id": "b4",
+    "total": 139821,
+    "cache": 133091,
+    "output": 744,
+    "net": 6730,
+    "full": 6983,
+    "seconds": 37.0,
+    "n": 9
+  },
+  {
+    "id": "c1",
+    "total": 81315,
+    "cache": 78750,
+    "output": 421,
+    "net": 2565,
+    "full": 2832,
+    "seconds": 24.0,
+    "n": 6
+  },
+  {
+    "id": "c2",
+    "total": 134080,
+    "cache": 129880,
+    "output": 673,
+    "net": 4200,
+    "full": 4857,
+    "seconds": 34.0,
+    "n": 9
+  },
+  {
+    "id": "c3",
+    "total": 175783,
+    "cache": 169839,
+    "output": 688,
+    "net": 5944,
+    "full": 7186,
+    "seconds": 47.0,
+    "n": 11
+  },
+  {
+    "id": "c4",
+    "total": 80640,
+    "cache": 77685,
+    "output": 739,
+    "net": 2955,
+    "full": 3229,
+    "seconds": 30.0,
+    "n": 6
+  }
+]
