@@ -36,7 +36,7 @@ test('while a foot stands or a tip touches, the correction does not change', () 
   for (let i = 70; i <= 90; i++) assert.equal(e[i], 1);
 });
 
-for (const id of [54, 79])
+for (const id of [54, 238])
   test(`the body steps aside only while it has to, scene ${id}`, () => {
     const scene = generate(id),
       {

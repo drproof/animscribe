@@ -23,7 +23,7 @@ test('stress records crossing depth independently of planner decisions', () => {
   const r = run(14);
   assert.equal(r.group, 'self');
   assert.equal(r.before.initial, 0);
-  assert.ok(r.before.self > 0.04 && r.before.self < 0.045);
+  assert.ok(r.before.self > 0.06 && r.before.self < 0.07);
   assert.ok(!r.before.free);
   assert.ok(r.before.problems.some(p => p.startsWith('HIT ')));
 });

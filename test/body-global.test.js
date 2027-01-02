@@ -5,7 +5,7 @@ import { openBody, exportBody, checkBody } from '../src/any/tools.js';
 import { moveBody } from '../src/any/move.js';
 import { dist, add, sub, mul, qrot, len } from '../src/math.js';
 
-for (const id of [4, 54, 79]) {
+for (const id of [4, 54, 141, 238]) {
   test('global clearance preserves support and bone lengths, scene ' + id, () => {
     const scene = generate(id);
     const {
