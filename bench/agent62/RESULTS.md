@@ -63,5 +63,5 @@ Die Zahlen oben gelten für den Stand vor den letzten Korrekturen. 0.63.0 selbst
 Alles hier sind eigene Entwürfe und Szenen, kein Lauf mit frischen Agenten.
 
 - **Erster Entwurf:** Für die acht Aufgaben habe ich je einen naheliegenden ersten Entwurf geschrieben, nur nach dem, was `guide model.glb` zeigt. Mit 0.63.0 sind 3 von 8 sauber, auf dem Zweig 7 von 8. Es fehlt Aufgabe 2 (`Kuppel`): Am fernen Fuß der Kuppel ist der Tentakel fast gestreckt, dort bleiben 1,6 cm Abstand statt der verlangten 0,3 cm.
-- **Streichen:** Zehn neue schwierige Szenen in `test/sweep.test.js` und `test/groups.test.js` (Unterseite eines Balkens quer und längs, Rinne längs und quer, dünne Säule, Kante von vorn und nach hinten, schräg über eine Wand). Zu Beginn waren 5 sauber, jetzt alle 10.
+- **Streichen:** Zehn neue schwierige Szenen mit demselben Tentakel: Unterseite eines Balkens quer und längs, Rinne längs und quer, dünne Säule von vorn und von der Seite, um eine dicke Säule herum, schräg über eine Wand, über die vordere und die hintere Kante einer Kiste. Mit 0.63.0 sind 5 sauber, jetzt alle 10. Die sechs für Balken, Rinne und Kiste stehen in `test/sweep.test.js`.
 - **Anleitung:** `guide model.glb` hat für diese acht Modelle 162 bis 407 Wörter. Kürzen bringt kaum Tokens, der Aufwand liegt in den Korrekturrunden.
