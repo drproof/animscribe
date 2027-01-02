@@ -142,3 +142,10 @@ test('a trunk that bends down to a thing leaves the front feet where they stand'
     assert.deepEqual(r.problems, []);
   }
 });
+
+test('a slow walk in two rows: the hind foot does not land on the front one', () => {
+  for (const rows of ['~ at=0,-50\n~ at=0,0', '~ at=0,-50\n~ at=0,-100']) {
+    const { r } = run(models[3], 'clip Walk auto\nposes\n0 rest\n' + rows);
+    assert.doesNotMatch(r.text, /HIT leg/);
+  }
+});

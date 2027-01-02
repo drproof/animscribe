@@ -631,7 +631,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       soft = L.some(c => c.kind === 'tentacle'),
       trot = style === 'trot' || (rows === 2 && fast && !clip.go),
       // Reihen von Beinen kommen sich nicht in die Quere
-      room = (rows > 2 ? 0.8 : 0.85) * apartRows(L),
+      // Im Schritt setzt der hintere Fuß dort auf, wo der vordere gerade noch steht: Da braucht es seine Länge als Abstand
+      room = Math.min(
+        (rows > 2 ? 0.8 : 0.85) * apartRows(L),
+        rows === 2 && !trot && style !== 'hop'
+          ? Math.max(0.5 * apartRows(L), apartRows(L) - 1.2 * soleOf(L))
+          : Infinity,
+      ),
       // Lange Füße dicht hintereinander: Nachbarn im Gegentakt träten sich auf die Fersen, darum gehen die einer Seite fast zusammen
       close = rows > 1 && 2 * (0.92 * apartRows(L) - soleOf(L)) < 0.6 * room,
       long = clip.go?.stride
