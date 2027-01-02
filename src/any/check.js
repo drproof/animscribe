@@ -514,7 +514,7 @@ export function checkBody(B, S) {
   }
   if (S.moves?.length)
     info.push(
-      `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.most ?? m.n} step${(m.most ?? m.n) > 1 ? 's' : ''} per leg` : m.hop ? ', in the air' : ''}`).join('; ')}`,
+      `goes by ${S.style}: ${S.moves.map(m => `${r1(100 * m.way)}cm${m.turn > 5 ? ` and ${Math.round(m.turn)}° turn` : ''} in ${r2(m.b - m.a)}s${m.n ? `, ${m.most ?? m.n} step${(m.most ?? m.n) > 1 ? 's' : ''} per leg` : m.dash ? ', too fast to run: it leaps' : m.hop ? ', in the air' : ''}`).join('; ')}`,
     );
   // Was das Werkzeug an der Haltung ändert, sagt es auch. Sonst sucht jemand in seinen Zeilen nach dem Grund
   if (S.gave) {

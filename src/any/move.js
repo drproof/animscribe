@@ -476,6 +476,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       last.slid += slid;
     } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side, slid, spins });
   }
+  // Kleine zittern schneller, aber nicht so schnell, dass zwischen den Bildern nur noch Zacken bleiben
+  const shakes = hz1 => Math.min(7, hz1 / Math.sqrt(size));
   const bodyRows = chan.body?.v ?? (() => []),
     mates = NB.kind !== 'mech' && clip.life ? company() : null,
     // Zwischen zwei Bildern dazwischen, in der Schleife rundum
@@ -495,14 +497,21 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       .map(q => ({
         k: { side: 3, up: 4, roll: 5 }[q.dir],
         amp: q.amp ?? (q.type === 'shake' ? 12 : 8),
-        rate: q.rate ?? (q.type === 'shake' ? 4.4 * NB.pace ** 0.5 : 1.2 * NB.pace) / Math.sqrt(size),
+        rate:
+          q.rate ?? (q.type === 'shake' ? shakes(4.4 * NB.pace ** 0.5) : (1.2 * NB.pace) / Math.sqrt(size)),
         a: q.a ?? 0,
         b: q.b ?? dur,
       })),
+    // Ein kurzer Satz, der zum Rennen zu schnell ist, wird ein flacher Sprung
+    dashes = [],
     bodyKeys = t => {
       const v = bodyRows(t);
-      if (!mates?.body && !sways.length) return v;
+      if (!mates?.body && !sways.length && !dashes.length) return v;
       const out = Array.from({ length: 6 }, (_, q) => (v[q] ?? 0) + (mates?.body ? mate('body', q, t) : 0));
+      for (const { a, b, top } of dashes) {
+        const u = clamp((t - a) / (b - a), 0, 1);
+        out[1] += 100 * top * 4 * u * (1 - u);
+      }
       for (const { k, amp, rate, a, b } of sways) {
         if (t <= a || t >= b) continue;
         const n = loop && a <= 0 && b >= dur ? Math.max(1, Math.round(rate * dur)) / dur : rate,
@@ -536,6 +545,27 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         m.least = walkTime(m.way, m.turn, m.aside, run);
         if (m.least <= m.b - m.a) break;
       }
+    const span = m.b - m.a;
+    if (
+      !m.hop &&
+      m.least > 1.1 * span &&
+      m.turn < 45 &&
+      m.way < Math.min(1.6 * size, 7 * Math.max(...B.legs.map(c => c.len))) &&
+      span < 0.5 + 0.2 * Math.sqrt(size) &&
+      B.legs.length &&
+      B.lies &&
+      !loop &&
+      !clip.go
+    ) {
+      const air = 0.76 * span;
+      m.dash = {
+        a: m.a + 0.12 * span,
+        b: m.b - 0.12 * span,
+        top: Math.max((0.9 * 9.8 * air * air) / 8, 0.24 * B.tall),
+      };
+      dashes.push(m.dash);
+      [m.hop, m.least, m.run] = [true, 0, 0];
+    }
   }
   // `go walk speed 120`: auf der Stelle, für Spiele, die die Figur selbst verschieben
   let belt = null;
@@ -1140,6 +1170,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     aloft = (c, t) => {
       const above = x => (bodyKeys(x)[1] ?? 0) / 100 - 0.12 * B.tall;
       for (const m of moves) {
+        // Im flachen Satz zieht er die Beine an, sonst schleiften sie über den Boden
+        if (m.dash) {
+          const u = (t - m.dash.a) / (m.dash.b - m.dash.a);
+          if (u > 0 && u < 1) return 0.25 * c.len * Math.sin(Math.PI * u) ** 0.75;
+          continue;
+        }
         if (!m.hop || above(t) <= 0) continue;
         m.sky ??= (() => {
           const up = times.map(x => above(x) > 0),
@@ -1221,6 +1257,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         // wieder abhebt: Jeder Flug hat seinen Absprung und seine Landung. Vorher glitten sie vom ersten Absprung bis zur letzten
         // Landung durch und rutschten bei jedem Aufsetzen dazwischen über den Boden
         const flights = (hop.flights ??= (() => {
+            if (hop.dash) return [[hop.dash.a, hop.dash.b]];
             const R = [];
             for (const x of times) {
               if (x < hop.a || x > hop.b || (bodyKeys(x)[1] ?? 0) / 100 <= 0.12 * B.tall) continue;
@@ -1292,7 +1329,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // `shake`: Ein Tier schüttelt nicht nur den Kopf. Er rollt und schlägt aus, die Drehung läuft durch den Rumpf bis in den Schwanz
     if (q.type === 'shake') {
       for (const c of pick(B, q.who, m => fail(q.ln, m))) {
-        const rate = hz(q.rate ?? (4.4 * NB.pace ** 0.5) / root),
+        const rate = hz(q.rate ?? shakes(4.4 * NB.pace ** 0.5)),
           amp = q.amp ?? 40,
           [a, b] = [q.a ?? 0, q.b ?? dur],
           put = (c, dir, amp, phase) =>
@@ -1756,6 +1793,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   const yEnds = [];
   const lowHigh = (k = 1) => {
       const y = (keyed.body ?? []).map(q => q.v?.[k] ?? 0);
+      if (k === 1) y.push(...dashes.map(q => 100 * q.top));
       return (yEnds[k] ??= [Math.min(0, ...y), Math.max(0, ...y)]);
     },
     // Ein langer Körper auf vier Beinen senkt beim Ausholen im Nicken sonst die Hüfte bis in den Boden
@@ -1903,7 +1941,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Wer sich dreht, schaut zuerst hin und zieht den Schwanz nach
     if (NB.kind !== 'mech' && moves.some(m => m.turn > 5)) {
       const look = 0.28 * root,
-        a = turn(Math.min(dur, t + look)) - turn(t),
+        // Das erste Bild zeigt noch die Ruhe, sonst zuckte er beim Losdrehen
+        since = loop ? 1 : smooth(clamp(t / (0.6 * look), 0, 1)),
+        a = (turn(Math.min(dur, t + look)) - turn(t)) * since,
         b = turn(t) - turn(Math.max(0, t - look));
       for (const [n, x] of [
         ['head', clamp(a * 1.1, -50, 50)],
@@ -2141,7 +2181,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         frames.map(f => f.mid),
         cap,
       ),
-      W = eased(turned, (0.75 * cap) / (0.35 * size) / 2).map(q => {
+      // Wer im Sprung herumwirbelt, zieht sich zusammen und dreht viel leichter an
+      W = eased(turned, ((whirls.length ? 2.2 : 0.75) * cap) / (0.35 * size) / 2).map(q => {
         const l = Math.hypot(...q);
         return q.map(v => v / l);
       });
@@ -3473,9 +3514,14 @@ function legShape(B, c, F, X) {
   return {
     most,
     // So nah kommt der Fuß der Hüfte, bevor das Knie sich zu weit faltet
-    least: bends.length
-      ? Math.min(...[0, 0.1, 0.2, 0.35, 0.5, 0.75, 1].map(u => shape((u * 120) / Math.max(14, ...bends)).d))
-      : 0,
+    least:
+      m > 1
+        ? Math.min(
+            ...[0, 0.1, 0.2, 0.35, 0.5, 0.75, 1].map(
+              u => shape(u * (bends.length ? 120 / Math.max(14, ...bends) : 120 / Math.max(...ang))).d,
+            ),
+          )
+        : 0,
     knees: c.joints
       .slice(1, m)
       .map((j, k) => [j, Math.min(J[j].rest[1] - B.floor, 0.9 * across(B, c.joints[k], J[j].rest))]),

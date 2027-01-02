@@ -239,7 +239,7 @@ test('`~` gives every body and character enough time for short and long ways', (
 });
 
 test('a walk that is too fast: check says how much time is missing, fix moves the rows', () => {
-  const src = 'creature from x.glb\nclip A auto\nposes\n0 rest\n.5 at=0,300\n.9 rest\n',
+  const src = 'creature from x.glb\nclip A auto\nposes\n0 rest\n.5 at=0,500\n.9 rest\n',
     q = openBody(src, () => C.walker()),
     m = fixBody(src, () => C.walker());
   assert.match(
@@ -247,7 +247,22 @@ test('a walk that is too fast: check says how much time is missing, fix moves th
     /too fast for these legs: `\+[\d.]+s` for row 0\.5 and all later/,
   );
   assert.match(m.text, /, 0 left/);
-  assert.match(m.src, /\n[\d.]+ at=0,300\n[\d.]+ rest/);
+  assert.match(m.src, /\n[\d.]+ at=0,500\n[\d.]+ rest/);
+});
+
+test('a dash too fast to run becomes one low leap: both feet in the air, the trunk rises and stays in front', () => {
+  for (const glb of [C.walker(), C.spider(), C.hopper()]) {
+    const s = 100 * loadBody(glb).size,
+      z = Math.round(1.2 * s),
+      q = run(glb, clip(`0 rest\n~ crouch:.4\n+.5 at=0,${z}\n~ rest at=0,${z}`)),
+      y = q.S.frames.map(f => f.p[q.B.body][1]);
+    assert.match(q.r.text, /too fast to run: it leaps/);
+    assert.deepEqual(
+      q.r.problems.filter(p => !/^HEAVY/.test(p)),
+      [],
+    );
+    assert.ok(Math.max(...y) > y[0] + 0.1 * q.B.tall, `${Math.max(...y) - y[0]}`);
+  }
 });
 
 test('a snake reaches for a near place: it bends evenly and moves without a jump', () => {
