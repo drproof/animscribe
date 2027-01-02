@@ -6,7 +6,7 @@ import { check } from './check.js';
 import { solveClip } from './solve.js';
 import { readExpect } from './parse.js';
 import { jerks, unrest, sameFigure } from './compare.js';
-import { loadSkeleton, appendAnims } from './gltf.js';
+import { loadSkeleton, appendAnims, readGLB, readAcc } from './gltf.js';
 import { motionNames, motionLength, motionRate, hungTracks } from './motion.js';
 import { poseValues } from './poses.js';
 import { dist } from './math.js';
@@ -259,12 +259,17 @@ const SAME = [
     ];
   };
 
-// Namen und Dauer der Clips einer Datei
+// Namen und Dauer der Clips einer Datei, unabhängig von Skelett und Körperbau
 export function listClips(file, words = []) {
-  const ext = loadSkeleton(new Uint8Array(file));
-  return motionNames(ext)
-    .filter(n => words.every(w => alike(w).some(a => plainWord(n).includes(a))))
-    .map(n => `${n} ${+motionLength(ext, n).toFixed(2)}s`);
+  const glb = readGLB(new Uint8Array(file));
+  return (glb.g.animations ?? [])
+    .map((a, i) => {
+      const name = a.name || `clip${i}`,
+        dur = Math.max(0, ...(a.samplers ?? []).map(s => Number(readAcc(glb, s.input).at(-1)?.[0] ?? 0)));
+      return { name, dur };
+    })
+    .filter(({ name }) => words.every(w => alike(w).some(a => plainWord(name).includes(a))))
+    .map(({ name, dur }) => `${name} ${+dur.toFixed(2)}s`);
 }
 
 // Steckbrief: alles, was man für eine Posentabelle über die Figur wissen muss, in den Größen der Tabelle. Dazu Haltungen aus ihren Clips als Zeilen.
