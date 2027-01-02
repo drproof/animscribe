@@ -42,6 +42,12 @@ export const buried = (B, c, things, frames, tipOf) => {
   return frames.reduce((s, f, i) => (i % 3 ? s : s + depth(f, tipOf(f, c), [0])[0]), 0);
 };
 
+// Dasselbe je Bild, schon bevor sie wirklich eindringt
+export const deep = (B, c, things, frames, tipOf) => {
+  const depth = depthOf(B, c, things, true);
+  return frames.map(f => depth(f, tipOf(f, c), [0])[0]);
+};
+
 // io: frames, times, tipOf, weight(i) = wie fest die Spitze an ihrem Ort ist. Zurück kommt ein Winkel je Bild oder null
 export function rollPath(B, c, things, { frames, times, tipOf, weight }) {
   const depth = depthOf(B, c, things, true),

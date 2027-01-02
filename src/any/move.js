@@ -25,7 +25,7 @@ import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { inside, nearest, placeOn, topGap, spreadTop, stuck } from './things.js';
 import { capOf, skinned } from './skin.js';
-import { buried, rollPath, turned } from './roll.js';
+import { buried, deep, rollPath, turned } from './roll.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
@@ -1652,7 +1652,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     });
     return W;
   };
-  const rolls = new Map();
+  const rolls = new Map(),
+    steeps = new Map();
   const reachFor = (f, i, c, want, w, skipTop = null) => {
     const r = endOf(c),
       e = c.joints.at(-1),
@@ -1665,7 +1666,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         const via = overs.has(c) ? add(goal, mul(out, 0.6 * c.len * (1 - w))) : goal;
         const o = { side: sideOf(c), w, low: B.floor, over: overs.has(c) },
           bow = top < 1 ? reachTo(B, c, f, via, o) : null,
-          plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true }) : null;
+          plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true, hook: steeps.get(c)?.hook }) : null;
         bendAll(f, c, bow && plane ? between(f, c, bow, plane, top) : (bow ?? plane));
         // Steckte der Bogen in einem Ding, weicht er zur Seite aus, um die Linie zur Spitze
         const q = rolls.has(c) ? turned(f.p[c.joints[0]], tipOf(f, c), rolls.get(c)[i]) : null;
@@ -1681,7 +1682,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       // nicht mehr, und die Kette klappte dort um
       top = tops.reduce(
         (a, g) => (g.c === c ? Math.max(a, 1 - smooth(clamp(dist(g.p, want) / (0.5 * c.len), 0, 1))) : a),
-        0,
+        steeps.get(c)?.on[i] ?? 0,
       ),
       grab = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3),
       out = grab?.out ?? Y;
@@ -2183,18 +2184,45 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           f.old = before[i].old;
         });
     // Erst der Arm, der nirgends nachgibt, zeigt, wo er ausweichen muss
-    back();
-    play(c, to, true);
-    { const i = Math.round(1.5/(times[1]-times[0])), f=frames[i]; console.log('DBG', c.name, was, first?.map(s=>s.gave), 'stiff', buried(B,c,near,frames,tipOf), c.joints.map(j=>f.p[j].map(v=>(v*100).toFixed(0)).join(',')).join(' '), tipOf(f,c).map(v=>(v*100).toFixed(1)).join(',')); }
-    const way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
-    back();
-    if (way) rolls.set(c, way);
-    console.log('WAY', way?.filter((_, i) => i % 6 === 0).map(a => a.toFixed(0)).join(' '));
+    const deepOf = () => {
+        back();
+        play(c, to, true);
+        return deep(B, c, near, frames, tipOf);
+      },
+      tryOut = () => {
+        back();
+        return bad(play(c, to));
+      },
+      plain = deepOf(),
+      way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
+    let now = was;
     // Nur was wirklich hilft, bleibt
-    const now = bad(play(c, to)); console.log('NOW', now); if (now > 0.5 * was && way) {
-      back();
-      rolls.delete(c);
-      play(c, to);
+    if (way) {
+      rolls.set(c, way);
+      now = tryOut();
+      if (now > 0.5 * was) rolls.delete(c);
+    }
+    // Hinter einer Kante hilft kein Schwenk, dort kommt das letzte Glied steil von oben
+    if (now > 0.5 * was) {
+      const half = Math.round(0.12 / (times[1] - times[0])),
+        around = (L, i) => L.slice(Math.max(0, i - half), i + half + 1),
+        best = [1, 2, 3]
+          .map(hook => {
+            steeps.set(c, { hook, on: frames.map(() => 1) });
+            const steep = deepOf();
+            return { hook, steep, sum: steep.reduce((a, d, i) => a + Math.min(d, plain[i]), 0) };
+          })
+          .reduce((a, b) => (b.sum < 0.9 * a.sum ? b : a));
+      let on = plain.map((d, i) => (d > best.steep[i] + 1e-5 ? 1 : 0));
+      on = on.map((_, i) => Math.max(...around(on, i)));
+      for (let round = 0; round < 2; round++)
+        on = on.map((_, i) => around(on, i).reduce((a, b) => a + b, 0) / around(on, i).length);
+      steeps.set(c, { hook: best.hook, on });
+      now = tryOut();
+      if (now > 0.5 * was) {
+        steeps.delete(c);
+        tryOut();
+      }
     }
   }
   function play(c, to, stiff) {

@@ -356,6 +356,12 @@ const tentacle = things =>
     return checkBody(B, clips[0]);
   };
 
+test('solving and checking prints nothing by itself', t => {
+  const log = t.mock.method(console, 'log', () => {});
+  stroke(tentacle([['Balken', [0, 0.72, 0.75], [0.5, 0.1, 0.16]]]), 'Balken', '-12,67,75', '12,67,75');
+  assert.equal(log.mock.callCount(), 0);
+});
+
 test('a tentacle strokes along the underside of a beam, across and lengthwise', () => {
   for (const [beam, from, to] of [
     [['Balken', [0, 0.72, 0.75], [0.5, 0.1, 0.16]], '-12,67,75', '12,67,75'],
@@ -366,7 +372,34 @@ test('a tentacle strokes along the underside of a beam, across and lengthwise', 
   }
 });
 
-test('a stroke from the near face of a box over its edge: the way there stays outside the box', () => {
-  const r = stroke(tentacle([['Kiste', [0, 0.25, 0.8], [0.3, 0.5, 0.3]]]), 'Kiste', '0,30,65', '0,50,85');
-  assert.deepEqual(r.problems, [], r.text);
+test('a stroke over an edge of a box, from the near face up and from the top down the far face', () => {
+  const near = stroke(tentacle([['Kiste', [0, 0.25, 0.8], [0.3, 0.5, 0.3]]]), 'Kiste', '0,30,65', '0,50,85'),
+    far = stroke(tentacle([['Kiste', [0, 0.25, 0.6], [0.3, 0.5, 0.2]]]), 'Kiste', '0,50,58', '0,40,70');
+  assert.deepEqual(near.problems, [], near.text);
+  assert.deepEqual(far.problems, [], far.text);
+});
+
+test('a stroke inside a gutter, along it and from wall to wall', () => {
+  // Halbes Rohr quer vor dem Tentakel, innen 12 cm, außen 14 cm
+  const N = 12,
+    ring = r => i => [r * Math.cos(Math.PI * (1 + i / N)), r * Math.sin(Math.PI * (1 + i / N))],
+    ids = [...Array(N + 1).keys()],
+    prof = [...ids.map(ring(0.12)), ...[...ids].reverse().map(ring(0.14))],
+    n = prof.length,
+    tri = prof.flatMap((_, i) => [i, (i + 1) % n, n + i, (i + 1) % n, n + ((i + 1) % n), n + i]);
+  for (let i = 0; i < N; i++)
+    for (const [a, b, c] of [
+      [i, i + 1, n - 1 - i],
+      [i + 1, n - 2 - i, n - 1 - i],
+    ])
+      tri.push(a, c, b, n + a, n + b, n + c);
+  const pos = [-0.25, 0.25].flatMap(x => prof.map(([z, y]) => [x, 0.55 + y, 0.75 + z])),
+    glb = addThing(tentacle([]), 'Rinne', pos, tri);
+  for (const [from, to] of [
+    ['-15,43,75', '15,43,75'],
+    ['0,49,66', '0,49,84'],
+  ]) {
+    const r = stroke(glb, 'Rinne', from, to);
+    assert.deepEqual(r.problems, [], r.text);
+  }
 });
