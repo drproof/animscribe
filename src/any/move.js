@@ -2113,6 +2113,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         }
         return rise(p, q, w, arcs.get(c));
       };
+    // Das untere Ende eines Beins, vom letzten Gelenk aus
+    const rims = new Map(),
+      rimOf = c => {
+        if (!rims.has(c)) {
+          const e = J[c.joints.at(-1)],
+            all = e.skin.map(([m, n]) => B.meshes[m].pos[n]).filter(p => p[1] < B.floor + 0.1 * c.len),
+            some = all.filter((_, n) => n % Math.ceil(all.length / 40) === 0);
+          // Eine Kufe liegt der Länge nach auf und steht nie auf einem Rand
+          rims.set(c, soleOf([c]) > 0.3 * c.len ? [] : some.map(p => sub(p, e.rest)));
+        }
+        return rims.get(c);
+      };
     frames.forEach((f, i) => {
       if (soft[i] > 1e-5) f.p = f.p.map(q => sub(q, [0, soft[i], 0]));
       f.low = soft[i];
@@ -2162,6 +2174,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         x.soft = smooth(clamp((soon[i] - 0.02 * B.tall) / (0.1 * B.tall), 0, 1));
         f.old = [...f.W];
         R.solve(f, goal, x, own);
+        // Ein dickes Bein ohne Fußknochen steht schräg auf seinem Rand, nicht mit der Mitte: Sonst sänke der Rand in den Boden
+        if (!R.paw && B.lies && own < 0.01) {
+          const e = c.joints.at(-1),
+            may = 0.7 * Math.min(0.01 * size, 0.03 * c.len);
+          for (let n = 0, up = 0; n < 3; n++) {
+            const low = rimOf(c).reduce((m, v) => Math.min(m, f.p[e][1] + qrot(f.W[e], v)[1]), Infinity),
+              lack = B.floor - may - low;
+            if (!(lack > 1e-4)) break;
+            up += lack;
+            R.solve(f, add(goal, mul(Y, up)), x, own);
+          }
+        }
         if (own > 0.01 && B.lies) {
           const e = c.joints.at(-1),
             now = add(f.p[e], qrot(f.W[e], sub(c.foot, J[e].rest)));

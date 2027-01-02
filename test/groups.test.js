@@ -126,3 +126,8 @@ test('two pairs of long feet close behind each other walk without stepping on th
   assert.deepEqual(r.problems, []);
   assert.match(r.text, /5 steps per leg/);
 });
+
+test('a thick leg without a foot bone stands on its rim when it leans, not with the rim in the ground', () => {
+  const { r } = run(models[1], 'clip Walk auto\nposes\n0 rest\n~ at=0,120');
+  assert.doesNotMatch(r.text, /FLOOR|SLIDE/);
+});
