@@ -434,13 +434,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       a = Math.abs(q.face - p.face);
     if (d < 0.004 * size && a < 1) continue;
     const side = asideWay([0, 1].map(k => (q.at[k] - p.at[k]) / 100), (p.face + q.face) / 2, q.face - p.face);
-    const last = moves.at(-1);
-    if (last && Math.abs(last.b - p.t) < 1e-6) {
+    const last = moves.at(-1),
+      // Auf der Stelle drehen ist ein eigener Gang: Da treten die Füße anders als unterwegs
+      spins = a > 30 && d < 0.05 * size;
+    if (last && Math.abs(last.b - p.t) < 1e-6 && last.spins === spins) {
       last.b = q.t;
       last.way += d;
       last.turn += a;
       last.aside += side;
-    } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side });
+    } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side, spins });
   }
   const bodyRows = chan.body?.v ?? (() => []),
     mates = NB.kind !== 'mech' && clip.life ? company() : null,
@@ -2895,7 +2897,15 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
       for (const [k, v] of Object.entries(r.v))
         if (/\.to$/.test(k)) need = Math.max(need, reachTime(k, v, was.v[k], r.ln));
       if (r.words.length) need = Math.max(need, (0.4 * root) / N.pace);
-      now.t = +(t + Math.max(0.25 * root, need, 0.12)).toFixed(2);
+      // Ein Sprung dauert so lange, wie das Steigen und Fallen aus dieser Höhe dauert, nicht so lange wie ein Gang über denselben Weg
+      // Dazu kommt die Zeit, in der die Beine ihn aus der Hocke heraus schnell machen oder nachher abfangen
+      const way = Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100,
+        up = Math.max(...[r.v, was.v].map(v => (v.body?.[1] ?? 0) / 100)),
+        deep = 0.3 * B.tall * Math.max(0.3, ...[r, was].flatMap(q => (q.words ?? []).filter(w => w.w === 'crouch').map(w => w.k)));
+      now.t =
+        B.legs.length && way && up > 0.22 * B.tall
+          ? +(t + Math.max(Math.sqrt((2 * up) / 9.8) + (2 * deep) / Math.sqrt(2 * 9.8 * up), way / (2.5 * Math.sqrt(9.8 * B.tall)), 0.1)).toFixed(2)
+          : +(t + Math.max(0.25 * root, need, 0.12)).toFixed(2);
     }
     if (out.length && now.t <= t) fail(r.ln, `row ${now.t} comes after ${t}: times must grow`);
     t = now.t;
