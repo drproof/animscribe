@@ -601,6 +601,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     }
     return out;
   }
+  // So lang ist der längste Fuß von hinten nach vorn
+  function soleOf(L) {
+    return Math.max(
+      ...L.map(c => {
+        const Z = c.joints
+          .flatMap(j => J[j].skin.map(([m, i]) => B.meshes[m].pos[i]))
+          .filter(p => p[1] < B.floor + 0.08 * B.tall)
+          .map(p => dot(p, F));
+        return Z.length ? Math.max(...Z) - Math.min(...Z) : 0;
+      }),
+    );
+  }
   // Kleinster Abstand zweier Beinreihen
   function apartRows(L) {
     const Z = [...new Set(L.map(c => Math.round(100 * dot(c.foot, F))))].sort((a, b) => a - b),
@@ -620,6 +632,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       trot = style === 'trot' || (rows === 2 && fast && !clip.go),
       // Reihen von Beinen kommen sich nicht in die Quere
       room = (rows > 2 ? 0.8 : 0.85) * apartRows(L),
+      // Lange Füße dicht hintereinander: Nachbarn im Gegentakt träten sich auf die Fersen, darum gehen die einer Seite fast zusammen
+      close = rows > 1 && 2 * (0.92 * apartRows(L) - soleOf(L)) < 0.6 * room,
       long = clip.go?.stride
         ? clip.go.stride / 100
         : Math.min(
@@ -658,6 +672,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       const k = rows - 1 - c.row,
         side = c.side === 'r' ? 0.5 : 0;
       if (rows === 1) return side;
+      if (close) return c.side ? side + 0.1 * c.row : 0.25;
       if (rows === 2) return (side + k * (trot ? 0.5 : 0.25)) % 1;
       // Sechs und mehr Beine: benachbarte wechseln sich ab, bei sehr vielen läuft eine Welle nach vorn
       return (side + k * (rows > 4 ? 0.22 : 0.5)) % 1;

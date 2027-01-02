@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { models } from '../bench/agent62/models.mjs';
+import { models as five } from '../bench/agent61/models.mjs';
 import { loadBody } from '../src/any/tools.js';
 import { parseBody } from '../src/any/parse.js';
 import { bodyFor, exportBody, reportOf, solveClip } from '../src/any/tools.js';
@@ -118,4 +119,10 @@ test('a body that makes room for a leg stays where it is at the end of the clip 
     way = [1.2, 1.25, 1.3, 1.35, 1.4].map(t => Math.hypot(...at(t).map((v, k) => v - at(1.15)[k])));
   // Vorher 1,9 cm in der letzten Zehntelsekunde
   assert.ok(Math.max(...way) < 0.005, 'moves ' + way.map(v => (100 * v).toFixed(1)));
+});
+
+test('two pairs of long feet close behind each other walk without stepping on their own heels', () => {
+  const { r } = run(five[5], 'clip Walk auto\nposes\n0 rest\n~ at=0,120');
+  assert.deepEqual(r.problems, []);
+  assert.match(r.text, /5 steps per leg/);
 });
