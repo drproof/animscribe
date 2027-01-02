@@ -46,9 +46,103 @@ const onTri = (p, [a, b, c]) => {
 };
 const box = (T, p) => p.map((v, k) => clamp(v, T.lo[k], T.hi[k]));
 
+// Ein Baum aus Kästen um die Dreiecke: Abstand und Strahl fragen nur, was in Frage kommt, und finden genau dasselbe
+// wie der Gang durch alle. Ein Streichen über eine Kuppel fragt viele Millionen Mal
+const LEAF = 4,
+  FEW = 16;
+function tree(T) {
+  if (T.tree) return T.tree;
+  const M = T.tris.map(t => [0, 1, 2].map(k => (t[0][k] + t[1][k] + t[2][k]) / 3));
+  const build = L => {
+    const n = { lo: [0, 0, 0], hi: [0, 0, 0], a: null, b: null, L: null };
+    for (let k = 0; k < 3; k++) {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (const i of L)
+        for (const p of T.tris[i]) {
+          if (p[k] < lo) lo = p[k];
+          if (p[k] > hi) hi = p[k];
+        }
+      n.lo[k] = lo;
+      n.hi[k] = hi;
+    }
+    if (L.length <= LEAF) n.L = L;
+    else {
+      const w = [0, 1, 2].map(k => n.hi[k] - n.lo[k]),
+        k = w.indexOf(Math.max(...w)),
+        S = [...L].sort((x, y) => M[x][k] - M[y][k]),
+        m = S.length >> 1;
+      n.a = build(S.slice(0, m));
+      n.b = build(S.slice(m));
+    }
+    return n;
+  };
+  return (T.tree = build(T.tris.map((_, i) => i)));
+}
+// Quadrat des Abstands zu einem Kasten
+const away = (n, p) => {
+  let s = 0;
+  for (let k = 0; k < 3; k++) {
+    const d = p[k] < n.lo[k] ? n.lo[k] - p[k] : p[k] > n.hi[k] ? p[k] - n.hi[k] : 0;
+    s += d * d;
+  }
+  return s;
+};
+// most: nur was näher liegt, sonst null
+function nearestIn(T, p, most = Infinity) {
+  let q = null,
+    d = most,
+    at = -1;
+  const visit = (n, s) => {
+    // Etwas Luft für Rundung: lieber einmal zu viel gefragt
+    if (s > d * d * (1 + 1e-9) + 1e-18) return;
+    if (n.L) {
+      for (const i of n.L) {
+        const x = onTri(p, T.tris[i]),
+          e = dist(x, p);
+        if (e < d || (e === d && i < at)) [q, d, at] = [x, e, i];
+      }
+      return;
+    }
+    const a = away(n.a, p),
+      b = away(n.b, p);
+    if (a <= b) {
+      visit(n.a, a);
+      visit(n.b, b);
+    } else {
+      visit(n.b, b);
+      visit(n.a, a);
+    }
+  };
+  visit(tree(T), 0);
+  return q;
+}
+// Die Dreiecke, deren Kasten der Strahl von p aus in Richtung way trifft
+function along(T, p, way) {
+  const out = [],
+    eps = 1e-9 * (1 + Math.max(...T.hi.map((v, k) => v - T.lo[k]))),
+    visit = n => {
+      let [from, to] = [0, Infinity];
+      for (let k = 0; k < 3; k++) {
+        const a = (n.lo[k] - eps - p[k]) / way[k],
+          b = (n.hi[k] + eps - p[k]) / way[k];
+        from = Math.max(from, a);
+        to = Math.min(to, b);
+      }
+      if (from > to) return;
+      if (n.L) for (const i of n.L) out.push(T.tris[i]);
+      else {
+        visit(n.a);
+        visit(n.b);
+      }
+    };
+  visit(tree(T));
+  return out;
+}
+
 // Der nächste Punkt auf der Oberfläche. Sehr feine Netze zählen als Kasten
 export function nearest(T, p) {
   if (T.tris.length > 6000) return box(T, p);
+  if (T.tris.length > FEW) return nearestIn(T, p);
   let q = null,
     d = Infinity;
   for (const t of T.tris) {
@@ -65,7 +159,7 @@ export function inside(T, p) {
   if (T.tris.length > 6000) return true;
   const way = [0.0123, 1, 0.0371];
   let n = 0;
-  for (const [a, b, c] of T.tris) {
+  for (const [a, b, c] of T.tris.length > FEW ? along(T, p, way) : T.tris) {
     const e1 = sub(b, a),
       e2 = sub(c, a),
       h = cross(way, e2),
@@ -226,10 +320,14 @@ export function rayExit(T, p, dir) {
 export function surfaceGap(T, points) {
   let gap = Infinity,
     deep = 0;
+  const few = T.tris.length > FEW && T.tris.length <= 6000;
   for (const p of points) {
-    const q = nearest(T, p),
-      d = dist(p, q);
-    if (inside(T, p)) {
+    const within = inside(T, p),
+      // Draußen zählt nur der kleinste Abstand, drinnen nur der größte
+      q = few ? nearestIn(T, p, within ? Infinity : gap) : nearest(T, p);
+    if (!q) continue;
+    const d = dist(p, q);
+    if (within) {
       gap = 0;
       if (d > deep) deep = d;
     } else if (d < gap) gap = d;
