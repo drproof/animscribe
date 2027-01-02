@@ -168,6 +168,14 @@ export function checkBody(B, S) {
     info.push(
       `go ${S.clip.go.kind}, but no row goes anywhere: \`at=0,${Math.round(150 * size)}\` in a row leads it there, \`clip ${S.name} loop\` lets it ${S.clip.go.kind} in place`,
     );
+  // Der Rumpf sank nicht so tief, wie die Zeile sagt
+  const held = (S.rows ?? [])
+    .map(r => ({ r, by: S.frames[Math.round((r.t / S.dur) * N)]?.held ?? 0 }))
+    .reduce((a, q) => (q.by > (a.r ? 1.1 : 1) * a.by ? q : a), { by: 0.12 * B.tall });
+  if (held.r)
+    info.push(
+      `the legs fold no further: in row ${r2(held.r.t)} the trunk stays ${cm(held.by)} higher than written`,
+    );
   if (S.closed) info.push(`the loop goes back to its first row by itself, at ${r2(S.closed)}s`);
   if (S.move && feet.length)
     info.push(`in place, the ground passes at ${cm(S.move)}/s: move it in the game that fast`);

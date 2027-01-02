@@ -2786,7 +2786,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
               const hip = f.p[c.joints[0]],
                 to = R.goal(goal, x.q),
                 flat = Math.hypot(to[0] - hip[0], to[2] - hip[2]);
-              up = Math.max(up, to[1] + Math.sqrt(Math.max(0, R.least ** 2 - flat ** 2)) - hip[1]);
+              if (R.least > flat) up = Math.max(up, to[1] + Math.sqrt(R.least ** 2 - flat ** 2) - hip[1]);
               R.knees.forEach(([j, r]) => (up = Math.max(up, 1.3 * (B.floor + r - f.p[j][1]))));
             }
             return up;
@@ -2797,6 +2797,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           [back, front] = raise.map(L => evened(widen(L, half, loop), half, loop));
         frames.forEach((f, i) => {
           if (Math.max(back[i], front[i]) < 1e-5) return;
+          f.held = (f.held ?? 0) + Math.max(back[i], front[i]);
           const slope = far ? (back[i] - front[i]) / (ends[1] - ends[0]) : 0,
             q = qaxis(qrot(f.G.q, X), Math.atan(slope) / D),
             at = f.p[B.body],
@@ -3426,11 +3427,15 @@ function legShape(B, c, F, X) {
     },
     // Wohin das Fußgelenk muss, damit die Sohle am Punkt steht
     R0 = (goal, q) => (paw ? sub(goal, qrot(q, sub(c.foot, last))) : goal);
+  // Knie, die in Ruhe schon gebeugt sind, hält `shape` selbst vorher an
+  const bends = ang.filter(a => a + 120 < 155);
   // Ein Bein aus einem einzigen Knochen kann sich nicht beugen: Es reicht genau so weit, wie es lang ist
   return {
     most,
     // So nah kommt der Fuß der Hüfte, bevor das Knie sich zu weit faltet
-    least: m > 1 ? shape(126 / Math.max(14, ...ang)).d : 0,
+    least: bends.length
+      ? Math.min(...[0, 0.1, 0.2, 0.35, 0.5, 0.75, 1].map(u => shape((u * 120) / Math.max(14, ...bends)).d))
+      : 0,
     knees: c.joints
       .slice(1, m)
       .map((j, k) => [j, Math.min(J[j].rest[1] - B.floor, 0.9 * across(B, c.joints[k], J[j].rest))]),

@@ -1,7 +1,7 @@
 // Gehen mit ganz verschiedenen Beinen: vorwärts, zur Seite, im Drehen und auf der Stelle, jeweils ohne Nacharbeit
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { body, centipede } from './creatures.js';
+import { body, centipede, spider } from './creatures.js';
 import { openBody, checkBody } from '../src/any/tools.js';
 
 const both = L =>
@@ -295,6 +295,15 @@ test('who sits down low folds its legs only as far as they go, and no knee sinks
     const { S } = clean(make, '0 rest\n1 body=0,-18,0,0,-15\n2.5 hold\n3.3 rest');
     assert.ok(S.frames.every(f => !f.tipped));
   }
+  // Wie viel er höher bleibt, sagt `check`. Wo die Beine Platz lassen, sinkt er so tief, wie die Zeile es nennt
+  const at = (make, y) => {
+    const { B, clips } = openBody(`creature from m.glb\nclip T\n0 rest\n1 body=0,${y}\n2 hold\n3 rest`, make),
+      f = clips[0].frames[Math.round(1.5 * (clips[0].frames.length / 3))];
+    return { down: B.J[B.body].rest[1] - f.p[B.body][1], text: checkBody(B, clips[0]).text };
+  };
+  assert.match(at(four, -50).text, /^OK[^]*the legs fold no further: in row [12] the trunk stays \d+/);
+  for (const make of [four, spider])
+    assert.ok(Math.abs(at(make, -15).down - 0.15) < 0.02, `${at(make, -15).down}`);
 });
 
 test('a punch and a stomp may snap: `hit` allows a fast limb, without it the same row is a jump', () => {
