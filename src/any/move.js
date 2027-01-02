@@ -2112,7 +2112,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   const short = [];
   // Der Rumpf hat Masse: Kein Schlag, kein Sprung und keine Zeile hält ihn in einem Bild an. Eine Maschine darf das
   if (NB.kind !== 'mech') {
-    const cap = 1.6 * G1 * quick,
+    // Wer springt, stößt sich stärker ab, als die Schwere ihn hält, auch ein kleines Tier
+    const leaps = B.legs.length && frames.some(f => f.yRaw > 0.22 * B.tall),
+      cap = Math.max(1.6 * G1 * quick, leaps ? 16 : 0),
       raw = frames.map(f => f.Wb),
       turned = raw.map((q, i) => (i && dot4(q, raw[i - 1]) < 0 ? (raw[i] = q.map(v => -v)) : q)),
       mid = eased(
@@ -2300,28 +2302,46 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       const run = frames.slice(a, b + 1),
         air = (run.filter(f => f.yRaw > hi).length * dur) / N,
         top = Math.max(...run.map(f => f.yRaw));
-      if (air > 0.2 && top < (0.35 * 9.8 * air * air) / 8) {
-        // Kommt er dabei woanders hin, ist es ein Sprung: Der geht so hoch, wie er für seine Dauer muss. Sonst rutschten die Füße mit
-        const goes = moves.some(
+      // Kommt er dabei woanders hin oder gleich wieder herunter, ist es ein Sprung: Der geht so hoch, wie er für seine Dauer muss.
+      // Sonst rutschten die Füße mit
+      const goes = moves.some(
           m => m.hop && (m.way > 0.04 * size || m.turn > 20) && times[a] < m.b && times[b] > m.a,
-        );
-        let k = 1;
-        while (goes && k < 3) {
-          k += 0.1;
+        ),
+        // Wer oben bleiben oder sich recken soll, springt nicht
+        stays = rows.some(
+          r => (r.hold || r.words?.some(w => w.w === 'rise')) && r.t > times[a] && r.t < times[b],
+        ),
+        peaks =
+          top > 0.15 * B.tall &&
+          !stays &&
+          run.filter(f => f.yRaw > 0.85 * top).length < 0.55 * run.filter(f => f.yRaw > hi).length,
+        high = k => {
           const long = (run.filter(f => k * f.yRaw > hi).length * dur) / N;
-          if (k * top >= (0.5 * 9.8 * long * long) / 8) break;
+          return long < 0.2 || k * top >= (0.5 * 9.8 * long * long) / 8;
+        };
+      let k = goes || peaks ? 1 : 3;
+      while (k < 3 && !high(k)) k += 0.1;
+      if (k > 1 && k < 3)
+        for (const f of run) {
+          const more = (k - 1) * f.yRaw * smooth(clamp(f.yRaw / hi, 0, 1));
+          f.yRaw += more;
+          f.p = f.p.map(q => add(q, [0, more, 0]));
         }
-        if (goes && k < 3)
-          for (const f of run) {
-            const more = (k - 1) * f.yRaw * smooth(clamp(f.yRaw / hi, 0, 1));
-            f.yRaw += more;
-            f.p = f.p.map(q => add(q, [0, more, 0]));
-          }
-        else for (const f of run) [f.yRaw, f.tall] = [lo, true];
-      }
+      else if (
+        k >= 3 &&
+        air > 0.2 &&
+        (top < (0.35 * 9.8 * air * air) / 8 || (stays && !goes && top < 0.22 * B.tall))
+      )
+        for (const f of run) [f.yRaw, f.tall] = [lo, true];
       a = b;
     }
   }
+  // Kurz vor dem Abheben und kurz nach dem Aufsetzen ist der Fuß schon oder noch in der Luft. Zöge er den Rumpf dort herunter, bliebe von
+  // einem kurzen Sprung nichts übrig
+  const near = Math.round(0.05 * FPS);
+  frames.forEach(
+    (f, i) => (f.off = f.yRaw > 0 && around(frames, i, near, near).some(q => q.yRaw > 0.06 * B.tall)),
+  );
   // Das untere Ende eines Beins, vom letzten Gelenk aus
   const rims = new Map(),
     rimOf = c => {
@@ -2405,7 +2425,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           [0, 0],
           [0, 0],
         ];
-        if (f.yRaw > 0.06 * B.tall) return [0, 0, 0];
+        if (f.off) return [0, 0, 0];
         for (const { c, p, on } of f.feet) {
           const R = reach.get(c),
             own = Math.max(...['', '.tip', '.to'].map(k => chan[c.name + k]?.w(times[i]) ?? 0));
@@ -2486,7 +2506,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           d = sub(hip, goal),
           most = (R.stiff ? 1.001 : 0.985) * R.most,
           side = Math.hypot(d[0], d[2]);
-        if (f.yRaw > 0.06 * B.tall) continue;
+        if (f.off) continue;
         const h = Math.sqrt(Math.max(0, most ** 2 - side ** 2));
         y = Math.max(y, Math.min(d[1] - h, 0.35 * B.tall));
       }
@@ -2495,15 +2515,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Wer sich streckt, bis die Beine gerade sind, kommt weich dort an
     const r = Math.round((frames.some(f => f.tall) ? 0.2 : 0.1) * FPS),
       top = need.map((_, i) => Math.max(...around(need, i, r, r))),
-      soft = top.map((_, i) =>
-        bell(
-          i,
-          r,
-          j => top[j],
-          0,
-          (a, b) => a + b,
-          (a, w) => a * w,
-        ),
+      soft = top.map(
+        (_, i) =>
+          // Im Flug hält ihn kein Bein mehr
+          (1 - smooth(clamp(frames[i].yRaw / (0.25 * B.tall), 0, 1))) *
+          bell(
+            i,
+            r,
+            j => top[j],
+            0,
+            (a, b) => a + b,
+            (a, w) => a * w,
+          ),
       );
     // Den Beinen zuliebe geht der Rumpf nicht in den Boden: Liegt der Bauch auf, bleibt er liegen, und das Bein greift zu kurz.
     // Ein Kriecher mit langen Schritten drückte sonst sein Ende hinein. Zurückgenommen wird weich, über die Bilder rundum
@@ -3200,7 +3223,7 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
       ]);
   let t = 0,
     was = { v: {}, at: [0, 0], face: 0 };
-  for (const r of queue) {
+  for (const [nr, r] of queue.entries()) {
     const now = { ...r, at: r.at, face: r.face };
     if (r.t === null) {
       if (!out.length) fail(r.ln, 'the first row needs a time: 0');
@@ -3248,8 +3271,14 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
             0.3,
             ...[r, was].flatMap(q => (q.words ?? []).filter(w => w.w === 'crouch').map(w => w.k)),
           );
+      // Auf der Stelle ist es ein Sprung, wenn er aus der Hocke kommt oder in sie fällt und oben nicht bleibt. Sonst streckt er sich nur
+      const high = v => (v.body?.[1] ?? 0) / 100 > 0.22 * B.tall,
+        low = q => (q.words ?? []).some(w => w.w === 'crouch') || (q.v.body?.[1] ?? 0) < 0,
+        leaps = high(r.v)
+          ? low(was) && !high(was.v) && !queue[nr + 1]?.hold
+          : high(was.v) && low(r) && !was.held;
       now.t =
-        B.legs.length && (way || turn) && up > 0.22 * B.tall
+        B.legs.length && (way || turn || leaps) && up > 0.22 * B.tall
           ? +(
               t +
               Math.max(
@@ -3266,6 +3295,7 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
     t = now.t;
     was = {
       ...(r.hold ? was : { v: r.v, words: r.words }),
+      held: !!r.hold,
       at: r.at ?? was.at,
       face: r.face?.[0] ?? was.face,
     };

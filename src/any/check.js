@@ -406,7 +406,7 @@ export function checkBody(B, S) {
       if (
         x.on &&
         (x.own ?? 0) < 0.3 &&
-        f.yRaw < 0.06 * B.tall &&
+        !f.off &&
         // Kommt der Körper gerade erst aus der Luft herunter, fehlt dem Bein nichts
         f.p[B.body][1] - B.J[B.body].rest[1] < 0.06 * B.tall &&
         !sunk[i]

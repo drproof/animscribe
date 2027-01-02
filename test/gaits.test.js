@@ -241,3 +241,14 @@ test('a big body does not rock back and forth between its feet, and a fast stret
     assert.ok(most < 15, `${most.toFixed(1)} m/s² in ${rows}`);
   }
 });
+
+test('a jump on the spot with `~` lasts as long as its height needs, and two in a row land in between', () => {
+  for (const make of [stilts, toes, four]) {
+    const { B, S } = clean(make, '0 rest\n~ crouch:.6\n~ body=0,24\n~ crouch:.4\n~ rest'),
+      y = S.frames.map(f => f.p[B.body][1] - B.J[B.body].rest[1]),
+      air = (y.filter(v => v > 0.03).length * S.dur) / y.length;
+    assert.ok(Math.max(...y) > 0.17, `${Math.max(...y)}`);
+    assert.ok(air < 0.62, `${air}s`);
+    clean(make, '0 rest\n.3 crouch:.5\n.5 body=0,20\n.75 crouch:.4\n.95 body=0,20\n1.2 crouch:.4\n1.6 rest');
+  }
+});
