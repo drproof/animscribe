@@ -134,3 +134,37 @@ test('`shake body` on a trunk without a chain of its own moves the whole body', 
   const tilt = S.frames.map(f => f.W[B.body][2]);
   assert.ok(Math.max(...tilt) - Math.min(...tilt) > 0.05);
 });
+
+test('wings: a `go fly` loop without a seam, a take-off with `flap wings`, and the fins of a moth are its wings', () => {
+  const bird = () =>
+      body([
+        ['Rumpf', null, [0, 0.45, -0.1], 0.1, [0, 0.55, 0.15], 0.09],
+        ['Kopf', 'Rumpf', [0, 0.6, 0.2], 0.05, [0, 0.65, 0.35], 0.03],
+        ...both([
+          ['Oben', 'Rumpf', [0.08, 0.55, 0.08], 0.03, [0.35, 0.56, 0.06], 0.025],
+          ['Unten', 'Oben_', [0.35, 0.56, 0.06], 0.025, [0.65, 0.55, 0.02], 0.02],
+          ['Hand', 'Unten_', [0.65, 0.55, 0.02], 0.02, [1.0, 0.53, -0.08], 0.012],
+        ]),
+        ...leg('', 'Rumpf', 0.06, 0.4, -0.02),
+      ]),
+    moth = () =>
+      body([
+        ['Leib', null, [0, 1, -0.1], 0.02, [0, 1, 0.1], 0.02],
+        ...both([
+          ['Vorn', 'Leib', [0.02, 1, 0.04], 0.01, [0.22, 1.02, 0.1], 0.008],
+          ['Hinten', 'Leib', [0.02, 1, -0.04], 0.01, [0.18, 1, -0.12], 0.008],
+          ['Fuehler', 'Leib', [0.01, 1.01, 0.1], 0.003, [0.04, 1.05, 0.2], 0.002],
+        ]),
+      ]),
+    swing = (B, S, name) => {
+      const j = B.chains[name].joints[0],
+        y = S.frames.map(f => f.W[j][2]);
+      return Math.max(...y) - Math.min(...y);
+    };
+  for (const make of [bird, moth]) {
+    clean(make, 'go fly', 'clip T 2 loop');
+    const { B, S } = clean(make, '0 rest\n2 hold\nflap wings 40 .3-1.7');
+    assert.ok(swing(B, S, make === bird ? 'wing.l' : 'fin2.l') > 0.4);
+  }
+  clean(bird, '0 rest\n.4 crouch:.5\n1.4 body=0,90 at=0,60\n3 body=0,90 at=0,300\nflap wings 40 .4-3');
+});

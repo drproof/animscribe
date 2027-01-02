@@ -64,9 +64,21 @@ export function pick(B, name, fail) {
         (!c.sub && (n === base || (n.startsWith(base) && /^\d+$/.test(n.slice(base.length)))))
       );
     });
+  // Die Flügel eines Falters sehen aus wie Flossen: kurz, mit einem Knochen und zur Seite
+  if (!L.length && base === 'wing') L.push(...wingsOf(B).filter(c => !side || side === 'lr' || c.side === side));
   if (!L.length)
     fail(`no chain "${name}", there are: ${all.map(c => c.name).join(' ')} (leg.lr = both, legs = all)`);
   return L;
+}
+
+// Womit ein Körper fliegt: seine Flügel, sonst die größten Flossen an den Seiten
+function wingsOf(B) {
+  const all = Object.values(B.chains).filter(c => !c.sub),
+    own = all.filter(c => c.kind === 'wing');
+  if (own.length) return own;
+  const fins = all.filter(c => c.kind === 'fin' && c.side),
+    most = Math.max(0, ...fins.map(c => c.len));
+  return fins.filter(c => c.len > 0.6 * most);
 }
 
 // planDetours: um Dinge herum. yields: Der Körper macht seinen Beinen Platz, und freie Ketten halten den verlangten Abstand
@@ -258,7 +270,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       }),
     };
   }
-  const wings = all.filter(c => !c.sub && c.kind === 'wing'),
+  const wings = clip.go?.kind === 'fly' ? wingsOf(B) : all.filter(c => !c.sub && c.kind === 'wing'),
     style =
       clip.go?.kind ??
       (B.legs.length
@@ -2044,8 +2056,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         dt = dur / N;
       let x = pts[0][k],
         vel = [0, 0, 0];
-      for (let r = 0; r < (loop ? 2 : 1); r++)
-        for (let i = 0; i <= N; i++) {
+      // In einer Schleife läuft er sich ein, bis die Runde so endet, wie sie anfing. Ihr erstes Bild ist das letzte der Runde davor
+      const rounds = loop ? 1 + Math.min(12, Math.ceil(5 / (z * w * dur))) : 1;
+      for (let r = 0; r < rounds; r++)
+        for (let i = r ? 1 : 0; i <= N; i++) {
           const g = pts[i][k],
             o = pts[Math.max(0, i - 1)][k],
             vg = mul(sub(g, o), i ? 1 / dt : 0);
@@ -2056,17 +2070,34 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           }
           X0[i][k] = x;
         }
+      if (loop) X0[0][k] = X0[N][k];
     }
     c.joints.forEach((j, k) => {
+      const off = frames.map((_, i) => {
+          const a = sub(pts[i][k + 1], pts[i][k]),
+            b = sub(X0[i][k + 1], X0[i][k]);
+          return len(a) < 1e-6 || len(b) < 1e-6 ? QI : qfromto(a, b);
+        }),
+        angs = off.map(q => (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D),
+        // Die Grenze gilt für den ganzen Ausschlag, nicht für jedes Bild: Sonst bliebe er an der Grenze stehen und klappte dann herum
+        h = Math.max(1, Math.round((0.1 * N) / dur)),
+        by = i => (loop ? ((i % N) + N) % N : clamp(i, 0, N)),
+        peak = frames.map((_, i) => {
+          let p = 0;
+          for (let n = i - 2 * h; n <= i + 2 * h; n++) p = Math.max(p, angs[by(n)]);
+          return p;
+        }),
+        wide = frames.map((_, i) => {
+          let s = 0;
+          for (let n = i - h; n <= i + h; n++) s += peak[by(n)];
+          return s / (2 * h + 1);
+        });
       extra[j] = frames.map((f, i) => {
-        const a = sub(pts[i][k + 1], pts[i][k]),
-          b = sub(X0[i][k + 1], X0[i][k]);
-        if (len(a) < 1e-6 || len(b) < 1e-6) return QI;
-        let q = qfromto(a, b);
-        const ang = (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D,
+        let q = off[i];
+        const ang = angs[i],
           most = n.most / Math.sqrt(m),
           // Weich begrenzt
-          to = most * Math.tanh((n.drag * ang) / most),
+          to = wide[i] < 0.01 ? 0 : (ang * most * Math.tanh((n.drag * wide[i]) / most)) / wide[i],
           e = loop ? 1 : smooth(clamp((still - times[i]) / 0.35, 0, 1));
         if (ang < 0.01) return QI;
         q = slerp(QI, q[3] < 0 ? q.map(v => -v) : q, (to / ang) * e);
@@ -2605,14 +2636,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     for (const c of hit) {
       if (c.joints.some(j => J[j].parent < 0)) continue;
       const half = Math.max(1, Math.round((0.035 * N) / dur)),
+        // In einer Schleife sind die Nachbarn des ersten Bildes die letzten
+        by = i => (loop ? ((i % N) + N) % N : clamp(i, 0, N)),
         turn = c.joints.map(j => {
           const raw = frames.map((f, i) => qmul(own(f.W, j), qinv(own(before[i], j)))),
             size = raw.map(q => Math.abs(q[3])),
             // Erst gilt in jedem Bild die größte Korrektur aus seiner Nähe, dann wird gemittelt: So bleibt nach dem Glätten keiner im Boden
             wide = raw.map((_, i) => {
-              let at = i;
-              for (let k = Math.max(0, i - 2 * half); k <= Math.min(N, i + 2 * half); k++)
-                if (size[k] < size[at]) at = k;
+              let at = by(i);
+              for (let k = i - 2 * half; k <= i + 2 * half; k++) if (size[by(k)] < size[at]) at = by(k);
               return raw[at];
             });
           let L = wide;
@@ -2620,7 +2652,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             L = L.map((q, i) => {
               const v = [0, 0, 0, 0];
               for (let k = i - half; k <= i + half; k++) {
-                const x = L[clamp(k, 0, N)],
+                const x = L[by(k)],
                   sign = x[0] * q[0] + x[1] * q[1] + x[2] * q[2] + x[3] * q[3] < 0 ? -1 : 1;
                 for (let n = 0; n < 4; n++) v[n] += sign * x[n];
               }
@@ -2689,6 +2721,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       loop,
       move: tread,
       closed: rows.at(-1).closes ? dur : 0,
+      flaps: waves.filter(w => w.type === 'flap' && w.amp >= 12).map(w => [w.a, w.b]),
       style,
       moves,
       steps,

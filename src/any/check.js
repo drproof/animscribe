@@ -219,8 +219,8 @@ export function checkBody(B, S) {
         // Kleine Beine sind schnell
         few = 10 / Math.sqrt(clamp(c?.kind === 'leg' ? 0.8 * c.len : 1, 0.12, 1));
       if (v < few) return;
-      // In einer Schleife geht es nach dem letzten Bild vorn weiter
-      const beside = k => w[S.loop && i + k >= N ? i + k - N + 1 : i + k] ?? 0,
+      // In einer Schleife geht es nach dem letzten Bild vorn weiter und vor dem ersten hinten
+      const beside = k => w[S.loop ? ((i + k - 1 + N - 1) % (N - 1)) + 1 : i + k] ?? 0,
         next = Math.max(beside(-1), beside(1)),
         side = Math.max(beside(-2), beside(2), 0.5);
       // Wo ein Schwanz oder Hals auf den Boden schlägt, endet die Bewegung zu Recht plötzlich
@@ -403,7 +403,14 @@ export function checkBody(B, S) {
       if (d > 0.02 * size && (!o || d > o.d)) short.set(c.name + what, { c, d, i, what, far, low });
     };
     for (const x of f.feet ?? [])
-      if (x.on && (x.own ?? 0) < 0.3 && f.yRaw < 0.06 * B.tall && !sunk[i])
+      if (
+        x.on &&
+        (x.own ?? 0) < 0.3 &&
+        f.yRaw < 0.06 * B.tall &&
+        // Kommt der Körper gerade erst aus der Luft herunter, fehlt dem Bein nichts
+        f.p[B.body][1] - B.J[B.body].rest[1] < 0.06 * B.tall &&
+        !sunk[i]
+      )
         see(
           x.c,
           x.miss ?? 0,
@@ -439,10 +446,12 @@ export function checkBody(B, S) {
         y = S.frames.slice(R.a, R.b + 1).map(f => f.p[B.body][1]),
         rise = Math.max(...y) - Math.min(y[0], y.at(-1)),
         need = (9.8 * t * t) / 8;
+      // Wer mit den Flügeln schlägt, fliegt, auch ohne `go fly`
+      if (S.flaps?.some(([a, b]) => Math.min(b, T[R.b]) - Math.max(a, T[R.a]) > 0.6 * t)) continue;
       if (t > 0.2 && rise < 0.35 * need)
         put(
           `FLOATS no foot on the ground t=${span(T[R.a], T[R.b])}, but the body rises only ${cm(rise)}: a jump that long rises ${cm(need)}`,
-          `make the jump ${r2(Math.sqrt((8 * Math.max(rise, 0.02 * size)) / 9.8))}s long or higher`,
+          `make the jump ${r2(Math.sqrt((8 * Math.max(rise, 0.02 * size)) / 9.8))}s long or higher${Object.values(B.chains).some(c => c.kind === 'wing') ? `, or let it fly: \`flap wings 40 ${r2(T[R.a])}-${r2(T[R.b])}\`` : ''}`,
         );
     }
   if (S.loop) {
