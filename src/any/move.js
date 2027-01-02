@@ -495,7 +495,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   let belt = null;
   // Ohne Tempo und ohne Weg in einer Schleife geht sie in dem Tempo, das ihren Beinen liegt
   const own = loop && !moves.length && clip.go && /^(walk|trot|run|hop|slither|swim)$/.test(style),
-    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +((2.1 * size) / walkTime(3 * size)).toPrecision(2) : 0;
+    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +(((style === 'run' ? 2.8 : 2.1) * size) / walkTime(3 * size)).toPrecision(2) : 0;
   const laid = B.lies && !tread;
   if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
   if (tread && moves.length) fail(clip.go.ln, '`speed` keeps it in place: leave out `at` and `face`');
@@ -711,7 +711,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       // Reihen von Beinen kommen sich nicht in die Quere
       // Im Schritt setzt der hintere Fuß dort auf, wo der vordere gerade noch steht: Da braucht es seine Länge als Abstand
       room = Math.min(
-        (rows > 2 ? 0.8 : 0.85) * apartRows(L),
+        // Wer rennt, steht kürzer: Da dürfen die Schritte weiter werden
+        (rows > 2 ? 0.8 : 0.85) * (1 + 0.5 * run) * apartRows(L),
         rows === 2 && !trot && style !== 'hop'
           ? Math.max(0.5 * apartRows(L), apartRows(L) - 1.2 * soleOf(L))
           : Infinity,
@@ -892,7 +893,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         long = Math.max(6 * B.tall, tread * dur),
         run = hurry.find(q => walkTime(long, 0, 0, q) <= (1.25 * long) / tread) ?? hurry.at(-1),
         g = gait(tread * dur, dur, undefined, 0, 0, run);
-      belt = { ...g, rise: rise((dur / g.n) * g.swing), P: dur / g.n, long: (tread * dur) / g.n };
+      belt = { ...g, run: run ?? (style === 'run' ? 1 : 0), rise: rise((dur / g.n) * g.swing), P: dur / g.n, long: (tread * dur) / g.n };
       return out;
     }
     for (const m of moves) {
@@ -975,10 +976,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     }
     return out;
   }
+  // Wie sehr sie gerade rennt, 0 bis 1
+  const runs = t =>
+    (belt ? belt.run : (moves.find(m => t >= m.a && t <= m.b && m.P)?.run ?? (style === 'run' ? 1 : 0))) * amount(t);
+  const hurry = belt ? belt.run : Math.max(style === 'run' ? 1 : 0, ...moves.map(m => m.run ?? 0));
   const lift = c =>
       clip.go?.lift
         ? clip.go.lift / 100
-        : 0.16 * Math.sqrt(Math.min(B.tall, c.len) * c.len) * NB.lift +
+        : (1 + 0.5 * hurry) *
+          0.16 * Math.sqrt(Math.min(B.tall, c.len) * c.len) * NB.lift +
           (style === 'hop' ? (belt?.rise ?? moves.find(m => m.rise)?.rise ?? 0) : 0),
     // Erst hoch, dann nach vorn, sonst schleift er
     high1 = u =>
@@ -1644,6 +1650,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (off[1] < y0) off[1] = y0 - 0.4 * belly() * Math.tanh((y0 - off[1]) / (0.4 * belly()));
     // Anfahren drückt nach hinten, Bremsen nach vorn
     if (moves.length && NB.kind !== 'mech' && style !== 'slither') rot = qmul(rot, qaxis(X, leanOff(i)));
+    // Wer auf zwei Beinen rennt, legt sich nach vorn
+    if (hurry && B.legs.length < 3) rot = qmul(rot, qaxis(X, 9 * runs(t)));
     if (style === 'fly' && waves.length) {
       const w = waves.find(q => q.type === 'flap');
       if (w) {
