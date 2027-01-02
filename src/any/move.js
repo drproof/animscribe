@@ -82,6 +82,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     },
     all = Object.values(B.chains),
     size = B.size;
+  // Ohne Zeilen, aber mit einer Länge: Sie steht so lange oder geht so lange auf der Stelle
+  if (!clip.rows.length && (clip.length || (clip.loop && clip.go)))
+    clip = {
+      ...clip,
+      length: clip.length || 2,
+      rows: [{ t: 0, v: {}, words: [], ln: clip.ln }],
+    };
   if (!clip.rows.length) fail(clip.ln, `clip ${clip.name} has no rows: \`poses\`, then \`0 rest\` ...`);
   // Art und Charakter je Kette, das Letzte gilt
   const words = new Map(all.map(c => [c, []]));
@@ -220,7 +227,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             if (!p)
               fail(
                 r.ln,
-                `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}`,
+                `${k}=${name}: no such thing in the file, there ${Object.keys(B.things).length ? `are: ${Object.keys(B.things).join(' ')}` : 'is none; use numbers X,Y,Z'}${Object.keys(B.things).some(n => name.startsWith(n)) ? '; only `.top` may follow a name, any other spot is X,Y,Z' : ''}`,
               );
             if (/\.top$/.test(name)) {
               const last = J[c.joints.at(-1)];
@@ -263,7 +270,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             : B.line.length >= 5
               ? 'slither'
               : 'glide');
-  const rows = timed(B, clip, NB, fail, walkTime, reachTime),
+  const rows = timed(B, clip, NB, fail, walkTime, reachTime, asideWay),
     dur = rows.at(-1).t;
   if (!(dur > 0)) fail(rows.at(-1).ln, 'the last row sets the length: give it a time above 0');
   const N = Math.max(2, Math.round(dur * FPS)),
@@ -426,12 +433,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       d = Math.hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) / 100,
       a = Math.abs(q.face - p.face);
     if (d < 0.004 * size && a < 1) continue;
+    const side = asideWay([0, 1].map(k => (q.at[k] - p.at[k]) / 100), (p.face + q.face) / 2, q.face - p.face);
     const last = moves.at(-1);
     if (last && Math.abs(last.b - p.t) < 1e-6) {
       last.b = q.t;
       last.way += d;
       last.turn += a;
-    } else moves.push({ a: p.t, b: q.t, way: d, turn: a });
+      last.aside += side;
+    } else moves.push({ a: p.t, b: q.t, way: d, turn: a, aside: side });
   }
   const bodyRows = chan.body?.v ?? (() => []),
     mates = NB.kind !== 'mech' && clip.life ? company() : null,
@@ -451,14 +460,26 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     high = m => times.some(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.22 * B.tall);
   for (const m of moves) {
     m.hop = B.legs.length && high(m);
-    m.least = m.hop ? 0 : walkTime(m.way, m.turn);
+    m.least = m.hop ? 0 : walkTime(m.way, m.turn, m.aside);
   }
   // `go walk speed 120`: auf der Stelle, für Spiele, die die Figur selbst verschieben
   let belt = null;
-  const tread = (clip.go?.speed ?? 0) / 100;
+  // Ohne Tempo und ohne Weg in einer Schleife geht sie in dem Tempo, das ihren Beinen liegt
+  const own = loop && !moves.length && clip.go && /^(walk|trot|hop|slither|swim)$/.test(style),
+    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +((2.4 * size) / walkTime(3 * size)).toPrecision(2) : 0;
   const laid = B.lies && !tread;
   if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
   if (tread && moves.length) fail(clip.go.ln, '`speed` keeps it in place: leave out `at` and `face`');
+  // Eine Schleife endet, wo sie begann. Ein Weg, der nicht zurückführt, meint fast immer einen Gang auf der Stelle
+  if (loop) {
+    const [a, b] = [base[0], base.at(-1)],
+      d = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]);
+    if (d > size)
+      fail(
+        rows.at(-1).ln,
+        `a loop ends where it began, this one ends ${Math.round(d)}cm away: for a walk in place write \`go ${style} speed ${Math.round(d / dur)}\` and leave out \`at\`, or come back with \`~ at=${a.at.map(x => +x.toFixed(1)).join()}\`, or leave out \`loop\``,
+      );
+  }
   const amount = t => {
       if (tread) return 1;
       // Wie sehr sie gerade unterwegs ist, 0 bis 1
@@ -621,8 +642,35 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         .filter(d => d > 3 * size);
     return gap.length ? Math.min(...gap) / 100 : Infinity;
   }
+  // So viel von einem Bein schwingt: Ein sehr langer Fuß, der flach aufliegt, macht den Schritt nicht länger
+  function swings(L) {
+    const sole = soleOf(L);
+    return L[0].len - (sole > 0.4 * L[0].len ? sole : 0);
+  }
+  // Wie weit ein Schritt zur Seite sein darf: Kurze Beine, die schon schräg nach außen stehen, reichen da nicht weit
+  function asideStep() {
+    return (asideStep.most ??=
+      Math.min(
+        Infinity,
+        ...B.legs
+          .filter(c => c.side)
+          .map(c => {
+            const r = J[c.joints[0]].rest,
+              d = sub(c.foot, r),
+              whole = c.joints.reduce((a, j, k) => a + dist(J[j].rest, k + 1 < c.joints.length ? J[c.joints[k + 1]].rest : c.foot), 0),
+              // Ein wenig gibt der Körper nach
+              up = Math.hypot(d[1], dot(d, F)) - 0.04 * whole;
+            return Math.sqrt(Math.max(0, whole ** 2 - up ** 2)) - Math.abs(dot(d, X));
+          }),
+      ) / 0.73);
+  }
+  // Der Weg zur Seite, den die Füße in einem Gang machen: der des Körpers und der durch das Drehen
+  function asideWay(d, face, turned) {
+    const row = Math.max(0, ...B.legs.map(c => Math.abs(dot(sub(c.foot, c0), F))));
+    return Math.abs(d[0] * Math.cos(face * D) - d[1] * Math.sin(face * D)) + Math.abs(turned) * D * row;
+  }
   // Wie viele Schritte es für einen Weg braucht und welches Bein wann dran ist
-  function gait(way, T, far = way) {
+  function gait(way, T, far = way, aside = 0) {
     const L = B.legs,
       rows = new Set(L.filter(c => c.ring === undefined).map(c => c.row)).size,
       most = 2.3 / Math.sqrt(Math.max(0.05, B.tall)) / (NB.kind === 'mech' ? 1.5 : 1),
@@ -645,7 +693,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         : Math.min(
             room,
             (soft ? 0.55 : style === 'hop' ? 1.3 : trot ? 1 : 0.92) *
-              Math.sqrt(B.tall * 0.95 * L[0].len) *
+              Math.sqrt(B.tall * 0.95 * swings(L)) *
               clamp(NB.pace, 0.7, 1.15),
           ),
       // Vom Stand in den Stand: Ein einziger großer Schritt je Bein wäre ein Satz
@@ -653,6 +701,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       top = far / (1 - clamp(0.4 / T, 0.1, 0.5)) + 1.9 * (way - far),
       want = Math.max(
         way > 0.55 * long ? 2 : 1,
+        Math.ceil(aside / clamp(asideStep(), 0.3 * long, long) - 0.3),
         Math.ceil(way / long - 0.1),
         Math.ceil(top / (1.15 * long) - 0.3),
       ),
@@ -686,7 +735,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return { n, want, swing, phase, top, long };
   }
   // Wie lange ein Weg dauert, damit kein Bein hetzen muss
-  function walkTime(way, turned = 0) {
+  function walkTime(way, turned = 0, aside = 0) {
     if (!way && !turned) return 0;
     const L = B.legs,
       T0 = way / (0.42 * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
@@ -696,7 +745,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       least = (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25);
     let T = Math.max(T0, 0.2);
     for (let k = 0; k < 140; k++) {
-      const { n, want, swing, phase, top } = gait(all, T, way),
+      const { n, want, swing, phase, top } = gait(all, T, way, aside),
         ph = L.map(phase),
         P = T / (n - 1 + Math.max(...ph) - Math.min(...ph) + swing + (style === 'hop' ? 0.4 : 0));
       const quick = top / T / swing > 1.35 * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
@@ -724,6 +773,24 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   // So hoch geht ein Sprung, der so lange dauert
   function rise(t) {
     return Math.min(0.5 * B.tall, 0.85 * ((9.8 * t * t) / 8)) * clamp(NB.bounce, 0.7, 1.4);
+  }
+  // Wie sehr ein Fuß in einem Gang zur Seite geht oder sich dreht (w = 0 bis 1) und welche Seite dabei vorangeht
+  function sideways(c, m, never) {
+    if (never || !c.side) return { w: 0 };
+    let lat = 0,
+      along = 0;
+    for (let k = 0; k < 16; k++) {
+      const [a, b] = [k, k + 1].map(q => ground(m.a + ((m.b - m.a) * q) / 16)),
+        d = sub(b.put(c.foot), a.put(c.foot));
+      lat += dot(d, qrot(a.q, X));
+      along += Math.abs(dot(d, qrot(a.q, F)));
+    }
+    const spin = (turn(m.b) - turn(m.a)) * D * 0.5 * soleOf([c]),
+      cross = Math.abs(lat) + Math.abs(spin);
+    return {
+      w: smooth(clamp((cross / (cross + along + 1e-9) - 0.35) / 0.25, 0, 1)),
+      lead: (Math.abs(lat) > Math.abs(spin) ? lat : spin) > 0 ? 'l' : 'r',
+    };
   }
   function plan() {
     const L = B.legs,
@@ -756,7 +823,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     for (const m of moves) {
       if (m.hop) continue;
       const T = m.b - m.a,
-        g = gait(m.way + m.turn * D * reach, T, m.way),
+        g = gait(m.way + m.turn * D * reach, T, m.way, m.aside),
         { swing, phase, long } = g,
         n = clip.stepCounts?.get(m.a) ?? g.n;
       // Ein paar Zentimeter geht niemand: Der Körper schiebt sich über die Füße, die stehen bleiben
@@ -764,22 +831,32 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         m.still = true;
         continue;
       }
-      const ph = L.map(phase),
+      const aside = new Map(L.map(c => [c, sideways(c, m, style === 'hop')])),
+        // Seitwärts und im Drehen geht das Bein voran, das auf dieser Seite steht, das andere schließt auf: So kreuzt sich nichts
+        mate = c => L.find(k => k !== c && k.row === c.row && k.side && c.side && k.side !== c.side && k.ring === undefined),
+        timed = c => {
+          const k = mate(c),
+            w = aside.get(c).w + (k ? aside.get(k).w : 0);
+          return k && w > 0 && (c.side === aside.get(c).lead) !== phase(c) < phase(k) ? phase(k) : phase(c);
+        },
+        ph = L.map(timed),
         first = Math.min(...ph),
         last = Math.max(...ph) - first,
         // Vor dem ersten Sprung geht sie in die Knie
         lead = style === 'hop' ? 0.4 : 0,
         P = T / (n - 1 + last + swing + lead);
       m.P = P;
-      m.phase = c => phase(c) - first;
+      m.phase = c => timed(c) - first;
       m.rise = rise(P * swing);
       m.n = n;
       L.forEach((c, i) => {
-        const S = [];
+        const S = [],
+          { w, lead: front } = aside.get(c),
+          shift = mate(c) ? w * 0.25 * P * (c.side === front ? 1 : -1) : 0;
         for (let k = 0; k < n; k++) {
           const a = m.a + P * (k + ph[i] - first + lead),
             b = a + P * swing,
-            when = k === n - 1 ? m.b : Math.min(m.b, b + (P * (1 - swing)) / 2);
+            when = k === n - 1 ? m.b : Math.min(m.b, b + (P * (1 - swing)) / 2 + shift);
           S.push({ a, b, up: null, to: ground(when).put(c.foot), q: qaxis(Y, turn(when)) });
         }
         // Winzige Schritte tippeln nur. Der Fuß wartet, bis sich ein Schritt lohnt: beim Anlaufen, beim Auslaufen und innen in einer Kurve.
@@ -2467,6 +2544,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       frames,
       loop,
       move: tread,
+      closed: rows.at(-1).closes ? dur : 0,
       style,
       moves,
       steps,
@@ -2756,11 +2834,21 @@ function legShape(B, c, F, X) {
 }
 
 // `~` statt einer Zeit: Das Werkzeug wählt sie nach Größe, Weg und Charakter
-function timed(B, clip, N, fail, walkTime, reachTime) {
-  const out = [];
+function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
+  const out = [],
+    queue = [...clip.rows],
+    // Was eine Zeile sagt, ohne Nullen
+    says = r =>
+      JSON.stringify([
+        Object.entries(r.v)
+          .map(([k, v]) => `${k}=${v.join()}`.replace(/(,-?0)+$/, ''))
+          .filter(x => !x.endsWith('=0'))
+          .sort(),
+        (r.words ?? []).map(w => [w.w, w.who, w.k]),
+      ]);
   let t = 0,
     was = { v: {}, at: [0, 0], face: 0 };
-  for (const r of clip.rows) {
+  for (const r of queue) {
     const now = { ...r, at: r.at, face: r.face };
     if (r.t === null) {
       if (!out.length) fail(r.ln, 'the first row needs a time: 0');
@@ -2772,7 +2860,11 @@ function timed(B, clip, N, fail, walkTime, reachTime) {
         f = r.face?.[0] ?? was.face,
         turn = Math.abs(f - was.face);
       let need = Math.max(
-        walkTime(Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100, turn),
+        walkTime(
+          Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100,
+          turn,
+          asideWay([0, 1].map(k => (a[k] - was.at[k]) / 100), (f + was.face) / 2, f - was.face),
+        ),
         turn / (95 * N.pace),
       );
       for (const k of new Set([...Object.keys(r.v), ...Object.keys(was.v)]))
@@ -2789,8 +2881,22 @@ function timed(B, clip, N, fail, walkTime, reachTime) {
     }
     if (out.length && now.t <= t) fail(r.ln, `row ${now.t} comes after ${t}: times must grow`);
     t = now.t;
-    was = { v: r.hold ? was.v : r.v, at: r.at ?? was.at, face: r.face?.[0] ?? was.face };
+    was = { ...(r.hold ? was : { v: r.v, words: r.words }), at: r.at ?? was.at, face: r.face?.[0] ?? was.face };
     out.push(now);
+    if (r !== clip.rows.at(-1)) continue;
+    // Eine Schleife endet mit der Zeile, mit der sie begann: Fehlt die, kommt sie von selbst dazu
+    const first = clip.rows[0].t > 0 ? { v: {}, words: [] } : clip.rows[0],
+      turned = was.face - (first.face?.[0] ?? 0);
+    if (clip.loop && (says(was) !== says(first) || turned % 360))
+      queue.push({
+        v: first.v,
+        words: first.words,
+        face: turned % 360 ? [was.face - turned] : undefined,
+        t: clip.length > t ? clip.length : null,
+        ln: r.ln,
+        closes: true,
+      });
+    else if (clip.length > t + 1e-6) queue.push({ v: {}, words: [], hold: true, t: clip.length, ln: r.ln });
   }
   if (out[0].t > 0) out.unshift({ t: 0, v: {}, words: [], ln: out[0].ln });
   return out;

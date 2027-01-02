@@ -114,21 +114,40 @@ function planClip(B, spec, c) {
   return done(problems.length <= check(B, stays).problems.length ? yields : stays);
 }
 
+// `platte` meint das Ding `Platte`, wenn es nur eines gibt, das so heißt
+function sameCase(spec, B) {
+  const names = Object.keys(B.things),
+    right = w => {
+      const [, name, top] = /^(.*?)(\.top)?$/.exec(w);
+      if (names.includes(name) || B.chains[name]) return w;
+      const like = names.filter(n => n.toLowerCase() === name.toLowerCase());
+      return like.length === 1 ? like[0] + (top ?? '') : w;
+    };
+  for (const c of spec.clips) {
+    for (const r of c.rows) for (const o of r.on ?? []) o.v = right(o.v);
+    for (const e of c.expect) {
+      e.a = e.a.map((w, k) => (k ? right(w) : w));
+      e.line = e.a.join(' ');
+    }
+  }
+}
+
 // Der Körper zu einer Tabelle. Seit 0.52 ist die Spitze einer Kette ihr sichtbares Ende, und manche Körper werden dadurch anders
 // und richtiger gelesen: mehr Beine, ein längerer Rumpf, andere Namen. Nennt eine Tabelle Ketten, die es so nicht mehr gibt,
 // aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. Dasselbe gilt für Reihen und Kreise gleicher Glieder, die bis 0.63
 // nach Seiten zerlegt hießen. `check` sagt das dazu
 export function bodyFor(spec, read, use = B => B) {
-  const load = old =>
-    use(
-      loadBody(read(spec.file), {
-        names: spec.names,
-        faces: spec.faces,
-        roles: spec.roles,
-        pivots: spec.pivots,
-        ...old,
-      }),
-    );
+  const load = old => {
+    const B = loadBody(read(spec.file), {
+      names: spec.names,
+      faces: spec.faces,
+      roles: spec.roles,
+      pivots: spec.pivots,
+      ...old,
+    });
+    sameCase(spec, B);
+    return use(B);
+  };
   try {
     return load();
   } catch (e) {
