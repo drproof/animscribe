@@ -104,7 +104,7 @@ export function select(file, name, out = 'out', horizontal = false) {
     }
     writeFileSync(path, bytes);
     const log = [];
-    const failed = verifyFile(path, [s], spec, model, line => log.push(line));
+    const failed = verifyFile(path, [s], spec, model, line => log.push(line), { full: true });
     const exported = log.join('\n');
     const score = horizontal
       ? gaze(readFileSync(path), targets, name)

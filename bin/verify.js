@@ -53,7 +53,7 @@ export function reopened(B, M, source) {
 
 // Re-open the bytes actually delivered. A clean source check does not imply
 // a clean sampled clip. Keep the two sets of findings separate.
-export function verifyFile(file, sources, spec = {}, model = null, log = console.log) {
+export function verifyFile(file, sources, spec = {}, model = null, log = console.log, { full = false } = {}) {
   const bytes = readFileSync(file);
   const nodes = model?.nodes ?? model?.J ?? [];
   const any = !!spec.file || isStrange('check', file, bytes);
@@ -178,7 +178,7 @@ export function verifyFile(file, sources, spec = {}, model = null, log = console
         asks.length +
         ' expectations)',
     );
-    log(brief(result.text));
+    log(full ? result.text : brief(result.text));
     if (!result.problems.length) continue;
     failed = true;
     const match = result.problems.map(p => /(?:at |t=)(\d+(?:\.\d+)?)/.exec(p)).find(Boolean);
