@@ -23,7 +23,9 @@ function pairUp(B, want) {
   const all = Object.values(B.chains),
     arms = all.filter(c => /^(tentacle|arm|trunk)/i.test(c.name)),
     head = B.chains.head ? [B.chains.head] : [],
-    pool = [...new Set([...arms, ...head, ...all.filter(c => !c.sub && !c.ground && c.joints.length > 1)])],
+    pool = [...new Set([...arms, ...head, ...all.filter(c => !c.ground && c.joints.length > 1)])].filter(
+      c => c.len > 0,
+    ),
     names = Object.keys(B.things).filter(n => /^[\w.-]+$/.test(n)),
     big = n => Math.max(...B.things[n].hi.map((v, k) => v - B.things[n].lo[k])) > B.size,
     small = names.filter(n => !big(n));
@@ -35,7 +37,7 @@ function pairUp(B, want) {
       .flatMap(n => {
         const { lo, hi } = B.things[n],
           mid = mix(lo, hi, 0.5);
-        return (pool.length ? pool : all.filter(c => !c.sub && !c.ground)).map(c => ({
+        return (pool.length ? pool : all.filter(c => !c.ground && c.len > 0)).map(c => ({
           n,
           c,
           d: dist(c.tip, [mid[0], hi[1], mid[2]]),
@@ -199,7 +201,10 @@ export function bodyGuide(B, model, want) {
           );
         }
       }
-      if (pair.rest.length) hints.push('Example only. Switch target: guide ' + model + ' ' + pair.rest[0]);
+      if (pair.rest.length)
+        hints.push(
+          'Also there: ' + pair.rest.slice(0, 8).join(' ') + '. Switch: guide ' + model + ' ' + pair.rest[0],
+        );
     }
   }
   if (!draft) {
@@ -263,7 +268,14 @@ export function bodyGuide(B, model, want) {
     }
     draft ??= firstClean(B, [{ rows }]);
   }
-  if (legs) hints.push('at=LEFT,FORWARD walks.');
+  if (legs) {
+    hints.push('at=LEFT,FORWARD walks.');
+    const free = chains.filter(c => !c.ground && c.joints.length >= 2 && !c.sub);
+    const left = free.find(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']);
+    if (left) hints.push(left.name + ' pair: mirrored angles. Opposite signs swing together sideways.');
+    for (const low of free.filter(c => !c.side && c.tip[1] - B.floor < 0.5 * c.len))
+      hints.push('For floor contact: expect ' + low.name + '.tip touches floor 1');
+  }
   return [
     'Example f.rig',
     '```',

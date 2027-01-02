@@ -1,3 +1,4 @@
+import { models as extra } from '../bench/agent61/extra.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,6 +7,11 @@ import { bodyGuide } from '../src/any/guide.js';
 import { loadBody, openBody, checkBody, exportBody } from '../src/any/tools.js';
 const source = i => readFileSync(new URL('../bench/agent61/a/' + i + '.rig', import.meta.url), 'utf8');
 const run = (i, s = source(i)) => openBody(s, () => models[i - 1]);
+test('object guide reaches with a movable subchain instead of a zero-length mount', () => {
+  const guide = bodyGuide(loadBody(extra[0]), 'model.glb', 'Kugel');
+  assert.match(guide, /crest\.to=Kugel/);
+  assert.doesNotMatch(guide, /Infinity|MISS/);
+});
 test('contact guide tests the nearer face and clearance on the other object', () => {
   const guide = bodyGuide(loadBody(models[1]), 'model.glb', 'Wuerfel');
   assert.match(guide, /figure clear Kugel/);

@@ -1,3 +1,6 @@
+import {pathToFileURL} from 'node:url';
+export const models=[];
+const generate=process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url;
 import {body} from '../../test/creatures.js';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const out = new URL('../../out/c/',import.meta.url), tasks=[];
@@ -6,6 +9,8 @@ function make(task,bones,options={}){
   const bytes=body(bones,options);
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   if(view.getUint32(0,true)!==0x46546c67 || view.getUint32(8,true)!==bytes.length) throw Error(task);
+  models.push(bytes);
+  if(!generate) return;
   mkdirSync(dir,{recursive:true});
   writeFileSync(new URL('model.glb',dir),bytes);
   console.log(tasks.length,bytes.length);
@@ -48,4 +53,4 @@ make('Lass den Gabelrochen in einer engen Linkskurve abtauchen und dabei beide S
       [s*(.08+i*.045),2-.03*i,-.3-.18*i],.05-.007*i,i===4?[s*.32,1.87,-1.2]:undefined])
   ])
 ]);
-writeFileSync(new URL('tasks.json',out),JSON.stringify(tasks,null,2)+'\n');
+if(generate) writeFileSync(new URL('tasks.json',out),JSON.stringify(tasks,null,2)+'\n');
