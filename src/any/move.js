@@ -2427,16 +2427,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           const long = (run.filter(f => k * f.yRaw > hi).length * dur) / N;
           return long < 0.2 || k * top >= (0.5 * 9.8 * long * long) / 8;
         };
-      let k = goes || peaks ? 1 : 3;
-      while (k < 3 && !high(k)) k += 0.1;
-      if (k > 1 && k < 3)
+      // Wer dabei woanders hin springt, hebt auf jeden Fall ab
+      const most = goes ? 6 : 3;
+      let k = goes || peaks ? 1 : most;
+      while (k < most && !high(k)) k += 0.1;
+      if (k > 1 && (k < most || goes))
         for (const f of run) {
           const more = (k - 1) * f.yRaw * smooth(clamp(f.yRaw / hi, 0, 1));
           f.yRaw += more;
           f.p = f.p.map(q => add(q, [0, more, 0]));
         }
       else if (
-        k >= 3 &&
+        k >= most &&
         air > 0.2 &&
         (top < (0.35 * 9.8 * air * air) / 8 || (stays && !goes && top < 0.22 * B.tall))
       )
@@ -2775,6 +2777,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (R.soft) goal = add(goal, mul(Y, 0.8 * lift(c) * hump(own)));
         // Ausholen und Nachschwingen drücken keinen Fuß in den Boden
         if (goal[1] < c.foot[1]) goal = [goal[0], c.foot[1], goal[2]];
+        // Ist der Rumpf tief, hebt sich der Fuß im Schritt nur so weit, wie sich das Bein falten kann
+        if (!x.on && !tip && !to && R.least && !f.off) {
+          const b = c.base >= 0 ? c.base : B.body,
+            hip = add(f.p[b], qrot(f.W[b], sub(J[c.joints[0]].rest, J[b].rest))),
+            at = R.goal(goal, x.q),
+            flat = Math.hypot(at[0] - hip[0], at[2] - hip[2]);
+          if (R.least > flat) {
+            const over = at[1] - (hip[1] - Math.sqrt(R.least ** 2 - flat ** 2));
+            if (over > 0)
+              goal = [goal[0], Math.max(Math.min(goal[1], c.foot[1] + 0.1 * c.len), goal[1] - over), goal[2]];
+          }
+        }
         x.goal = goal;
         if (R.soft) {
           // Nie ganz ausgestreckt, sonst schnappt er
@@ -2807,13 +2821,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             for (const x of f.feet) {
               const { c, goal, on, own } = x,
                 R = reach.get(c);
-              if (!on || !goal || own > 0.01 || R.soft || R.stiff || f.tipped || f.off) continue;
+              if (!goal || own > 0.01 || x.free || R.soft || R.stiff || f.tipped || f.off) continue;
               if (far && +(along(c) > (ends[0] + ends[1]) / 2) !== front) continue;
               const hip = f.p[c.joints[0]],
                 to = R.goal(goal, x.q),
                 flat = Math.hypot(to[0] - hip[0], to[2] - hip[2]);
               if (R.least > flat) up = Math.max(up, to[1] + Math.sqrt(R.least ** 2 - flat ** 2) - hip[1]);
-              R.knees.forEach(([j, r]) => (up = Math.max(up, 1.3 * (B.floor + r - f.p[j][1]))));
+              if (on) R.knees.forEach(([j, r]) => (up = Math.max(up, 1.3 * (B.floor + r - f.p[j][1]))));
             }
             return up;
           }),
@@ -3435,7 +3449,7 @@ function legShape(B, c, F, X) {
         const par = J[j].parent;
         let W = k < m ? qmul(f.W[b], qmul(turn, S.R[k])) : null;
         if (paw && k >= ankle) {
-          const hangs = clamp(x.miss / (0.12 * most), 0, 1),
+          const hangs = clamp(x.miss / (0.3 * most), 0, 1),
             // Im Schwung zeigen die Zehen erst nach unten, dann nach vorn
             // Hebt er sich nur wenig, neigt er sich auch nur wenig, sonst schleift die Spitze
             dip = Math.min(26, Math.asin(clamp((0.55 * (x.h ?? 1)) / toe, 0, 1)) / D),
