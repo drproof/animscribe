@@ -214,7 +214,7 @@ test('mistakes are explained with what there is', () => {
   bad(clip('0 rest\n1 arm=20'), /line 5: no chain "arm", there are: .*leg1\.l/);
   bad(clip('0 rest\n1 jump'), /a row takes rest hold hit/);
   bad(clip('1 rest\n.5 rest'), /times must grow/);
-  bad('clip A\ngo run\nposes\n0 rest\n1 rest', /go: walk/);
+  bad('clip A\ngo gallop\nposes\n0 rest\n1 rest', /go: walk/);
   bad(clip('0 rest'), /last row sets the length/);
 });
 
@@ -239,7 +239,7 @@ test('`~` gives every body and character enough time for short and long ways', (
 });
 
 test('a walk that is too fast: check says how much time is missing, fix moves the rows', () => {
-  const src = 'creature from x.glb\nclip A auto\nposes\n0 rest\n.5 at=0,250\n.9 rest\n',
+  const src = 'creature from x.glb\nclip A auto\nposes\n0 rest\n.5 at=0,300\n.9 rest\n',
     q = openBody(src, () => C.walker()),
     m = fixBody(src, () => C.walker());
   assert.match(
@@ -247,7 +247,7 @@ test('a walk that is too fast: check says how much time is missing, fix moves th
     /too fast for these legs: `\+[\d.]+s` for row 0\.5 and all later/,
   );
   assert.match(m.text, /, 0 left/);
-  assert.match(m.src, /\n[\d.]+ at=0,250\n[\d.]+ rest/);
+  assert.match(m.src, /\n[\d.]+ at=0,300\n[\d.]+ rest/);
 });
 
 test('a snake reaches for a near place: it bends evenly and moves without a jump', () => {

@@ -106,3 +106,31 @@ test('there and back again: the turn in between has its own steps', () => {
   for (const make of [stilts, toes, four])
     clean(make, '0 rest\n~ at=0,130\n~ at=0,130 face=180\n~ at=0,0 face=180');
 });
+
+test('`go run`: its own pace with `~`, in place, at a given speed, and by itself when the time is short', () => {
+  for (const make of [stilts, toes, four]) {
+    const size = openBody('creature from m.glb\nclip T\n0 rest\n1 hold', make).B.size * 100;
+    const at = n => Math.round(n * size),
+      walk = clean(make, `0 rest\n~ at=0,${at(3)}`).S.dur ?? 0,
+      run = clean(make, `go run\n0 rest\n~ at=0,${at(3)}`).S.dur ?? 0;
+    assert.ok(run < 0.8 * walk, `${run}s, walking ${walk}s`);
+    clean(make, `0 rest\n${(1.15 * run).toFixed(2)} at=0,${at(3)}\n+.4 hold`);
+    clean(make, 'go run', 'clip T 2 loop');
+    clean(make, 'go walk speed 230', 'clip T 2 loop');
+  }
+});
+
+test('an S shaped way that does not fit the facing: the feet keep clear of each other', () => {
+  for (const make of [stilts, toes, four]) clean(make, '0 rest\n~ at=70,120 face=40\n~ at=-20,240 face=-40\n+.4 hold');
+});
+
+test('a jump with a half turn: the feet go around, not through each other', () => {
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ crouch:.6\n~ face=90 body=0,26\n~ face=180 crouch:.4\n~ face=180');
+});
+
+test('`shake body` on a trunk without a chain of its own moves the whole body', () => {
+  const { B, S } = clean(toes, '0 rest\n2 hold\nshake body 8 .3-1.5');
+  const tilt = S.frames.map(f => f.W[B.body][2]);
+  assert.ok(Math.max(...tilt) - Math.min(...tilt) > 0.05);
+});

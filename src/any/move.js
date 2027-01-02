@@ -455,9 +455,28 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         i = Math.min(N - 1, Math.floor(x));
       return L[i] + (L[i + 1] - L[i]) * (x - i);
     },
+    // `shake body` und `wave body` an einem Rumpf ohne eigene Kette: Der ganze Körper rollt, dreht sich oder nickt hin und her
+    sways = clip.lines
+      .filter(q => (q.type === 'shake' || q.type === 'wave') && q.who === 'body' && !B.chains.body && !B.chains.spine)
+      .map(q => ({
+        k: { side: 3, up: 4, roll: 5 }[q.dir],
+        amp: q.amp ?? (q.type === 'shake' ? 12 : 8),
+        rate: q.rate ?? (q.type === 'shake' ? 4.4 * NB.pace ** 0.5 : 1.2 * NB.pace) / Math.sqrt(size),
+        a: q.a ?? 0,
+        b: q.b ?? dur,
+      })),
     bodyKeys = t => {
       const v = bodyRows(t);
-      return mates?.body ? Array.from({ length: 6 }, (_, q) => (v[q] ?? 0) + mate('body', q, t)) : v;
+      if (!mates?.body && !sways.length) return v;
+      const out = Array.from({ length: 6 }, (_, q) => (v[q] ?? 0) + (mates?.body ? mate('body', q, t) : 0));
+      for (const { k, amp, rate, a, b } of sways) {
+        if (t <= a || t >= b) continue;
+        const n = loop && a <= 0 && b >= dur ? Math.max(1, Math.round(rate * dur)) / dur : rate,
+          ends = Math.min(0.3, 0.3 * (b - a)),
+          soft = loop && a <= 0 && b >= dur ? 1 : smooth(clamp((t - a) / ends, 0, 1)) * smooth(clamp((b - t) / ends, 0, 1));
+        out[k] += amp * soft * Math.sin(2 * Math.PI * n * (t - a));
+      }
+      return out;
     },
     // So hoch springt der Körper, dass kein Bein mehr am Boden bleibt
     high = m => times.some(t => t > m.a && t < m.b && (bodyKeys(t)[1] ?? 0) / 100 > 0.22 * B.tall);
@@ -465,7 +484,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     m.hop = B.legs.length && high(m);
     m.least = m.hop ? 0 : walkTime(m.way, m.turn, m.aside);
     // Ist die Zeit zu knapp zum Gehen, rennt sie, so sehr wie nötig
-    if (/^(walk|trot)$/.test(style) && !clip.go?.rate && m.least > 1.03 * (m.b - m.a))
+    if (/^(walk|trot)$/.test(style) && !clip.go?.rate && !clip.go?.stride && m.least > 1.03 * (m.b - m.a))
       for (const run of [0.25, 0.5, 0.75, 1]) {
         m.run = run;
         m.least = walkTime(m.way, m.turn, m.aside, run);
@@ -818,14 +837,30 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       at = (c, t) => out.get(c).findLast(q => q.b <= t + 1e-6)?.to ?? c.foot;
     for (const { c, q, last } of all) {
       const k = mate(c);
-      if (!k || last) continue;
+      if (!k) continue;
       const side = qrot(q.q, mul(X, c.side === 'l' ? 1 : -1)),
         gap = Math.abs(dot(sub(c.foot, k.foot), X)),
-        // Der andere Fuß steht dort oder kommt gleich dorthin, bevor dieser wieder geht
+        // Auch unterwegs geht er am stehenden vorbei, nicht durch ihn durch
+        pass = () => {
+          const from = at(c, q.a),
+            by = at(k, (q.a + q.b) / 2),
+            d = sub(q.to, from),
+            s = dot(sub(by, from), d) / Math.max(1e-9, dot(d, d));
+          if (s < 0.1 || s > 0.9) return;
+          const lack = 0.7 * gap - dot(sub(add(from, mul(d, s)), by), side);
+          if (lack > 0) q.around = mul(side, Math.min(lack / (4 * s * (1 - s)), 0.6 * gap));
+        };
+      if (last) {
+        pass();
+        continue;
+      }
+      const
+// Der andere Fuß steht dort oder kommt gleich dorthin, bevor dieser wieder geht
         next = out.get(c).find(s => s.a > q.b)?.a ?? m.b,
         near = [at(k, q.b), ...out.get(k).filter(s => s.b > q.b && s.b < next && s.a < q.b).map(s => s.to)],
         lack = Math.max(...near.map(p => 0.75 * gap - dot(sub(q.to, p), side)));
       if (lack > 0) q.to = add(q.to, mul(side, Math.min(lack, 0.6 * gap)));
+      pass();
     }
   }
   function plan() {
@@ -1037,7 +1072,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             roll = len(go) > 1e-6 ? clamp(dot(norm(go), qrot(s.q, F)), 0, 1) : 0;
           air = high1(u);
           return {
-            p: add(mix(p, s.to, e), mul(Y, up * air)),
+            p: add(s.around ? add(mix(p, s.to, e), mul(s.around, 4 * e * (1 - e))) : mix(p, s.to, e), mul(Y, up * air)),
             q: slerp(q, s.q, e),
             air,
             u,
@@ -1119,8 +1154,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     );
   // Wellen, die jemand schreibt, und die, die eine Art von selbst hat
   const waves = [];
-  for (const q of clip.lines) {
-    if (q.type === 'step') continue;
+  for (const line of clip.lines) {
+    if (line.type === 'step') continue;
+    let q = line;
+    if (q.who === 'body' && !B.chains.body && q.type !== 'flap') {
+      if (!B.chains.spine) continue;
+      q = { ...q, who: 'spine' };
+    }
     // `shake`: Ein Tier schüttelt nicht nur den Kopf. Er rollt und schlägt aus, die Drehung läuft durch den Rumpf bis in den Schwanz
     if (q.type === 'shake') {
       for (const c of pick(B, q.who, m => fail(q.ln, m))) {
