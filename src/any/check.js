@@ -210,7 +210,10 @@ export function checkBody(B, S) {
   }
 
   // Sprünge und Rucke je Gelenk
-  const jumps = [];
+  const jumps = [],
+    // Auf einen Schlag hin darf es schneller gehen, ein Fausthieb schafft gut 2000° in der Sekunde
+    strikes = (S.rows ?? []).flatMap((r, k, L) => (k && r.hit ? [[L[k - 1].t, r.t + 0.05]] : [])),
+    snap = T.map(t => (strikes.some(([a, b]) => t > a && t < b) ? 1.5 : 1));
   J.forEach(j => {
     const q = S.frames.map(f => (j.parent >= 0 ? qmul(qinv(f.W[j.parent]), f.W[j.i]) : f.W[j.i])),
       w = q.map((v, i) => (i ? ang(qmul(qinv(q[i - 1]), v)) : 0));
@@ -228,7 +231,7 @@ export function checkBody(B, S) {
       // Wo ein Schwanz oder Hals auf den Boden schlägt, endet die Bewegung zu Recht plötzlich
       const lands =
         c && c.kind !== 'leg' && c.joints.some(k => P[i][k].some(p => p[1] < floor + 0.008 * size));
-      if (v > 2.4 * few || (!lands && (v > 3 * next || (c?.kind !== 'leg' && v > 4 * side))))
+      if (v > 2.4 * few * snap[i] || (!lands && (v > 3 * next || (c?.kind !== 'leg' && v > 4 * side))))
         jumps.push({ j: j.i, i, v });
     });
   });

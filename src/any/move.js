@@ -1752,6 +1752,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       // Im Hüpfen und Springen gehört das Nicken dazu, im Gehen bleibt es ruhig
       ((style === 'hop' || moves.some(m => m.hop) ? 1.2 : 0.5) * G1 * quick) / (0.35 * size) / D,
     ))[i];
+  // Wie tief und wie hoch die Zeilen den Rumpf schicken
+  const yEnds = [];
+  const lowHigh = (k = 1) => {
+      const y = (keyed.body ?? []).map(q => q.v?.[k] ?? 0);
+      return (yEnds[k] ??= [Math.min(0, ...y), Math.max(0, ...y)]);
+    },
+    // Ein langer Körper auf vier Beinen senkt beim Ausholen im Nicken sonst die Hüfte bis in den Boden
+    legsOut = Math.max(0, ...B.legs.map(c => Math.abs(dot(sub(c.foot, B.J[B.body].rest), F)))),
+    nods = Math.atan((0.04 * B.tall) / Math.max(legsOut, 1e-6)) / D;
   let mass = null;
   const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   const pose = (i, extra) => {
@@ -1763,10 +1772,18 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       on = amount(t),
       feet = loads.map(c => ({ c, ...foot(c, t) }));
     let off = [(v[0] ?? 0) / 100, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100],
-      rot = qmul(qmul(qaxis(Y, v[3] ?? 0), qaxis(X, v[4] ?? 0)), qaxis(F, v[5] ?? 0));
+      nod = v[4] ?? 0,
+      rot = QI;
     // Holt er zum Sinken aus, hebt er nicht ab: Die Beine stehen in Ruhe fast gestreckt
-    if (B.legs.length && B.lies && !(keyed.body ?? []).some(q => q.v?.[1] > 0))
-      off[1] = Math.min(off[1], 0.01 * B.tall);
+    // Und wer tief sitzt, holt zum Aufstehen nicht noch tiefer aus
+    if (B.legs.length && B.lies) {
+      const [least, most] = lowHigh().map(y => y / 100),
+        [back, front] = lowHigh(4);
+      if (!most) nod = clamp(nod, back - nods, front + nods);
+      if (!most) off[1] = Math.min(off[1], 0.01 * B.tall);
+      if (!most && least < -0.1 * B.tall) off[1] = Math.max(off[1], least - 0.01 * B.tall);
+    }
+    rot = qmul(qmul(qaxis(Y, v[3] ?? 0), qaxis(X, nod)), qaxis(F, v[5] ?? 0));
     const y0 = off[1],
       walk = gaitOff(i);
     off[0] += walk[0];
@@ -2751,6 +2768,44 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         stand(f, x);
       }
     });
+    // Weiter als ein Bein sich falten kann, und tiefer als sein Knie Platz hat, sinkt der Rumpf nicht. Bei mehreren Beinpaaren hebt
+    // er sich nur an dem Ende, dem der Platz fehlt
+    const along = c => dot(sub(J[c.joints[0]].rest, J[B.body].rest), F),
+      ends = [Math.min(...B.legs.map(along)), Math.max(...B.legs.map(along))],
+      far = ends[1] - ends[0] > 0.25 * size;
+    if (B.lies)
+      for (let round = 0; round < 3; round++) {
+        const raise = [0, 1].map(front =>
+          frames.map(f => {
+            let up = 0;
+            for (const x of f.feet) {
+              const { c, goal, on, own } = x,
+                R = reach.get(c);
+              if (!on || !goal || own > 0.01 || R.soft || R.stiff || f.tipped || f.off) continue;
+              if (far && +(along(c) > (ends[0] + ends[1]) / 2) !== front) continue;
+              const hip = f.p[c.joints[0]],
+                to = R.goal(goal, x.q),
+                flat = Math.hypot(to[0] - hip[0], to[2] - hip[2]);
+              up = Math.max(up, to[1] + Math.sqrt(Math.max(0, R.least ** 2 - flat ** 2)) - hip[1]);
+              R.knees.forEach(([j, r]) => (up = Math.max(up, 1.3 * (B.floor + r - f.p[j][1]))));
+            }
+            return up;
+          }),
+        );
+        if (Math.max(...raise.flat()) < 0.002 * B.tall) break;
+        const half = Math.round(0.1 * FPS),
+          [back, front] = raise.map(L => evened(widen(L, half, loop), half, loop));
+        frames.forEach((f, i) => {
+          if (Math.max(back[i], front[i]) < 1e-5) return;
+          const slope = far ? (back[i] - front[i]) / (ends[1] - ends[0]) : 0,
+            q = qaxis(qrot(f.G.q, X), Math.atan(slope) / D),
+            at = f.p[B.body],
+            to = add(at, [0, back[i] + slope * ends[0], 0]);
+          f.p = f.p.map(p => add(to, qrot(q, sub(p, at))));
+          f.W = f.W.map(w => qmul(q, w));
+          for (const x of f.feet) if (x.goal && !reach.get(x.c).soft) stand(f, x);
+        });
+      }
   }
   // Spitze einer anderen Kette an einen Punkt
   function spot(v) {
@@ -3372,7 +3427,18 @@ function legShape(B, c, F, X) {
     // Wohin das Fußgelenk muss, damit die Sohle am Punkt steht
     R0 = (goal, q) => (paw ? sub(goal, qrot(q, sub(c.foot, last))) : goal);
   // Ein Bein aus einem einzigen Knochen kann sich nicht beugen: Es reicht genau so weit, wie es lang ist
-  return { most, solve, goal: R0, paw, stiff: m === 1 };
+  return {
+    most,
+    // So nah kommt der Fuß der Hüfte, bevor das Knie sich zu weit faltet
+    least: m > 1 ? shape(126 / Math.max(14, ...ang)).d : 0,
+    knees: c.joints
+      .slice(1, m)
+      .map((j, k) => [j, Math.min(J[j].rest[1] - B.floor, 0.9 * across(B, c.joints[k], J[j].rest))]),
+    solve,
+    goal: R0,
+    paw,
+    stiff: m === 1,
+  };
 }
 
 // `~` statt einer Zeit: Das Werkzeug wählt sie nach Größe, Weg und Charakter

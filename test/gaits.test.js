@@ -281,3 +281,25 @@ test('a body that tips over falls on its side and lies there, its legs go along 
   ])
     assert.ok(!clean(make, rows).S.frames.some(f => f.tipped));
 });
+
+test('who sits down low folds its legs only as far as they go, and no knee sinks into the ground', () => {
+  const long = () =>
+    body([
+      ['Pelvis', null, [0, 0.62, -0.7], 0.1, [0, 0.62, 0], 0.1],
+      ['Chest', 'Pelvis', [0, 0.62, 0], 0.1, [0, 0.62, 0.7], 0.1],
+      ['Head', 'Chest', [0, 0.7, 0.72], 0.07, [0, 0.85, 1], 0.05],
+      ...leg('a', 'Chest', 0.1, 0.6, 0.6),
+      ...leg('b', 'Pelvis', 0.1, 0.6, -0.6),
+    ]);
+  for (const make of [long, four, stilts]) {
+    const { S } = clean(make, '0 rest\n1 body=0,-18,0,0,-15\n2.5 hold\n3.3 rest');
+    assert.ok(S.frames.every(f => !f.tipped));
+  }
+});
+
+test('a punch and a stomp may snap: `hit` allows a fast limb, without it the same row is a jump', () => {
+  const rows = '0 rest\n.5 leg.r=0,40\n.63 rest hit\n1.2 hold';
+  clean(stilts, rows);
+  const { B, clips } = openBody('creature from m.glb\nclip T\n' + rows.replace(' hit', ''), stilts);
+  assert.match(checkBody(B, clips[0]).problems[0], /^JUMP leg\.r/);
+});
