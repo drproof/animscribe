@@ -82,3 +82,26 @@ test('the guide takes the object it can reach, not the one in the way', () => {
   assert.match(page, /figure clear Balken/);
   assert.doesNotMatch(page, /not clean/);
 });
+
+test('Plate.top on a sloping plate: both tips lie on the slope, one left and one right', () => {
+  const q = run(
+    models[3],
+    'clip Press auto\nposes\n0 rest\n1 arm.lr.to=Platte.top\n1.6 hold\n2.6 rest\n3 hold\n' +
+      'expect motion taps arm.l.tip Platte 1\nexpect motion taps arm.r.tip Platte 1\nexpect legs planted',
+  );
+  assert.deepEqual(q.r.problems, []);
+});
+
+test('a target behind another thing is taken from above, and a tip from the side touches with its skin', () => {
+  const q = run(
+    bird,
+    'clip Peck auto\nposes\n0 rest\n1.2 head.to=Kugel\n1.4 hold\n2.6 rest\n3 hold\n' +
+      'expect motion taps head.tip Kugel 1\nexpect figure clear Balken 1cm\nexpect legs planted',
+  );
+  assert.deepEqual(q.r.problems, []);
+  const a = run(
+    models[7],
+    'clip Touch auto\nposes\n0 rest\n1.2 arm.r.to=Kapsel\n2 hold\n3.2 rest\nexpect motion touch arm.r.tip Kapsel',
+  );
+  assert.deepEqual(a.r.problems, []);
+});

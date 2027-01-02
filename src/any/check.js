@@ -697,6 +697,23 @@ function balance(B, S, P, feet, touch) {
   if (!R.length) return [];
   const [q] = R,
     most = Math.max(...off.slice(q.a, q.b + 1).filter(Boolean));
+  // Steht der Körper schon in Ruhe so, ist er befestigt, und die Bewegung ist nicht schuld
+  const L0 = skinOf(B).map(L => L.map(v => v.p)),
+    all0 = L0.flat(),
+    m0 = mul(all0.reduce(add, [0, 0, 0]), 1 / all0.length),
+    low0 = feet
+      .flatMap(c => c.joints.slice(-2).flatMap(e => L0[e]))
+      .filter(p => p[1] < (B.floor ?? 0) + 0.04 * B.size);
+  if (
+    low0.length &&
+    most <
+      0.06 * B.size +
+        outside(
+          low0.map(p => [p[0], p[2]]),
+          [m0[0], m0[2]],
+        )
+  )
+    return [];
   return [
     `TIP BALANCE it would fall over at ${span(S.times[q.a], S.times[q.b])}: the weight is ${cm(most)} outside the feet; shift the body over the feet that stand`,
   ];

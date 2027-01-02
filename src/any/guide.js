@@ -199,9 +199,11 @@ function page(B, model, want) {
     lot = many(B);
   let draft;
   if (lot) {
-    const all = lot.stem + 's';
+    const all = lot.stem + 's',
+      // Wer schon nach oben steht, neigt sich mit der zweiten Zahl nach außen
+      way = B.chains[lot.stem + 1].along[1] > 0.8 ? 'outward' : 'up';
     hints.push(
-      `One after the other: wave ${lot.stem}${lot.n}..1 35 ${lot.row ? 'side' : 'up'} each .25 0.5-4 = each swings there and back once, ${lot.stem}${lot.n} first (${lot.stem}1..${lot.n} = the other way, -35 = down first). It needs no rows. All together: 1 ${all}=${lot.row ? '30,0 (to its left; second number: back)' : '0,30 (second number: up)'}.`,
+      `One after the other: wave ${lot.stem}${lot.n}..1 35 ${lot.row ? 'side' : 'up'} each .25 0.5-4 = each swings there and back once, ${lot.stem}${lot.n} first (${lot.stem}1..${lot.n} = the other way, -35 = ${lot.row ? 'right' : way === 'up' ? 'down' : 'inward'} first). It needs no rows. All together: 1 ${all}=${lot.row ? '30,0 (to its left; second number: back)' : `0,30 (second number: ${way})`}.`,
     );
   }
   if (thing) {
@@ -296,7 +298,7 @@ function page(B, model, want) {
         stroke = draft.bad.length ? null : strokeOver(B, B.things[thing], n, draft, contact);
       if (stroke)
         hints.push(
-          `Stroke: ${stroke.from} then ${stroke.to} and expect ${n}.tip touches ${thing} 0.3cm T-T. Two rows on the surface are enough, the tip follows it in between.`,
+          `Stroke: ${stroke.from} then ${stroke.to} and expect ${n}.tip touches ${thing} 0.5cm T-T. Two rows on the surface are enough, the tip follows it in between.`,
         );
       if (!legs && draft.bad.length) {
         const c = draft.c,
@@ -336,7 +338,7 @@ function page(B, model, want) {
     } else if (lot?.stem === 'limb' && !legs) {
       draft = firstClean(
         B,
-        [45, 30, 20, 10, -20].map(deg => ({ rows: ['0 rest', `1.5 limbs=0,${deg}`, '2 hold', '3.5 rest'] })),
+        (C[lot.stem + 1].along[1] > 0.8 ? [35, 20, 10] : [45, 30, 20, 10, -20]).map(deg => ({ rows: ['0 rest', `1.5 limbs=0,${deg}`, '2 hold', '3.5 rest'] })),
       );
     } else if (!B.lies && !legs && B.lo[1] > 0.02) {
       const down = Math.max(1, cm(0.5 * B.lo[1]));

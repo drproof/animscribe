@@ -23,8 +23,8 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { inside, placeOn, topGap, spreadTop, stuck } from './things.js';
-import { skinned } from './skin.js';
+import { inside, nearest, placeOn, topGap, spreadTop, stuck } from './things.js';
+import { capOf, skinned } from './skin.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
@@ -209,7 +209,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                   [p, name] = [q, name + '.top'];
               }
               if (name === said && len(d) > 1e-6)
-                grabs.push({ c, p, out: norm(add(norm(d), mul(Y, Math.max(0, d[1] / len(d))))) });
+                grabs.push({
+                  c,
+                  p,
+                  out: norm(add(norm(d), mul(Y, Math.max(0, d[1] / len(d))))),
+                  thing: thick > 0 ? B.things[name] : null,
+                });
             }
             if (!p)
               fail(
@@ -1668,7 +1673,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         (a, g) => (g.c === c ? Math.max(a, 1 - smooth(clamp(dist(g.p, want) / (0.5 * c.len), 0, 1))) : a),
         0,
       ),
-      out = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3)?.out ?? Y;
+      grab = grabs.find(g => g.c === c && dist(g.p, want) < 2e-3),
+      out = grab?.out ?? Y;
     let goal = want,
       low;
     // Unter den Boden greift niemand: Die Spitze geht so tief, wie ihre Haut es zulässt, und `check` sagt, was fehlt.
@@ -1702,6 +1708,31 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       // Die Zeile trägt den Ort auf Millimeter gerundet, gemessen ist er genau
       const exact = sub(p, spot(B.coords(p).map(x => +(100 * x).toFixed(1))));
       goal = add(want, mul(add(exact, mul(Y, dy)), blend));
+      want = goal;
+    }
+    // Von der Seite liegt sie mit der Haut an, nicht mit der geschätzten Dicke: Wer gerade darauf zeigt, bliebe sonst davor stehen
+    else if (grab?.thing && low === undefined) {
+      const q = nearest(grab.thing, grab.p),
+        u = norm(sub(grab.p, q)),
+        gap = () =>
+          capOf(B, c).reduce((m, v) => {
+            const x = skinned(B, f, v),
+              d = dist(x, nearest(grab.thing, x));
+            return Math.min(m, inside(grab.thing, x) ? -d : d);
+          }, Infinity),
+        most = 2 * dist(grab.p, q);
+      let by = 0;
+      for (let n = 0; n < 3; n++) {
+        const probe = add(want, mul(u, by));
+        if (dist(solve(probe, 1), probe) > 0.005 * c.len) {
+          by = 0;
+          break;
+        }
+        const d = gap();
+        if (!Number.isFinite(d) || Math.abs(d - 0.001) < 0.0003) break;
+        by = clamp(by + 0.001 - d, -most, most);
+      }
+      goal = add(want, mul(u, by));
       want = goal;
     }
     let end = solve(goal, w);
