@@ -2,7 +2,7 @@ import { capsules, between, kin } from './capsules.js';
 // Der Bericht für jeden Körper: Boden, Rutschen, Sprünge, Durchdringen, Reichweite, Überbiegen. Namen von Knochen braucht er nicht.
 import { toRest, toFrame, inside, nearest } from './things.js';
 import { pick } from './move.js';
-import { apart, skinOf, skinned } from './skin.js';
+import { apart, skinOf, skinned, capOf } from './skin.js';
 export { skinned };
 import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
@@ -807,18 +807,6 @@ function lifeless(B, S) {
       ]
     : [];
 }
-
-// Die Hautpunkte am sichtbaren Ende einer Kette: Was vom letzten Knochen aus am weitesten in seine Richtung liegt
-const capOf = (B, c) =>
-  (c.cap ??= (() => {
-    const j = B.J[c.joints.at(-1)],
-      u = norm(sub(c.tip, j.rest)),
-      L = j.skin.map(([m, v]) => ({ J: B.meshes[m].J[v], w: B.meshes[m].W[v], p: B.meshes[m].pos[v] })),
-      far = Math.max(1e-9, ...L.map(v => dot(sub(v.p, j.rest), u))),
-      O = L.filter(v => dot(sub(v.p, j.rest), u) > 0.88 * far),
-      k = Math.max(1, Math.ceil(O.length / 60));
-    return O.filter((_, i) => i % k === 0);
-  })());
 
 // `A touches B [Ncm] [T|T-T] [for S]` und `A clear B [Ncm] [T-T]`: A und B sind Ketten, Gruppen, `CHAIN.tip`, body, figure, ein Ding oder floor.
 // Gemessen wird der kleinste Abstand der Haut, bei einem Ding auch, wie tief etwas darin steckt

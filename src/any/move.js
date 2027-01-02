@@ -23,8 +23,8 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn, topGap, spreadTop } from './things.js';
-import { skinned } from './skin.js';
+import { placeOn, topGap, spreadTop, inside, nearest, toRest, toFrame, surfaceAt, surfaceGap } from './things.js';
+import { skinned, skinOf, capOf } from './skin.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
 import { giveWay } from './yield.js';
@@ -1584,7 +1584,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     });
     return W;
   };
-  const reachFor = (f, i, c, want, w) => {
+  const reachFor = (f, i, c, want, w, skipTop = null) => {
     const r = endOf(c),
       e = c.joints.at(-1),
       W0 = [...f.W],
@@ -1622,7 +1622,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Solve at full weight to measure the visible rim, even during approach.
     // Blend only the corrected target so changing speed cannot snap the wrist.
     const contact = tops
-      .filter(g => g.c === c && dist(g.p, want) < 0.25 * c.len)
+      .filter(g => g.c === c && g.thing !== skipTop && dist(g.p, want) < 0.25 * c.len)
       .sort((a, b) => dist(a.p, want) - dist(b.p, want))[0];
     if (contact && contact.thick && low === undefined) {
       const { thing, skin, thick, p } = contact;
@@ -2025,21 +2025,255 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   function spot(v) {
     return B.point(v.map(q => q / 100));
   }
+  // Curved/general surface gliding: keep a chain's visible skin flush along an object
+  // throughout declared touches-windows or consecutive .to waypoints hugging that object.
+  const sweepFor = c => {
+    const L = keyed[c.name + '.to'],
+      to = chan[c.name + '.to'];
+    if (!L || !to) return null;
+    const cleared = new Set();
+    for (const { a } of clip.expect ?? []) {
+      if (a?.[1] !== 'clear' || !B.things[a[2]]) continue;
+      const who = a[0].replace(/\.tip$/, '');
+      if (who === 'figure' || pick(B, who, () => [])?.includes(c)) cleared.add(B.things[a[2]]);
+    }
+    const things = Object.values(B.things).filter(
+      it => !cleared.has(it) && it.hi.every((v, k) => v > it.lo[k]) && it.hi[1] > B.floor + 0.012 * B.size,
+    );
+    if (!things.length) return null;
+    const signed = (T, p) => (inside(T, p) ? -dist(p, nearest(T, p)) : dist(p, nearest(T, p))),
+      rLink = Math.max(across(B, c.joints.at(-1), c.tip), thickAt(B, c) * 2, 0.008 * B.size),
+      band = rLink + 0.03 * B.size,
+      raw = [];
+    for (const { a } of clip.expect ?? []) {
+      if (a?.[1] !== 'touches' || !B.things[a[2]]) continue;
+      const T = B.things[a[2]];
+      if (!things.includes(T)) continue;
+      const who = a[0].replace(/\.tip$/, '');
+      if (!pick(B, who, () => [])?.includes(c)) continue;
+      const spanArg = a.slice(3).find(w => /^\d*\.?\d+-\d*\.?\d+$/.test(w));
+      if (!spanArg) continue;
+      const [t1, t2] = spanArg.split('-').map(Number);
+      if (t2 > t1 + 0.05) raw.push({ thing: T, a: t1, b: t2 });
+    }
+    for (let k = 1; k < L.length; k++) {
+      if (!L[k - 1].v || !L[k].v || L[k].t - L[k - 1].t < 0.05) continue;
+      const p0 = spot(L[k - 1].v),
+        p1 = spot(L[k].v);
+      if (dist(p0, p1) < 0.01 * B.size) continue;
+      const mid = mix(p0, p1, 0.5);
+      let best = null,
+        score = Infinity;
+      for (const T of things) {
+        const d0 = signed(T, p0),
+          d1 = signed(T, p1),
+          dm = signed(T, mid);
+        if (d0 < -(rLink + 0.02 * B.size) || d0 > band || d1 < -(rLink + 0.02 * B.size) || d1 > band)
+          continue;
+        if (dm > band) continue;
+        const sc = Math.max(Math.abs(d0 - 0.5 * rLink), Math.abs(d1 - 0.5 * rLink));
+        if (sc < score) [best, score] = [T, sc];
+      }
+      if (best) raw.push({ thing: best, a: L[k - 1].t, b: L[k].t });
+    }
+    if (!raw.length) return null;
+    raw.sort((u, v) => u.a - v.a || u.b - v.b);
+    const spans = [];
+    for (const s of raw) {
+      const prev = spans.at(-1);
+      if (prev && prev.thing === s.thing && s.a <= prev.b + 1e-4) prev.b = Math.max(prev.b, s.b);
+      else spans.push({ ...s });
+    }
+    const cap = capOf(B, c),
+      skin = c.joints.slice(-2).flatMap(j => skinOf(B)[j] ?? []),
+      activeKeys = L.filter(x => x.v);
+    for (const s of spans) {
+      touches.set(c, (touches.get(c) ?? new Set()).add(s.thing));
+      const T = s.thing,
+        ctr = [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2),
+        toRoot = sub(J[c.joints[0]].rest, ctr),
+        upRef = norm(add(Y, len(toRoot) > 1e-4 ? mul(norm(toRoot), 0.45) : [0, 0, 0])),
+        outDir = p => {
+          const q = nearest(T, p),
+            d = sub(p, q);
+          if (!inside(T, p) && len(d) > 1e-4) return norm(d);
+          const fromC = sub(p, ctr);
+          return len(fromC) > 1e-4 ? norm(fromC) : upRef;
+        },
+        pts = activeKeys
+          .filter(x => x.t >= s.a - 1e-4 && x.t <= s.b + 1e-4)
+          .map(x => ({ t: x.t, u: outDir(spot(x.v)) }));
+      if (!pts.length || pts[0].t > s.a + 1e-3) pts.unshift({ t: s.a, u: outDir(spot(to.v(s.a))) });
+      if (pts.at(-1).t < s.b - 1e-3) pts.push({ t: s.b, u: outDir(spot(to.v(s.b))) });
+      s.refDir = t => {
+        if (t <= pts[0].t) return pts[0].u;
+        if (t >= pts.at(-1).t) return pts.at(-1).u;
+        for (let k = 1; k < pts.length; k++) {
+          if (t > pts[k].t) continue;
+          const u = (t - pts[k - 1].t) / (pts[k].t - pts[k - 1].t || 1),
+            v = mix(pts[k - 1].u, pts[k].u, u);
+          return len(v) > 0.25 ? norm(v) : upRef;
+        }
+        return upRef;
+      };
+      s.prevKey = [...activeKeys].reverse().find(x => x.t < s.a - 1e-4)?.t ?? s.a - 0.25;
+      s.nextKey = activeKeys.find(x => x.t > s.b + 1e-4)?.t ?? s.b + 0.25;
+      s.cap = cap;
+      s.skin = skin.length ? skin : cap;
+      s.rLink = rLink;
+    }
+    return spans;
+  };
+  const guideOnSurface = (c, f, i, rawWant, w, s) => {
+    const T = s.thing,
+      t = times[i],
+      W0 = [...f.W],
+      p0 = [...f.p],
+      pRest = toRest(T, f, rawWant),
+      { q: qRest, n: nRest } = surfaceAt(T, pRest, s.refDir(t)),
+      qWorld = toFrame(T, f, qRest),
+      nWorld = norm(sub(toFrame(T, f, add(qRest, nRest)), qWorld));
+    let off = s.lastOff ?? s.rLink * 0.5,
+      goal = add(qWorld, mul(nWorld, off));
+    for (let iter = 0; iter < 5; iter++) {
+      W0.forEach((q, k) => (f.W[k] = q));
+      p0.forEach((q, k) => (f.p[k] = q));
+      goal = add(qWorld, mul(nWorld, off));
+      reachFor(f, i, c, goal, 1, T);
+      f.ends.pop();
+      if (dist(tipOf(f, c), goal) > 0.008 * c.len) break;
+      const capG = surfaceGap(
+          T,
+          s.cap.map(v => toRest(T, f, skinned(B, f, v))),
+        ),
+        skinG = surfaceGap(
+          T,
+          s.skin.map(v => toRest(T, f, skinned(B, f, v))),
+        );
+      if (!Number.isFinite(capG) || !Number.isFinite(skinG)) break;
+      let err;
+      if (skinG < 0.0008 || capG < 0.0008) err = 0.0012 - Math.min(skinG, capG);
+      else if (capG > 0.0014) err = Math.max(0.0008 - skinG, 0.0012 - capG);
+      else break;
+      if (Math.abs(err) < 0.0002) break;
+      off = clamp(off + err, -2 * s.rLink, 4 * s.rLink);
+    }
+    s.lastOff = off;
+    W0.forEach((q, k) => (f.W[k] = q));
+    p0.forEach((q, k) => (f.p[k] = q));
+    reachFor(f, i, c, goal, w, T);
+    return { goal, delta: sub(goal, rawWant), n: nWorld, s };
+  };
   for (const c of all) {
     if (c.ground) continue;
     const tip = chan[c.name + '.tip'],
       to = chan[c.name + '.to'];
     if (!tip && !to) continue;
-    frames.forEach((f, i) => {
-      const t = times[i];
-      if (tip) {
-        const v = tip.v(t),
+    const spans = to ? sweepFor(c) : null;
+    if (!spans) {
+      frames.forEach((f, i) => {
+        const t = times[i];
+        if (tip) {
+          const v = tip.v(t),
+            by = add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100));
+          if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
+        }
+        const w = to?.w(t) ?? 0;
+        if (w > 1e-4) reachFor(f, i, c, spot(to.v(t)), w);
+      });
+      continue;
+    }
+    // First apply any .tip offsets, then solve surface spans so entry/exit ramps know exact boundary deltas
+    if (tip)
+      frames.forEach((f, i) => {
+        const t = times[i],
+          v = tip.v(t),
           by = add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100));
         if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
+      });
+    const solved = new Map();
+    for (const s of spans) {
+      s.lastOff = undefined;
+      for (let i = 0; i < frames.length; i++) {
+        const t = times[i];
+        if (t < s.a - 1e-6 || t > s.b + 1e-6) continue;
+        const w = to.w(t);
+        if (w <= 1e-4) continue;
+        const res = guideOnSurface(c, frames[i], i, spot(to.v(t)), w, s);
+        solved.set(i, res);
+        s.first ??= { i, ...res };
+        s.last = { i, ...res };
       }
-      const w = to?.w(t) ?? 0;
-      if (w > 1e-4) reachFor(f, i, c, spot(to.v(t)), w);
-    });
+    }
+    for (let i = 0; i < frames.length; i++) {
+      if (solved.has(i)) continue;
+      const t = times[i],
+        w = to.w(t);
+      if (w <= 1e-4) continue;
+      let want = spot(to.v(t)),
+        guard = null;
+      for (const s of spans) {
+        const rampIn = Math.min(0.25, Math.max(0.05, s.a - s.prevKey)),
+          rampOut = Math.min(0.25, Math.max(0.05, s.nextKey - s.b));
+        if (s.first && t < s.a && (w < 0.999 || t >= s.a - rampIn)) {
+          const blend = w < 0.999 ? 1 : smooth(clamp(1 - (s.a - t) / rampIn, 0, 1));
+          want = add(want, mul(s.first.delta, blend));
+          if (w < 0.999 && !overs.has(c))
+            want = add(want, mul(norm(add(s.first.n, mul(Y, 0.5))), 0.35 * c.len * (1 - w)));
+          guard = { s, n: s.first.n };
+          break;
+        }
+        if (s.last && t > s.b && (w < 0.999 || t <= s.b + rampOut)) {
+          const blend = w < 0.999 ? 1 : smooth(clamp(1 - (t - s.b) / rampOut, 0, 1));
+          want = add(want, mul(s.last.delta, blend));
+          if (w < 0.999 && !overs.has(c))
+            want = add(want, mul(norm(add(s.last.n, mul(Y, 0.5))), 0.35 * c.len * (1 - w)));
+          guard = { s, n: s.last.n };
+          break;
+        }
+      }
+      const f = frames[i],
+        W0 = [...f.W],
+        p0 = [...f.p];
+      reachFor(f, i, c, want, w, guard?.s.thing ?? null);
+      if (guard && w > 0.05) {
+        const { s, n } = guard,
+          T = s.thing,
+          gap = () =>
+            Math.min(
+              surfaceGap(
+                T,
+                s.cap.map(v => toRest(T, f, skinned(B, f, v))),
+              ),
+              surfaceGap(
+                T,
+                s.skin.map(v => toRest(T, f, skinned(B, f, v))),
+              ),
+            );
+        let d = gap(),
+          goal = want;
+        for (let k = 0; k < 5 && d < 0.0008 && d > -6 * s.rLink; k++) {
+          const tipRest = toRest(T, f, tipOf(f, c)),
+            localN = surfaceAt(T, tipRest, n).n,
+            nWorld = norm(sub(toFrame(T, f, add(tipRest, localN)), tipOf(f, c))),
+            next = add(goal, mul(nWorld, (0.0014 - d) / Math.max(0.25, w)));
+          W0.forEach((q, idx) => (f.W[idx] = q));
+          p0.forEach((q, idx) => (f.p[idx] = q));
+          f.ends.pop();
+          reachFor(f, i, c, next, w, T);
+          const after = gap();
+          if (after <= d) {
+            W0.forEach((q, idx) => (f.W[idx] = q));
+            p0.forEach((q, idx) => (f.p[idx] = q));
+            f.ends.pop();
+            reachFor(f, i, c, goal, w, T);
+            break;
+          }
+          goal = next;
+          d = after;
+        }
+      }
+    }
   }
   // Was auf den Boden trifft, legt sich darauf, statt darin zu verschwinden
   if (laid) {
