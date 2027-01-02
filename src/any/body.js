@@ -541,7 +541,9 @@ function chains(B, own = new Map()) {
         ? role(c) === 'leg'
         : B.lo[1] < 0.04 * B.size &&
           c.low < B.lo[1] + 0.025 * B.size &&
-          c.low < J[c.joints[0]].rest[1] - 0.2 * c.len &&
+          // Ein Bein geht nach unten. Ein gefaltetes wie das hintere eines Frosches ist viel länger als der Weg zum Boden
+          J[c.joints[0]].rest[1] - c.low >
+            Math.min(0.2 * c.len, c.joints.length > 2 ? 0.5 * dist(J[c.joints[0]].rest, c.foot) : Infinity) &&
           // Ein Schwanz, der den Boden berührt, ist kein Bein
           (Math.abs(B.off(c.tip)) > tol || norm(sub(c.tip, J[c.joints[0]].rest))[1] < -0.8),
     ),

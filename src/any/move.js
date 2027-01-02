@@ -466,7 +466,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   let belt = null;
   // Ohne Tempo und ohne Weg in einer Schleife geht sie in dem Tempo, das ihren Beinen liegt
   const own = loop && !moves.length && clip.go && /^(walk|trot|hop|slither|swim)$/.test(style),
-    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +((2.4 * size) / walkTime(3 * size)).toPrecision(2) : 0;
+    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +((2.1 * size) / walkTime(3 * size)).toPrecision(2) : 0;
   const laid = B.lies && !tread;
   if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
   if (tread && moves.length) fail(clip.go.ln, '`speed` keeps it in place: leave out `at` and `face`');
@@ -643,9 +643,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     return gap.length ? Math.min(...gap) / 100 : Infinity;
   }
   // So viel von einem Bein schwingt: Ein sehr langer Fuß, der flach aufliegt, macht den Schritt nicht länger
-  function swings(L) {
-    const sole = soleOf(L);
-    return L[0].len - (sole > 0.4 * L[0].len ? sole : 0);
+  function swings([c]) {
+    const sole = soleOf([c]);
+    return sole > 0.4 * c.len ? Math.max(0.3 * c.len, c.len - sole) : c.len;
   }
   // Wie weit ein Schritt zur Seite sein darf: Kurze Beine, die schon schräg nach außen stehen, reichen da nicht weit
   function asideStep() {
@@ -2711,10 +2711,25 @@ function legShape(B, c, F, X) {
   if (c.kind === 'tentacle') return { soft: true, thick: Math.max(0, c.tip[1] - B.floor) };
   const { J } = B,
     n = c.joints.length,
-    last = J[c.joints.at(-1)].rest,
+    // Das Fußgelenk: meist das letzte. Hat der Fuß eigene Zehenknochen, ist es das erste der Gelenke, die dicht über dem Boden liegen
+    ankle = (() => {
+      const low = k => J[c.joints[k]].rest[1] - B.floor,
+        lies = k => {
+          const a = J[c.joints[k]].rest;
+          return Math.hypot(c.foot[0] - a[0], c.foot[2] - a[2]) > low(k);
+        };
+      let k = n - 1;
+      while (k > 2 && low(k - 1) < 0.16 * low(0) && lies(k - 1)) k--;
+      return k;
+    })(),
+    last = J[c.joints[ankle]].rest,
     // Hat es einen kurzen Fuß am Ende, bleibt der flach. Sonst reicht der letzte Knochen bis zum Boden
-    paw = n >= 3 && last[1] - B.floor < 0.32 * c.len && dist(last, c.foot) < 0.4 * c.len,
-    P = [...c.joints.map(j => J[j].rest), ...(paw ? [] : [c.foot])],
+    // Auch ohne Knie, wenn der letzte Knochen lang am Boden liegt
+    paw =
+      (n >= 3 || (n === 2 && Math.hypot(c.foot[0] - last[0], c.foot[2] - last[2]) > 2 * (last[1] - B.floor))) &&
+      last[1] - B.floor < 0.32 * c.len &&
+      dist(last, c.foot) < 0.4 * c.len,
+    P = paw ? c.joints.slice(0, ankle + 1).map(j => J[j].rest) : [...c.joints.map(j => J[j].rest), c.foot],
     m = P.length - 1,
     bone = P.slice(1).map((v, k) => sub(v, P[k])),
     L = bone.map(len),
@@ -2745,10 +2760,13 @@ function legShape(B, c, F, X) {
   // Wie weit der Fuß über sein Gelenk hinausragt
   const toe = Math.max(
     dist(last, c.foot),
-    ...J[c.joints.at(-1)].skin.map(([m, i]) => {
-      const p = B.meshes[m].pos[i];
-      return Math.hypot(p[0] - last[0], p[2] - last[2]);
-    }),
+    ...c.joints
+      .slice(paw ? ankle : -1)
+      .flatMap(j => J[j].skin)
+      .map(([m, i]) => {
+        const p = B.meshes[m].pos[i];
+        return Math.hypot(p[0] - last[0], p[2] - last[2]);
+      }),
   );
   const shape = th => {
       const R = [QI];
@@ -2810,7 +2828,7 @@ function legShape(B, c, F, X) {
       c.joints.forEach((j, k) => {
         const par = J[j].parent;
         let W = k < m ? qmul(f.W[b], qmul(turn, S.R[k])) : null;
-        if (paw && k === n - 1) {
+        if (paw && k >= ankle) {
           const hangs = clamp(x.miss / (0.12 * most), 0, 1),
             // Im Schwung zeigen die Zehen erst nach unten, dann nach vorn
             // Hebt er sich nur wenig, neigt er sich auch nur wenig, sonst schleift die Spitze
