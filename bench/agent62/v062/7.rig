@@ -1,0 +1,20 @@
+creature from model.glb
+clip Glide auto
+nature body fluid
+poses
+0 at=0,0 face=0 body=0,10,0,0,0,0 head=0,0 tail=0,4
+0.75 at=0,38 face=0 body=0,14,0,0,0,0 head=0,-2 tail=0,-5
+1.5 at=4,76 face=10 body=0,6,0,0,8,-10 head=6,-5 tail=-6,5
+2.25 at=15,112 face=24 body=0,-8,0,0,15,-20 head=10,-8 tail=-12,-5
+3.0 at=34,145 face=38 body=0,-24,0,0,16,-22 head=12,-7 tail=-14,6
+3.75 at=60,173 face=50 body=0,-32,0,0,5,-16 head=8,2 tail=-11,-5
+4.5 at=91,195 face=58 body=0,-26,0,0,-10,-9 head=4,7 tail=-6,5
+5.25 at=124,213 face=63 body=0,-14,0,0,-12,-4 head=2,6 tail=-3,-4
+6.0 at=158,228 face=65 body=0,-8,0,0,-4,-2 head=0,3 tail=0,3
+expect motion forward body 180
+expect motion fall body 35
+expect motion excursion wing.l 25
+expect motion excursion wing.r 25
+expect body.x 1.2..2.0 end
+expect body.y 0.60..0.78 3.5-4.1
+expect body.y 0.84..1.02 end

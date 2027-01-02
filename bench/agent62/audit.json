@@ -1,0 +1,382 @@
+{
+  "v062": {
+    "totals": {
+      "cliCalls": 65,
+      "writes": 26,
+      "revisions": 18,
+      "seconds": 1760,
+      "total_tokens": 5026718,
+      "cache_read_tokens": 4221048,
+      "uncached_tokens": 805670
+    },
+    "tasks": {
+      "1": {
+        "verdict": "REVIEW",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {
+          "Trommel": {
+            "maxPenMm": 0.1,
+            "maxPenT": 3.45,
+            "minGapMm": 0
+          }
+        },
+        "convId": "e8582149-d739-467d-b88e-0427a6f589d2",
+        "seconds": 248,
+        "cliCalls": 8,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 79063,
+        "cache_read_tokens": 673242,
+        "output_tokens": 35019,
+        "total_tokens": 787324,
+        "uncached_tokens": 114082
+      },
+      "2": {
+        "verdict": "FIX",
+        "issues": 2,
+        "open": 0,
+        "minFloorMm": -17.1,
+        "props": {
+          "Kuppel": {
+            "maxPenMm": 83.8,
+            "maxPenT": 0.95,
+            "minGapMm": 0
+          }
+        },
+        "convId": "fab10f72-485b-4ad0-83fd-bdc654ba326a",
+        "seconds": 268,
+        "cliCalls": 6,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 73503,
+        "cache_read_tokens": 414903,
+        "output_tokens": 38049,
+        "total_tokens": 526455,
+        "uncached_tokens": 111552
+      },
+      "3": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {
+          "Kugel": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 1
+          },
+          "Balken": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 84.6
+          }
+        },
+        "convId": "66154b79-8cee-46b3-a0a3-917a7812eb8c",
+        "seconds": 83,
+        "cliCalls": 5,
+        "writes": 2,
+        "revisions": 1,
+        "input_tokens": 47951,
+        "cache_read_tokens": 236629,
+        "output_tokens": 8022,
+        "total_tokens": 292602,
+        "uncached_tokens": 55973
+      },
+      "4": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -6.1,
+        "props": {
+          "Platte": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 0.7
+          }
+        },
+        "convId": "01cfc7cd-87c2-4098-9031-cb4fdb7dce5b",
+        "seconds": 265,
+        "cliCalls": 9,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 79833,
+        "cache_read_tokens": 646839,
+        "output_tokens": 32832,
+        "total_tokens": 759504,
+        "uncached_tokens": 112665
+      },
+      "5": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -0.3,
+        "props": {
+          "Quader": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 0.4
+          }
+        },
+        "convId": "81b8b416-feed-4836-84d9-775df4bd19aa",
+        "seconds": 167,
+        "cliCalls": 9,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 64930,
+        "cache_read_tokens": 495180,
+        "output_tokens": 19425,
+        "total_tokens": 579535,
+        "uncached_tokens": 84355
+      },
+      "6": {
+        "verdict": "REVIEW",
+        "issues": 0,
+        "open": 7,
+        "minFloorMm": 0,
+        "props": {},
+        "convId": "8ad3a844-822f-4a4c-ba97-76558acfef12",
+        "seconds": 227,
+        "cliCalls": 13,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 83068,
+        "cache_read_tokens": 649449,
+        "output_tokens": 26543,
+        "total_tokens": 759060,
+        "uncached_tokens": 109611
+      },
+      "7": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -12.5,
+        "props": {},
+        "convId": "d6e031bc-c163-425f-bf9f-88ef530f8af8",
+        "seconds": 202,
+        "cliCalls": 8,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 73525,
+        "cache_read_tokens": 574997,
+        "output_tokens": 23097,
+        "total_tokens": 671619,
+        "uncached_tokens": 96622
+      },
+      "8": {
+        "verdict": "FIX",
+        "issues": 1,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {
+          "Kapsel": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 0.8
+          }
+        },
+        "convId": "a8fefe25-cadd-4326-9922-a4331e6d1eaf",
+        "seconds": 300,
+        "cliCalls": 7,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 80985,
+        "cache_read_tokens": 529809,
+        "output_tokens": 39825,
+        "total_tokens": 650619,
+        "uncached_tokens": 120810
+      }
+    }
+  },
+  "vnew": {
+    "totals": {
+      "cliCalls": 87,
+      "writes": 31,
+      "revisions": 23,
+      "seconds": 2373,
+      "total_tokens": 7439127,
+      "cache_read_tokens": 6446109,
+      "uncached_tokens": 993018
+    },
+    "tasks": {
+      "1": {
+        "verdict": "REVIEW",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {
+          "Trommel": {
+            "maxPenMm": 6.4,
+            "maxPenT": 3.23,
+            "minGapMm": 0
+          }
+        },
+        "convId": "e7bc7791-fb42-4741-bda6-55af224ff64d",
+        "seconds": 290,
+        "cliCalls": 7,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 80640,
+        "cache_read_tokens": 518356,
+        "output_tokens": 41474,
+        "total_tokens": 640470,
+        "uncached_tokens": 122114
+      },
+      "2": {
+        "verdict": "REVIEW",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -0.5,
+        "props": {
+          "Kuppel": {
+            "maxPenMm": 11.2,
+            "maxPenT": 7.5,
+            "minGapMm": 0
+          }
+        },
+        "convId": "53e1ff9e-69cc-4480-b7c5-baac9053ef63",
+        "seconds": 528,
+        "cliCalls": 15,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 126571,
+        "cache_read_tokens": 1354798,
+        "output_tokens": 55967,
+        "total_tokens": 1537336,
+        "uncached_tokens": 182538
+      },
+      "3": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {
+          "Kugel": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 1.1
+          },
+          "Balken": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 84.7
+          }
+        },
+        "convId": "e5f34aa0-d986-4216-8b8c-4cd92e2c0d9f",
+        "seconds": 123,
+        "cliCalls": 8,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 60430,
+        "cache_read_tokens": 369553,
+        "output_tokens": 11808,
+        "total_tokens": 441791,
+        "uncached_tokens": 72238
+      },
+      "4": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -4.7,
+        "props": {
+          "Platte": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 0.9
+          }
+        },
+        "convId": "03fb4ff7-125d-4fe2-b7e1-17a2e7b61b00",
+        "seconds": 421,
+        "cliCalls": 10,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 109993,
+        "cache_read_tokens": 929751,
+        "output_tokens": 59688,
+        "total_tokens": 1099432,
+        "uncached_tokens": 169681
+      },
+      "5": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -0.4,
+        "props": {
+          "Quader": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 0.8
+          }
+        },
+        "convId": "a19566c1-520a-4b6a-910e-70b33bc1faf3",
+        "seconds": 166,
+        "cliCalls": 9,
+        "writes": 3,
+        "revisions": 2,
+        "input_tokens": 66259,
+        "cache_read_tokens": 505048,
+        "output_tokens": 20902,
+        "total_tokens": 592209,
+        "uncached_tokens": 87161
+      },
+      "6": {
+        "verdict": "FIX",
+        "issues": 2,
+        "open": 0,
+        "minFloorMm": 0,
+        "props": {},
+        "convId": "d03eadc3-fbb5-4011-b7ec-682d3f59e4d5",
+        "seconds": 429,
+        "cliCalls": 19,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 123267,
+        "cache_read_tokens": 1535292,
+        "output_tokens": 55465,
+        "total_tokens": 1714024,
+        "uncached_tokens": 178732
+      },
+      "7": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -157.2,
+        "props": {},
+        "convId": "7578b0d8-3a29-4367-af71-ca6c0eb3be84",
+        "seconds": 205,
+        "cliCalls": 10,
+        "writes": 4,
+        "revisions": 3,
+        "input_tokens": 57322,
+        "cache_read_tokens": 621574,
+        "output_tokens": 23587,
+        "total_tokens": 702483,
+        "uncached_tokens": 80909
+      },
+      "8": {
+        "verdict": "READY",
+        "issues": 0,
+        "open": 0,
+        "minFloorMm": -0.1,
+        "props": {
+          "Kapsel": {
+            "maxPenMm": 0,
+            "maxPenT": 0,
+            "minGapMm": 1.7
+          }
+        },
+        "convId": "ca017a74-5421-466f-bea7-0b5bd486d320",
+        "seconds": 211,
+        "cliCalls": 9,
+        "writes": 5,
+        "revisions": 4,
+        "input_tokens": 74563,
+        "cache_read_tokens": 611737,
+        "output_tokens": 25082,
+        "total_tokens": 711382,
+        "uncached_tokens": 99645
+      }
+    }
+  }
+}

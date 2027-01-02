@@ -1,0 +1,24 @@
+creature from model.glb
+clip Motion auto
+poses
+0 rest
+0.5 spine.to=34,44,48
+0.9 spine.to=28,28,48
+1.1 spine.to=26.5,24,48
+1.2 hold
+1.4 spine.to=25.3,30.8,48
+1.6 spine.to=22.4,37,48
+1.8 spine.to=18,42,48
+2.0 spine.to=12.5,45.6,48
+2.2 spine.to=6.3,47.6,48
+2.4 spine.to=0,48.3,48
+2.6 spine.to=-6.3,47.6,48
+2.8 spine.to=-12.5,45.6,48
+3.0 spine.to=-18,42,48
+3.2 spine.to=-22.4,37,48
+3.4 spine.to=-25.3,30.8,48
+3.6 spine.to=-26.5,24,48
+4.0 hold
+expect spine.tip touches Trommel 1.1-4.0
+expect motion touch spine.tip Trommel
+expect figure still last .3

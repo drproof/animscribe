@@ -1,0 +1,25 @@
+creature from model.glb
+kind head tentacle
+nature body fluid calm
+clip Motion auto
+poses
+0 rest
+1.2 tentacle.to=16,76,68
+2.2 tentacle.to=28,38,22
+3.0 tentacle.to=26,13,24
+3.5 tentacle.to=19.7,13.9,29.9
+3.95 tentacle.to=16.5,23.3,34.4
+4.4 tentacle.to=11.9,30.7,41.1
+4.85 tentacle.to=6.2,35.4,49.1
+5.3 tentacle.to=0,37,58
+5.75 tentacle.to=-6.2,35.4,66.9
+6.2 tentacle.to=-11.9,30.7,74.9
+6.65 tentacle.to=-16.5,23.3,81.6
+7.1 tentacle.to=-19.7,13.9,86.1
+7.6 hold
+8.0 hold
+expect legs planted
+expect tentacle.tip touches Kuppel 3.5-8.0
+expect body clear Kuppel 1cm
+expect tentacle clear floor
+expect figure still last .3

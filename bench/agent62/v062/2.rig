@@ -1,0 +1,20 @@
+creature from model.glb
+clip StrokeDome auto
+poses
+0 rest
+0.45 head=85,95 head.to=20,62,10
+0.8 head=85,95 head.to=14,24,14
+1.05 head=85,95 head.to=0,11.2,23.5
+1.2 hold
+1.55 head=80,95 head.to=0,21.3,28.7
+1.9 head=75,90 head.to=0,29.3,36.7
+2.25 head=70,90 head.to=0,34.5,46.8
+2.6 head=65,90 head.to=0,36.3,58.0
+2.95 head=60,90 head.to=0,34.5,69.2
+3.3 head=55,90 head.to=0,29.3,79.3
+3.65 head=50,85 head.to=0,21.3,87.3
+4.0 head=45,85 head.to=0,11.2,92.5
+4.4 hold
+expect legs planted
+expect head.tip touches Kuppel 1.1-4.4
+expect figure still last .3

@@ -1,0 +1,36 @@
+creature from model.glb
+kind arm1.l tentacle
+kind arm2.l tentacle
+kind head tentacle
+kind arm2.r tentacle
+kind arm1.r tentacle
+kind arm3.r tentacle
+clip Wave auto
+poses
+0 rest
+0.4 arm1.l.tip=0,0,10 arm2.l.tip=0,0,0 head.tip=0,0,0 arm2.r.tip=0,0,0 arm1.r.tip=0,0,0 arm3.r.tip=0,0,0
+0.8 arm1.l.tip=0,-3,24 arm2.l.tip=0,0,10 head.tip=0,0,0 arm2.r.tip=0,0,0 arm1.r.tip=0,0,0 arm3.r.tip=0,0,0
+1.2 arm1.l.tip=0,-9,34 arm2.l.tip=0,-3,24 head.tip=0,0,10 arm2.r.tip=0,0,0 arm1.r.tip=0,0,0 arm3.r.tip=0,0,0
+1.6 arm1.l.tip=0,-2,22 arm2.l.tip=0,-9,34 head.tip=0,-3,24 arm2.r.tip=0,0,10 arm1.r.tip=0,0,0 arm3.r.tip=0,0,0
+2 arm1.l.tip=0,0,0 arm2.l.tip=0,-2,22 head.tip=0,-9,34 arm2.r.tip=0,-3,24 arm1.r.tip=0,0,10 arm3.r.tip=0,0,0
+2.4 arm1.l.tip=0,-2,-22 arm2.l.tip=0,0,0 head.tip=0,-2,22 arm2.r.tip=0,-9,34 arm1.r.tip=0,-3,24 arm3.r.tip=0,0,10
+2.8 arm1.l.tip=0,-9,-34 arm2.l.tip=0,-2,-22 head.tip=0,0,0 arm2.r.tip=0,-2,22 arm1.r.tip=0,-9,34 arm3.r.tip=0,-3,24
+3.2 arm1.l.tip=0,-3,-24 arm2.l.tip=0,-9,-34 head.tip=0,-2,-22 arm2.r.tip=0,0,0 arm1.r.tip=0,-2,22 arm3.r.tip=0,-9,34
+3.6 arm1.l.tip=0,0,-10 arm2.l.tip=0,-3,-24 head.tip=0,-9,-34 arm2.r.tip=0,-2,-22 arm1.r.tip=0,0,0 arm3.r.tip=0,-2,22
+4 arm1.l.tip=0,0,0 arm2.l.tip=0,0,-10 head.tip=0,-3,-24 arm2.r.tip=0,-9,-34 arm1.r.tip=0,-2,-22 arm3.r.tip=0,0,0
+4.4 arm1.l.tip=0,0,0 arm2.l.tip=0,0,0 head.tip=0,0,-10 arm2.r.tip=0,-3,-24 arm1.r.tip=0,-9,-34 arm3.r.tip=0,-2,-22
+4.8 arm1.l.tip=0,0,0 arm2.l.tip=0,0,0 head.tip=0,0,0 arm2.r.tip=0,0,-10 arm1.r.tip=0,-3,-24 arm3.r.tip=0,-9,-34
+5.2 arm1.l.tip=0,0,0 arm2.l.tip=0,0,0 head.tip=0,0,0 arm2.r.tip=0,0,0 arm1.r.tip=0,0,-10 arm3.r.tip=0,-3,-24
+5.6 arm1.l.tip=0,0,0 arm2.l.tip=0,0,0 head.tip=0,0,0 arm2.r.tip=0,0,0 arm1.r.tip=0,0,0 arm3.r.tip=0,0,-10
+6.0 rest
+6.8 hold
+expect motion wave arm1.l arm2.l head arm2.r arm1.r arm3.r
+expect motion excursion arm1.l 25
+expect motion excursion arm2.l 25
+expect motion excursion head 25
+expect motion excursion arm2.r 25
+expect motion excursion arm1.r 25
+expect motion excursion arm3.r 25
+expect motion return arm1.l 5
+expect motion return arm3.r 5
+expect figure still last .3
