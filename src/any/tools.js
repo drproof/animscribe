@@ -1,4 +1,5 @@
 import { globalPlan } from './global.js';
+import {alternatives} from './alternatives.js';
 // Die Befehle für beliebige Körper: pose, check, fix, path, tell, sheet, export
 import { brief } from '../prove.js';
 import { applyEdits } from '../cure.js';
@@ -35,7 +36,23 @@ export function openBody(src, read, names = []) {
 export function solveClip(B, spec, c) {
   const S = planClip(B, spec, c);
   // Messbare Ziele gelten für die Datei, die man bekommt: Was erst nach dem Runden beim Export schiefgeht, steht gleich im Bericht
-  if (!c.expect.some(e => e.a[0] === 'motion') || reportOf(B, S).problems.length) return S;
+  if (!c.expect.some(e => e.a[0] === 'motion')) return S;
+  const before=reportOf(B,S);
+  if(before.problems.length){
+    if(before.open)return S;
+    for(const {rows,label} of alternatives(B,c,before.problems)){
+      const alt=planClip(B,spec,{...c,rows}),r=reportOf(B,alt);
+      if(r.problems.length||r.open||r.info.some(x=>/^(TIP BALANCE|HEAVY|MOTION )/.test(x)))continue;
+      const saved=openBody(writeClips(B,[alt],true));
+      const other=saved.clips.find(q=>q.name===alt.name);
+      if(!other||other.clip?.expect?.length!==c.expect.length)continue;
+      const check=checkBody(saved.B,other);
+      if(check.problems.length||check.open||check.info.some(x=>/^(TIP BALANCE|HEAVY|MOTION )/.test(x)))continue;
+      alt.adjustment='AUTO '+label+'\n  Before: '+before.problems.join('\n  Before: ')+'\n';
+      return alt;
+    }
+    return S;
+  }
   const saved = openBody(writeClips(B, [S], true)),
     late = checkBody(
       saved.B,
