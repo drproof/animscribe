@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from './creatures.js';
-import { checkBody, openBody, pathBody } from '../src/any/tools.js';
+import { checkBody, loadBody, openBody, pathBody } from '../src/any/tools.js';
 import { add, sub, dist, qrot } from '../src/math.js';
 
 const balls = [
@@ -123,4 +123,44 @@ test('a tail that stands at an angle is as thick as it is across: its tip comes 
     q.text,
     /REACH tail stays 1\d(\.\d)?cm short of its place at [\d.]+ -> the floor is in the way: the tip of tail cannot go below y=[\d.]+ here/,
   );
+});
+
+// Zwei Beine, zwei hängende Arme, ein Rücken aus zwei Teilen
+const upright = () =>
+  C.body([
+    ['Hips', null, [0, 0.9, 0], 0.11, [0, 1.05, 0], 0.11],
+    ['Chest', 'Hips', [0, 1.05, 0], 0.11, [0, 1.4, 0], 0.12],
+    ['Head', 'Chest', [0, 1.48, 0], 0.08, [0, 1.7, 0.03], 0.08],
+    ...[-1, 1].flatMap(s => {
+      const n = s < 0 ? 'R' : 'L';
+      return [
+        ['Arm' + n, 'Chest', [0.2 * s, 1.38, 0], 0.04, [0.28 * s, 1.1, 0], 0.035],
+        ['Fore' + n, 'Arm' + n, [0.28 * s, 1.1, 0], 0.035, [0.3 * s, 0.8, 0.03], 0.03],
+        ['Thigh' + n, 'Hips', [0.1 * s, 0.88, 0], 0.06, [0.11 * s, 0.47, 0.03], 0.05],
+        ['Shin' + n, 'Thigh' + n, [0.11 * s, 0.47, 0.03], 0.05, [0.12 * s, 0.03, 0], 0.035],
+      ];
+    }),
+  ]);
+
+test('a hand or a mouth that is too far from its place takes the body along: it bends, the feet stay', () => {
+  // Der Kopf frisst vom Boden, die Hand hebt etwas neben dem Fuß auf
+  for (const [glb, name, text] of [
+    [C.griffin(), 'head', B => `head.to=0,0,${Math.round(100 * B.chains.head.tip[2])}`],
+    [C.tripod(), 'head', B => `head.to=0,0,${Math.round(100 * B.chains.head.tip[2])}`],
+    [upright(), 'arm.r', () => 'arm.r.to=-25,0,25'],
+  ]) {
+    const B0 = loadBody(glb);
+    const src = `creature from x.glb\nclip A auto\nposes\n0 rest\n1 ${text(B0)}\n1.8 hold\n2.6 rest\n`,
+      { B, clips } = openBody(src, () => glb),
+      [S] = clips,
+      r = checkBody(B, S),
+      f = S.frames[Math.round(1.4 / (S.times[1] - S.times[0]))];
+    assert.deepEqual(
+      r.problems.filter(p => /^(REACH|FLOOR|SLIDE|FLOATS|JUMP)/.test(p)),
+      [],
+      name,
+    );
+    assert.match(r.text, /the body goes along so that/);
+    assert.ok(f.p[B.body][1] < B.J[B.body].rest[1]);
+  }
 });

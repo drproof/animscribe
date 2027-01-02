@@ -22,6 +22,7 @@ import {
 } from '../math.js';
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
+import { bring } from './bring.js';
 import { reachTo } from './reach.js';
 import { inside, nearest, placeOn, topGap, spreadTop, stuck } from './things.js';
 import { capOf, skinned } from './skin.js';
@@ -2963,8 +2964,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   function spot(v) {
     return B.point(v.map(q => q / 100));
   }
-  for (const c of all) {
-    if (c.ground) continue;
+  const reachAll = () => all.forEach(reachOut);
+  const reachOut = c => {
+    if (c.ground) return;
     const tip = chan[c.name + '.tip'],
       to = chan[c.name + '.to'],
       bump = (f, i) => {
@@ -2972,7 +2974,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           by = add(add(mul(X, (v[0] ?? 0) / 100), mul(Y, (v[1] ?? 0) / 100)), mul(F, (v[2] ?? 0) / 100));
         if (len(by) > 1e-6) reachFor(f, i, c, add(tipOf(f, c), qrot(f.G.q, by)), 1);
       };
-    if (!tip && !to) continue;
+    if (!tip && !to) return;
     // Hängen Beine an der Kette, die greift, bleiben ihre Füße trotzdem stehen
     const carried = new Set(B.legs.filter(l => c.joints.includes(l.base) && !reach.get(l).soft)),
       keep = () => {
@@ -2986,12 +2988,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       },
       start = carried.size ? snapshot() : null;
     go();
-    if (!start) continue;
+    if (!start) return;
     // Hebt der Weg dorthin die Schultern höher, als die Beine reichen, geht der Körper so weit hinunter, statt die Füße abzuheben
     const lack = frames.map(f =>
       Math.max(0, ...(f.feet ?? []).filter(x => x.on && !x.own && carried.has(x.c)).map(x => x.miss ?? 0)),
     );
-    if (Math.max(...lack) < 0.003 * size) continue;
+    if (Math.max(...lack) < 0.003 * size) return;
     const half = Math.round(0.12 * FPS),
       sag = evened(widen(lack, half, loop), half, loop).map(v => Math.min(1.1 * v, 0.2 * B.tall));
     start();
@@ -3004,6 +3006,202 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       for (const x of f.feet ?? []) if (x.goal && !reach.get(x.c).soft) stand(f, x);
     });
     go();
+  };
+  // Reicht eine Hand oder ein Maul nicht bis ans Ziel, geht der Körper mit, und alle greifen noch einmal
+  const pulls =
+      B.legs.length && B.lies && !/^(fly|swim)$/.test(style)
+        ? all.filter(c => !c.ground && chan[c.name + '.to'] && /^(arm|head|tentacle|wing)$/.test(c.kind))
+        : [],
+    plain = pulls.length ? snapshot() : null,
+    lows = frames.map(f => f.low);
+  reachAll();
+  const brought = plain ? goAlong() : null;
+  function goAlong() {
+    const ends = frames.map(f => (f.ends ?? []).filter(x => pulls.includes(x.c))),
+      most = c => Math.max(0, ...ends.flat().map(x => (x.c === c && x.w > 0.9 ? x.miss : 0))),
+      hull = hullOf(B);
+    let use = pulls.filter(c => ends.flat().some(x => x.c === c));
+    if (!use.some(c => most(c) > 0.012 * size)) return null;
+    const aims = ends.map(L => L.map(x => ({ ...x })));
+    plain();
+    // Auf zwei Beinen beugt sich auch der Rücken: Die Gelenke zwischen Becken und Schulter teilen sich die halbe Neigung
+    const way = j => {
+        const L = [];
+        for (; j >= 0 && j !== B.body; j = J[j].parent) L.unshift(j);
+        return L;
+      },
+      bends =
+        B.legs.length === 2 && B.legs.every(c => !way(J[c.joints[0]].parent).length)
+          ? use.map(c => way(J[c.joints[0]].parent)).reduce((a, L) => (L.length > a.length ? L : a), [])
+          : [],
+      part = [0, ...bends].map((_, k) => (bends.length ? 0.5 + (0.5 * k) / bends.length : 1)),
+      behind = j => way(j).filter(k => bends.includes(k)),
+      // Die Stücke vom Becken bis zu einem Punkt, der an Gelenk j hängt
+      pieces = (f, j, p) => {
+        const P = [f.p[B.body], ...behind(j).map(k => f.p[k]), p];
+        return P.slice(1).map((q, k) => sub(q, P[k]));
+      };
+    const long = c =>
+        c.joints.reduce(
+          (a, j, k) => a + dist(J[j].rest, k + 1 < c.joints.length ? J[c.joints[k + 1]].rest : c.tip),
+          0,
+        ),
+      solveAt = i => {
+        const f = frames[i],
+          L = aims[i].filter(x => use.includes(x.c) && x.w > 0.02);
+        if (!L.length || f.off || f.tipped) return null;
+        const feet = (f.feet ?? [])
+            .filter(x => x.goal && !(x.own > 0.3) && !reach.get(x.c).soft)
+            .map(x => {
+              const R = reach.get(x.c);
+              return {
+                hip: pieces(f, J[x.c.joints[0]].parent, f.p[x.c.joints[0]]),
+                goal: R.goal(x.goal, x.q),
+                most: (R.stiff ? 1 : 0.975) * R.most,
+                least: R.stiff ? R.most : Math.max(R.least, 0.3 * R.most, higher.get(x.c)?.[i] ?? 0),
+              };
+            }),
+          goals = feet.map(x => x.goal),
+          mid = goals.length ? mul(goals.reduce(add, [0, 0, 0]), 1 / goals.length) : f.p[B.body],
+          wide = Math.max(0, ...goals.map(p => Math.hypot(p[0] - mid[0], p[2] - mid[2])));
+        return {
+          L,
+          ...bring(
+            f.p[B.body],
+            L.map(x => ({
+              from: pieces(f, J[x.c.joints[0]].parent, f.p[x.c.joints[0]]),
+              goal: [x.goal[0], Math.max(x.goal[1], x.low ?? -Infinity), x.goal[2]],
+              long: 0.96 * long(x.c),
+            })),
+            feet,
+            hull.map(([j, v]) => pieces(f, j, add(f.p[j], qrot(f.W[j], v)))),
+            {
+              floor: B.floor,
+              room: B.legs.length > 2 ? 0.5 * wide : 0.05 * size,
+              size,
+              part,
+              most: bends.length ? 95 : 72,
+            },
+          ),
+        };
+      };
+    const higher = new Map(),
+      angle = (f, j) => {
+        const q = qmul(qinv(f.W[J[j].parent]), f.W[j]);
+        return (2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))) / D;
+      },
+      loose = all
+        .filter(
+          c =>
+            !c.ground &&
+            !c.sub &&
+            /^(arm|head|tail|wing|tentacle)$/.test(c.kind) &&
+            !['', '.to', '.tip'].some(k => chan[c.name + k]) &&
+            J[c.joints[0]].parent >= 0,
+        )
+        .map(c => [
+          c.joints[0],
+          -{ arm: 0.75, tentacle: 0.75, tail: 0.5, head: 0.35, wing: 0.2 }[c.kind] *
+            part[behind(J[c.joints[0]].parent).length],
+        ]);
+    let S = frames.map((_, i) => solveAt(i));
+    // Was auch so nicht zu erreichen ist, dafür verbiegt er sich nicht: Dann sagt `check`, wohin er gehen soll
+    const lost = new Set(
+      S.flatMap(s => (s ? s.L.filter((x, k) => x.w > 0.9 && s.left[k] > 0.02 * size).map(x => x.c) : [])),
+    );
+    if (lost.size) {
+      use = use.filter(c => !lost.has(c));
+      S = use.some(
+        c => Math.max(0, ...aims.flat().map(x => (x.c === c && x.w > 0.9 ? x.miss : 0))) > 0.012 * size,
+      )
+        ? frames.map((_, i) => solveAt(i))
+        : [];
+    }
+    let peak = null;
+    for (let round = 0; round < 5 && S.some(Boolean); round++) {
+      peak = null;
+      const half = Math.round(0.07 * FPS),
+        turnOf = q => {
+          const s = q[3] < 0 ? -1 : 1,
+            l = Math.hypot(q[0], q[1], q[2]);
+          return l < 1e-9
+            ? [0, 0, 0]
+            : mul([q[0], q[1], q[2]], (s * 2 * Math.atan2(l, Math.abs(q[3]))) / l / D);
+        },
+        rows6 = S.map(s => {
+          if (!s) return [0, 0, 0, 0, 0, 0];
+          const w = Math.max(...s.L.map(x => x.w));
+          return [...s.t, ...turnOf(s.q)].map(v => v * w);
+        }),
+        calm = [0, 1, 2, 3, 4, 5].map(k =>
+          evened(
+            rows6.map(r => r[k]),
+            half,
+            loop,
+          ),
+        );
+      frames.forEach((f, i) => {
+        const t = calm.slice(0, 3).map(L => L[i]),
+          v = calm.slice(3).map(L => L[i]),
+          a = len(v);
+        if (len(t) < 1e-6 && a < 1e-3) return;
+        const axis = mul(v, 1 / (a || 1)),
+          q = qaxis(axis, part[0] * a),
+          o = f.p[B.body];
+        f.p = f.p.map(p => add(add(o, t), qrot(q, sub(p, o))));
+        f.W = f.W.map(w => qmul(q, w));
+        // Arme, Schwanz und Kopf ohne eigene Zeile hängen dabei weiter, statt starr mitzukippen
+        for (const [j, much] of [...bends.map(j => [j, 0.5 / bends.length]), ...loose]) {
+          f.old = [...f.W];
+          f.W[j] = qmul(qaxis(axis, much * a), f.W[j]);
+          again(f, j);
+        }
+        for (const x of f.feet ?? [])
+          if (x.goal && !reach.get(x.c).soft) {
+            // Greift eine Hand außen am Fuß vorbei, bleibt das Knie auf dieser Seite innen
+            if (bends.length) {
+              const out = mul(qrot(f.G.q, X), x.c.side === 'l' ? 1 : -1),
+                past = S[i]?.L.some(
+                  w =>
+                    w.w > 0.02 && dot(sub(w.goal, x.goal), out) > -0.6 * Math.abs(dot(sub(x.c.foot, c0), X)),
+                );
+              x.splay =
+                (x.c.side === 'l' ? -1 : 1) * (past ? -12 : 30) * smooth(clamp(-t[1] / (0.4 * B.tall), 0, 1));
+            }
+            stand(f, x);
+          }
+        const big = len(t) + 0.005 * a * size;
+        if (!(peak?.big >= big))
+          peak = { big, t: times[i], down: -t[1], go: Math.hypot(t[0], t[2]), lean: a };
+      });
+      // Ein Knie, das dabei in den Boden käme, hält die Hüfte oben
+      let deep = 0;
+      frames.forEach((f, i) => {
+        for (const x of f.feet ?? []) {
+          const R = reach.get(x.c);
+          if (!x.goal || x.own > 0.3 || R.soft || R.stiff) continue;
+          // Und weiter als eine Hüfte sich beugen lässt, geht er auch nicht hinunter
+          const fold = Math.max(...x.c.joints.slice(0, 2).map(j => angle(f, j))) - 118,
+            by = Math.max(0, ...R.knees.map(([j, r]) => B.floor + r - f.p[j][1]), 0.3 * fold * D * R.most);
+          if (by < 0.002 * size) continue;
+          deep = Math.max(deep, by);
+          if (!higher.has(x.c))
+            higher.set(
+              x.c,
+              frames.map(() => 0),
+            );
+          higher.get(x.c)[i] = dist(f.p[x.c.joints[0]], R.goal(x.goal, x.q)) + 1.3 * by;
+        }
+      });
+      if (deep < 0.004 * size || round === 4) break;
+      plain();
+      S = frames.map((_, i) => solveAt(i));
+    }
+    frames.forEach((f, i) => (f.low = lows[i]));
+    rolls.clear();
+    steeps.clear();
+    reachAll();
+    return peak && { ...peak, who: use.map(c => c.name) };
   }
   // Alle Bilder, wie sie jetzt sind. Der Aufruf stellt sie wieder her
   function snapshot() {
@@ -3254,6 +3452,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       rows,
       late: short,
       // Wo er sich strecken sollte und die Beine nicht weiter reichen: wann, und wie viel fehlt
+      brought,
       held: frames.reduce(
         (a, f, i) => (f.tall && (f.low ?? 0) > (a?.by ?? 0.02 * size) ? { t: times[i], by: f.low } : a),
         null,
@@ -3553,7 +3752,9 @@ function legShape(B, c, F, X) {
           else hi = mid;
         }
       const S = shape((lo + hi) / 2),
-        turn = qfromto(sub(S.end, P[0]), t);
+        straight = qfromto(sub(S.end, P[0]), t),
+        // Im tiefen Hocken gehen die Knie nach außen, die Füße bleiben stehen
+        turn = x.splay ? qmul(qaxis(norm(t), x.splay), straight) : straight;
       x.miss = Math.max(0, far - 0.998 * most);
       x.hang = x.miss > 0.004 * B.size;
       c.joints.forEach((j, k) => {

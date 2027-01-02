@@ -176,6 +176,10 @@ export function checkBody(B, S) {
     info.push(
       `the legs fold no further: in row ${r2(held.r.t)} the trunk stays ${cm(held.by)} higher than written`,
     );
+  if (S.brought)
+    info.push(
+      `the body goes along so that ${S.brought.who.join(' and ')} ${S.brought.who.length > 1 ? 'get' : 'gets'} there: at ${r2(S.brought.t)} it leans ${Math.round(S.brought.lean)}° more, ${cm(S.brought.down)} lower and ${cm(S.brought.go)} over than your rows`,
+    );
   if (S.closed) info.push(`the loop goes back to its first row by itself, at ${r2(S.closed)}s`);
   if (S.move && feet.length)
     info.push(`in place, the ground passes at ${cm(S.move)}/s: move it in the game that fast`);
@@ -338,7 +342,15 @@ export function checkBody(B, S) {
     const c = home(j.i);
     if (!c || c.kind === 'bit') return;
     const first = c.joints[0] === j.i,
-      most = first ? 125 : /^(leg|arm|wing)$/.test(c.kind) ? 130 : c.joints.length >= 5 ? 65 : 85;
+      // Ein Arm, der in Ruhe hängt, darf bis über den Kopf
+      hangs = first && c.kind === 'arm' ? clamp(-c.along[1], 0, 1) : 0,
+      most = first
+        ? 125 + 45 * hangs
+        : /^(leg|arm|wing)$/.test(c.kind)
+          ? 130
+          : c.joints.length >= 5
+            ? 65
+            : 85;
     let top = 0,
       at = 0;
     S.frames.forEach((f, i) => {
@@ -431,7 +443,12 @@ export function checkBody(B, S) {
           Math.hypot(...[0, 2].map(k => f.p[x.c.joints[0]][k] - x.goal[k])) >
             1.4 * Math.hypot(...[0, 2].map(k => B.J[x.c.joints[0]].rest[k] - x.c.foot[k])) + 0.35 * x.c.len,
         );
-    for (const x of f.ends ?? []) if (x.w > 0.995) see(x.c, x.miss, 'its place', x.goal, x.low);
+    for (const x of f.ends ?? [])
+      if (x.w > 0.995) {
+        // Ein Ziel am Boden ist erreicht, wenn die Haut dort aufliegt: Die Mitte der Spitze bleibt um ihre Dicke darüber
+        const thick = x.goal[1] > floor - 0.005 * size ? Math.max(0, (x.low ?? -Infinity) - x.goal[1]) : 0;
+        see(x.c, Math.sqrt(Math.max(0, x.miss ** 2 - thick ** 2)), 'its place', x.goal, x.low);
+      }
   });
   for (const q of [...short.values()].sort((a, b) => b.d - a.d).slice(0, 4)) {
     const r = near(T[q.i]);
