@@ -25,6 +25,7 @@ import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { inside, nearest, placeOn, topGap, spreadTop, stuck } from './things.js';
 import { capOf, skinned } from './skin.js';
+import { buried, rollPath, turned } from './roll.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
@@ -1651,6 +1652,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     });
     return W;
   };
+  const rolls = new Map();
   const reachFor = (f, i, c, want, w, skipTop = null) => {
     const r = endOf(c),
       e = c.joints.at(-1),
@@ -1665,6 +1667,14 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           bow = top < 1 ? reachTo(B, c, f, via, o) : null,
           plane = top > 0 ? reachTo(B, c, f, via, { ...o, top: true }) : null;
         bendAll(f, c, bow && plane ? between(f, c, bow, plane, top) : (bow ?? plane));
+        // Steckte der Bogen in einem Ding, weicht er zur Seite aus, um die Linie zur Spitze
+        const q = rolls.has(c) ? turned(f.p[c.joints[0]], tipOf(f, c), rolls.get(c)[i]) : null;
+        if (q)
+          bendAll(
+            f,
+            c,
+            c.joints.map(j => qmul(q, f.W[j])),
+          );
         return tipOf(f, c);
       },
       // Der Bogen von oben gilt am Ding ganz und läuft mit dem Abstand davon aus. Vorher galt er in einem Bild und im nächsten
@@ -2158,6 +2168,32 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (!tip && !to) continue;
     if (tip) frames.forEach(bump);
     if (!to) continue;
+    const before = frames.map(f => ({ W: [...f.W], p: [...f.p], ends: f.ends && [...f.ends], old: f.old })),
+      near = c.joints.length > 2 && !B.rigid ? Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size) : [];
+    play(c, to);
+    if (!near.length) continue;
+    const stuckIn = buried(B, c, near, frames, tipOf);
+    if (stuckIn < 1e-3) continue;
+    const back = () =>
+        frames.forEach((f, i) => {
+          f.W = [...before[i].W];
+          f.p = [...before[i].p];
+          f.ends = before[i].ends && [...before[i].ends];
+          f.old = before[i].old;
+        }),
+      way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
+    if (!way) continue;
+    back();
+    rolls.set(c, way);
+    play(c, to);
+    // Nur was wirklich hilft, bleibt
+    if (buried(B, c, near, frames, tipOf) > 0.5 * stuckIn) {
+      back();
+      rolls.delete(c);
+      play(c, to);
+    }
+  }
+  function play(c, to) {
     const led = sweep(B, clip, c, keyed[c.name + '.to'], to, {
       frames,
       times,

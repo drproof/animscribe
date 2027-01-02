@@ -105,3 +105,9 @@ test('a target behind another thing is taken from above, and a tip from the side
   );
   assert.deepEqual(a.r.problems, []);
 });
+
+test('a tentacle stroking over a dome bows aside at the near rim instead of passing through it', () => {
+  const q = run(models[1], 'clip Dome auto\nposes\n0 rest\n1.2 head.to=0,4,24\n4 head.to=0,4,92\n4.5 hold\nexpect legs planted');
+  const deep = [...q.r.text.matchAll(/HIT head\/Kuppel.*?deepest ([\d.]+)cm/g)].map(m => +m[1]);
+  assert.ok(deep.every(d => d < 3), 'deepest ' + deep);
+});
