@@ -419,7 +419,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     turn = curve(
       base.map(b => ({ t: b.t, v: b.face })),
       calmN,
-      { plain: true },
+      { plain: true, walk: B.legs.length > 0 },
     ),
     ground = t => {
       const q = qaxis(Y, turn(t)),
@@ -692,7 +692,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         ? clip.go.stride / 100
         : Math.min(
             room,
-            (soft ? 0.55 : style === 'hop' ? 1.3 : trot ? 1 : 0.92) *
+            (soft ? 0.55 : style === 'hop' ? 1.3 : trot && L.length > 2 ? 1 : trot ? 0.88 : 0.92) *
               Math.sqrt(B.tall * 0.95 * swings(L)) *
               clamp(NB.pace, 0.7, 1.15),
           ),
@@ -870,7 +870,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             tiny = dist(q.to, p) < 0.3 * long,
             // Warten kann er nur, solange ihm der Körper bis zum nächsten Schritt nicht davonläuft
             waits = !last && dist(ground(S[k + 1].a).put(c.foot), p) < 0.5 * long;
-          if (style === 'hop' || !tiny || (last ? !keep.length : !waits)) {
+          if (style === 'hop' || !tiny || (w > 0.5 && !last) || (last ? !keep.length : !waits)) {
             keep.push(q);
             p = q.to;
           } else if (last) {

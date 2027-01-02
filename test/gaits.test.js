@@ -1,0 +1,83 @@
+// Gehen mit ganz verschiedenen Beinen: vorwärts, zur Seite, im Drehen und auf der Stelle, jeweils ohne Nacharbeit
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { body, centipede } from './creatures.js';
+import { openBody, checkBody } from '../src/any/tools.js';
+
+const both = L =>
+    L.flatMap(([n, up, a, r, b, r2]) =>
+      ['L', 'R'].map((s, k) => {
+        const at = p => [k ? -p[0] : p[0], p[1], p[2]];
+        return [n + s, up.endsWith('_') ? up.slice(0, -1) + s : up, at(a), r, at(b), r2];
+      }),
+    ),
+  upright = h => [
+    ['Hips', null, [0, h, 0], 0.1, [0, h + 0.15, 0], 0.1],
+    ['Chest', 'Hips', [0, h + 0.15, 0], 0.1, [0, h + 0.4, 0.02], 0.08],
+    ['Head', 'Chest', [0, h + 0.45, 0.02], 0.08, [0, h + 0.55, 0.16], 0.05],
+  ],
+  leg = (n, up, x, h, z) =>
+    both([
+      ['T' + n, up, [x, h, z], 0.04, [x, h / 2, z + 0.03], 0.036],
+      ['S' + n, `T${n}_`, [x, h / 2, z + 0.03], 0.036, [x, 0.03, z], 0.032],
+    ]),
+  stilts = () => body([...upright(0.8), ...leg('', 'Hips', 0.1, 0.78, 0)]),
+  four = () =>
+    body([
+      ['Pelvis', null, [0, 0.6, -0.4], 0.1, [0, 0.6, 0], 0.1],
+      ['Chest', 'Pelvis', [0, 0.6, 0], 0.1, [0, 0.6, 0.4], 0.1],
+      ['Head', 'Chest', [0, 0.65, 0.4], 0.07, [0, 0.75, 0.65], 0.05],
+      ...leg('a', 'Chest', 0.1, 0.58, 0.35),
+      ...leg('b', 'Pelvis', 0.1, 0.58, -0.35),
+    ]),
+  toes = () =>
+    body([
+      ...upright(0.8),
+      ...both([
+        ['T', 'Hips', [0.1, 0.78, 0], 0.05, [0.1, 0.42, 0.04], 0.04],
+        ['S', 'T_', [0.1, 0.42, 0.04], 0.04, [0.1, 0.07, -0.02], 0.03],
+        ['F', 'S_', [0.1, 0.07, -0.02], 0.035, [0.1, 0.03, 0.1], 0.03],
+        ['Z', 'F_', [0.1, 0.03, 0.1], 0.03, [0.1, 0.025, 0.18], 0.025],
+      ]),
+    ]),
+  frog = () =>
+    body([
+      ['Leib', null, [0, 0.16, -0.15], 0.1, [0, 0.2, 0.12], 0.1],
+      ['Kopf', 'Leib', [0, 0.2, 0.12], 0.09, [0, 0.2, 0.28], 0.06],
+      ...both([
+        ['V', 'Leib', [0.1, 0.16, 0.1], 0.03, [0.17, 0.09, 0.08], 0.025],
+        ['W', 'V_', [0.17, 0.09, 0.08], 0.025, [0.17, 0.015, 0.14], 0.015],
+        ['T', 'Leib', [0.09, 0.14, -0.14], 0.04, [0.25, 0.14, 0.06], 0.035],
+        ['S', 'T_', [0.25, 0.14, 0.06], 0.03, [0.2, 0.03, -0.16], 0.02],
+        ['F', 'S_', [0.2, 0.02, -0.16], 0.02, [0.24, 0.015, 0.06], 0.015],
+      ]),
+    ]),
+  clean = (make, rows, head = 'clip T') => {
+    const glb = make(),
+      { B, clips } = openBody(`creature from m.glb\n${head}\n${rows}`, () => glb);
+    assert.deepEqual(checkBody(B, clips[0]).problems, [], rows);
+    return { B, S: clips[0] };
+  };
+
+test('side steps: the leg on that side goes first and the legs never cross', () => {
+  for (const x of [70, -70])
+    for (const make of [stilts, four]) clean(make, `0 rest\n~ at=${x},0`);
+});
+
+test('turning on the spot, both ways, on two, four and twenty legs', () => {
+  for (const a of [90, -90]) for (const make of [stilts, four, toes]) clean(make, `0 rest\n~ face=${a}`);
+  clean(centipede, '0 rest\n~ face=90');
+});
+
+test('a foot with toe bones stays flat: a walk, a walk in place and a hop', () => {
+  clean(toes, '0 rest\n~ at=0,140');
+  clean(toes, 'go walk', 'clip T loop');
+  clean(toes, 'go trot', 'clip T loop');
+  clean(toes, 'go hop\n0 rest\n~ at=0,140');
+});
+
+test('the folded hind legs of a frog are legs', () => {
+  const { B } = clean(frog, '0 rest\n~ at=0,60');
+  assert.equal(B.legs.length, 4);
+  clean(frog, 'go walk', 'clip T loop');
+});
