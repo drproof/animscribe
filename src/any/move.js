@@ -25,7 +25,7 @@ import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
 import { inside, nearest, placeOn, topGap, spreadTop, stuck } from './things.js';
 import { capOf, skinned } from './skin.js';
-import { buried, deep, rollPath, turned } from './roll.js';
+import { buried, deep, evened, rollPath, turned, widen } from './roll.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
@@ -2194,7 +2194,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         return bad(play(c, to));
       },
       plain = deepOf(),
-      way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
+      way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]), loop });
     let now = was;
     // Nur was wirklich hilft, bleibt
     if (way) {
@@ -2205,18 +2205,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     // Hinter einer Kante hilft kein Schwenk, dort kommt das letzte Glied steil von oben
     if (now > 0.5 * was) {
       const half = Math.round(0.12 / (times[1] - times[0])),
-        around = (L, i) => L.slice(Math.max(0, i - half), i + half + 1),
         best = [1, 2, 3]
           .map(hook => {
             steeps.set(c, { hook, on: frames.map(() => 1) });
             const steep = deepOf();
             return { hook, steep, sum: steep.reduce((a, d, i) => a + Math.min(d, plain[i]), 0) };
           })
-          .reduce((a, b) => (b.sum < 0.9 * a.sum ? b : a));
-      let on = plain.map((d, i) => (d > best.steep[i] + 1e-5 ? 1 : 0));
-      on = on.map((_, i) => Math.max(...around(on, i)));
-      for (let round = 0; round < 2; round++)
-        on = on.map((_, i) => around(on, i).reduce((a, b) => a + b, 0) / around(on, i).length);
+          .reduce((a, b) => (b.sum < 0.9 * a.sum ? b : a)),
+        need = plain.map((d, i) => (d > best.steep[i] + 1e-5 ? 1 : 0)),
+        on = evened(widen(need, half, loop), half, loop);
       steeps.set(c, { hook: best.hook, on });
       now = tryOut();
       if (now > 0.5 * was) {

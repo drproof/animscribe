@@ -403,3 +403,16 @@ test('a stroke inside a gutter, along it and from wall to wall', () => {
     assert.deepEqual(r.problems, [], r.text);
   }
 });
+
+test('a loop that strokes the underside of a beam the whole time closes without a jump', () => {
+  const { B, clips } = openBody(
+      'creature from model.glb\nclip X loop\nposes\n0 spine.to=0,80,88\n1.5 spine.to=0,80,62\n2.2 spine.to=6,80,70\n' +
+        '3 spine.to=0,80,88\nexpect spine.tip touches Balken 0.3cm 0-3',
+      () => tentacle([['Balken', [0, 0.85, 0.75], [0.3, 0.1, 0.4]]]),
+    ),
+    r = checkBody(B, clips[0]),
+    { frames } = clips[0];
+  assert.deepEqual(r.problems, [], r.text);
+  for (const j of B.chains.spine.joints)
+    assert.ok(Math.hypot(...frames[0].p[j].map((v, k) => v - frames.at(-1).p[j][k])) < 1e-3, 'joint ' + j);
+});

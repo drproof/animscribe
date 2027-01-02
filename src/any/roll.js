@@ -48,8 +48,22 @@ export const deep = (B, c, things, frames, tipOf) => {
   return frames.map(f => depth(f, tipOf(f, c), [0])[0]);
 };
 
-// io: frames, times, tipOf, weight(i) = wie fest die Spitze an ihrem Ort ist. Zurück kommt ein Winkel je Bild oder null
-export function rollPath(B, c, things, { frames, times, tipOf, weight }) {
+// Was eine Funktion aus den Nachbarn jedes Bildes macht. In einer Schleife ist das letzte Bild das erste, die Nachbarn laufen darüber weg
+const nearby = (L, half, loop, of) => {
+    const n = L.length - 1;
+    return L.map((_, i) => {
+      const some = [];
+      for (let k = i - half; k <= i + half; k++) if (loop) some.push(L[((k % n) + n) % n]);
+        else if (k >= 0 && k <= n) some.push(L[k]);
+      return of(some);
+    });
+  },
+  mean = L => L.reduce((a, b) => a + b, 0) / L.length;
+export const evened = (L, half, loop) => nearby(nearby(L, half, loop, mean), half, loop, mean);
+export const widen = (L, half, loop) => nearby(L, half, loop, some => Math.max(...some));
+
+// io: frames, times, tipOf, weight(i) = wie fest die Spitze an ihrem Ort ist, loop. Zurück kommt ein Winkel je Bild oder null
+export function rollPath(B, c, things, { frames, times, tipOf, weight, loop }) {
   const depth = depthOf(B, c, things, true),
     every = Math.max(1, Math.round(0.1 / (times[1] - times[0]))),
     at = [];
@@ -61,6 +75,12 @@ export function rollPath(B, c, things, { frames, times, tipOf, weight }) {
         ? angles.map(a => (a ? 1e6 : 0))
         : depth(frames[i], tipOf(frames[i], c), angles).map((d, k) => 4000 * d + 0.02 * Math.abs(k - MOST)),
     );
+  // Eine Schleife endet mit dem Winkel, mit dem sie beginnt
+  if (loop) {
+    const both = cost[0].map((a, k) => a + cost.at(-1)[k]),
+      pin = both.indexOf(Math.min(...both));
+    for (const L of [cost[0], cost.at(-1)]) L.forEach((_, k) => k !== pin && (L[k] = 1e6));
+  }
   // Der billigste Weg durch alle Augenblicke, je Schritt höchstens einen Winkel weiter
   const sum = [cost[0]],
     from = [];
@@ -83,16 +103,15 @@ export function rollPath(B, c, things, { frames, times, tipOf, weight }) {
     k = from[n]?.[k];
   }
   if (!way.some(Boolean)) return null;
-  let out = times.map((_, i) => {
-    const n = Math.min(at.length - 2, Math.floor(i / every)),
-      u = (i - at[n]) / (at[n + 1] - at[n]);
-    return way[n] + (way[n + 1] - way[n]) * u;
-  });
-  for (let round = 0; round < 2; round++)
-    out = out.map((_, i) => {
-      const L = out.slice(Math.max(0, i - every), i + every + 1);
-      return L.reduce((a, b) => a + b, 0) / L.length;
-    });
+  const out = evened(
+    times.map((_, i) => {
+      const n = Math.min(at.length - 2, Math.floor(i / every)),
+        u = (i - at[n]) / (at[n + 1] - at[n]);
+      return way[n] + (way[n + 1] - way[n]) * u;
+    }),
+    every,
+    loop,
+  );
   return out.map((a, i) => a * Math.min(1, weight(i) / 0.1));
 }
 
