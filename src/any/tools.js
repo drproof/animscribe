@@ -192,9 +192,15 @@ export function moveRows(src, S, from, d) {
   return L.join('\n');
 }
 
+// Was an einer Zeile des Berichts als fertige Änderung steht: `+0.25s` für eine Zeile und alle danach, oder `KETTE=…` in einer
+const later = l => /`\+([\d.]+)s` for row ([\d.]+) and all later/.exec(l),
+  one = l => /`([^`]+=[^`]+)` in row ([\d.]+)/.exec(l);
+export const edit = l => later(l) ?? one(l);
+
 // Die Vorschläge des Berichts der Reihe nach versuchen. Es bleibt nur, was hilft
 export function fixBody(src, read, names = [], tries = 24) {
-  const out = [];
+  const out = [],
+    reports = [];
   for (const { name } of parseBody(src).clips.filter(c => !names.length || names.includes(c.name))) {
     const run = s => {
       const { B, clips } = openBody(s, read, [name]);
@@ -208,8 +214,8 @@ export function fixBody(src, read, names = [], tries = 24) {
     while (more && tries > 0) {
       more = false;
       for (const l of now.r.problems) {
-        const shift = /`\+([\d.]+)s` for row ([\d.]+) and all later/.exec(l),
-          m = shift ?? /`([^`]+=[^`]+)` in row ([\d.]+)/.exec(l),
+        const shift = later(l),
+          m = shift ?? one(l),
           row = m && now.S.rows.find(r => Math.abs(r.t - +m[2]) < 0.006);
         if (!row || seen.has(m[0]) || tries-- <= 0) continue;
         seen.add(m[0]);
@@ -240,6 +246,7 @@ export function fixBody(src, read, names = [], tries = 24) {
       ...(n && !did.length ? ['  no change of a single row made it better'] : []),
       brief(now.r.text),
     );
+    reports.push(now.r);
   }
-  return { src, text: out.join('\n') };
+  return { src, text: out.join('\n'), reports };
 }

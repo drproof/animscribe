@@ -6,7 +6,7 @@ import { apart, skinOf, skinned, capOf } from './skin.js';
 export { skinned };
 import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
-import { motion } from './motion.js';
+import { motion, onto } from './motion.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
 const r1 = v => +(+v).toFixed(1),
@@ -981,6 +981,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
       : '';
   };
   const ok = q => q.d <= lim && q.deep <= most,
+    aim = () => onto(B, S, who, what, S.times[best.i], best.deep > most || !!span),
     said = q => (q.deep > most ? `${cm(q.deep)} deep inside` : `${cm(q.d)} away`),
     fine = q => `${cm(q.d)}${q.deep > 0.004 * B.size ? `, ${cm(q.deep)} deep inside` : ''}`;
   if (long) {
@@ -1010,7 +1011,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     const bad = V.find(q => !ok(q));
     return bad
       ? fail(
-          `${said(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))} at ${at(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))}${ok(best) ? `, it touches at ${at(best)}` : ''}`,
+          `${said(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))} at ${at(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))}${ok(best) ? `, it touches at ${at(best)}` : aim()}`,
         )
       : contactResult(worst, `${fine(worst)} at most${hint(worst)}`);
   }
@@ -1020,7 +1021,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
         one ? hit : best,
         `${fine(one ? hit : best)}${one ? '' : ` at ${at(best)}`}${hint(one ? hit : best)}`,
       )
-    : fail(`${said(best)}${one ? '' : ` at best, at ${at(best)}`}`);
+    : fail(`${said(best)}${one ? '' : ` at best, at ${at(best)}`}${aim()}`);
 }
 
 // expect PLACE touches floor|CHAIN [T] · PLACE.x|y|z <N|>N|A..B [T] · LEG planted · length A..B (Meter und Sekunden)

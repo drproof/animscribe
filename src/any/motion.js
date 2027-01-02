@@ -1,10 +1,32 @@
 import { add, sub, dist, dot, qrot, qinv } from '../math.js';
 import { nearest, toRest } from './things.js';
 
-const mm = x => (1000 * x).toFixed(1) + 'mm';
+const cm = x => `${+(100 * x).toFixed(1)}cm`,
+  // Gaps and contacts are judged by 3 mm, so they need the second digit
+  fine = x => `${+(100 * x).toFixed(2)}cm`,
+  r1 = x => +x.toFixed(1);
 const positive = s => /^(?:\d*\.)?\d+$/.test(s) && Number.isFinite(+s) && +s > 0;
 const peak = a => Math.max(...a);
 const width = a => peak(a) - Math.min(...a);
+
+// The edit that leads a tip onto a thing it misses, in the row nearest to where it comes closest.
+// alone: not where the rows around it place the same tip as well, there it strokes along something
+export function onto(B, S, who, what, t, alone = false) {
+  const key = who.replace(/\.tip$/, ''),
+    c = B.chains[key] ?? B.chains[B.alias[key]];
+  if (!c || c.ground || !B.things[what]) return '';
+  const names = [key, c.name].flatMap(k => ['', '.to', '.tip'].map(e => k + e)),
+    r = (S.rows ?? [])
+      .filter(r => r.ln && !r.hold && names.some(k => r.v?.[k]))
+      .reduce((a, b) => (a && Math.abs(a.t - t) <= Math.abs(b.t - t) ? a : b), null);
+  if (!r || r.on?.some(o => o.k === c.name + '.to' && o.v.replace(/\.top$/, '') === what)) return '';
+  if (alone) {
+    const L = S.rows.filter(r => !r.hold),
+      k = L.indexOf(r);
+    if ([L[k - 1], L[k + 1]].some(q => q?.v?.[c.name + '.to'])) return '';
+  }
+  return ` -> \`${key}.to=${what}\` in row ${+r.t.toFixed(2)}`;
+}
 
 // All predicates operate on sampled poses, including when a GLB has no source rows.
 export function motion(B, S, e, { good, fail, lost, sample }) {
@@ -26,6 +48,27 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
   const path = key => F.map(f => point(f, key));
   const local = key => F.map(f => qrot(qinv(f.W[B.body]), sub(point(f, key), f.p[B.body])));
   const verdict = (ok, msg) => (ok ? good(msg) : fail(msg));
+  const at = i => +T[i].toFixed(2);
+  // The edit that would bring what is missing, in the row whose pose frame i shows
+  const more = (key, i, side, missing) => {
+    const rows = (S.rows ?? []).filter(r => r.ln && !r.hold && ['', '.to', '.tip'].some(k => r.v?.[key + k])),
+      r = rows.reduce((a, b) => (a && Math.abs(a.t - T[i]) <= Math.abs(b.t - T[i]) ? a : b), null);
+    if (!r) return '';
+    const by = 115 * missing,
+      up = side === 'fall' ? -by : by,
+      place = ['.to', '.tip'].map(k => key + k).find(k => r.v[k]) ?? (key === 'body' ? key : null);
+    let v;
+    if (place) {
+      v = [0, 1, 2].map(k => r.v[place][k] ?? 0);
+      v[side === 'forward' ? 2 : 1] += up;
+      if (place === 'body') v.push(...r.v.body.slice(3));
+    } else {
+      if (side === 'forward') return '';
+      v = [...r.v[key]];
+      v[1] = (v[1] ?? 0) + Math.max(-60, Math.min(60, ((up / 100 / chain(key).len) * 180) / Math.PI));
+    }
+    return ` -> \`${place ?? key}=${v.map(r1).join(',')}\` in row ${+r.t.toFixed(2)}`;
+  };
   const number = s => positive(s) && Number.isSafeInteger(+s);
   const missing = k => lost('unknown chain ' + k);
   if (['touch', 'taps', 'sequence', 'together'].includes(verb)) {
@@ -54,7 +97,7 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       for (const q of samples) {
         if (!Number.isFinite(q.d)) return fail('missing surface samples for ' + from);
         if (q.deep > 0.003)
-          return fail(from + ' enters ' + to + ' by ' + mm(q.deep) + ' at ' + T[q.i].toFixed(2) + 's');
+          return fail(`${from} enters ${to} by ${fine(q.deep)} at ${at(q.i)}${onto(B, S, from, to, T[q.i], true)}`);
         const hit = q.d <= 0.003;
         if (hit && !active) starts.push(q.i);
         if (hit) active = true;
@@ -62,12 +105,16 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
         hits.push(hit);
       }
       const gap = Math.min(...samples.map(q => q.d));
-      if (!starts.length)
-        return fail(from + ' never reaches ' + to + ', closest ' + mm(gap) + ' (limit 3mm)');
+      if (!starts.length) {
+        const t = at(samples.find(q => q.d === gap).i);
+        return fail(
+          `${from} never reaches ${to}, closest ${fine(gap)} at ${t} (limit 0.3cm)${onto(B, S, from, to, t)}`,
+        );
+      }
       events.push({ starts, hits, active, gap });
     }
     const times = events.map(x => x.starts.map(i => T[i].toFixed(2)).join(',')).join(' / ') + 's';
-    if (verb === 'touch') return good('closest ' + mm(events[0].gap));
+    if (verb === 'touch') return good('closest ' + fine(events[0].gap));
     if (verb === 'taps') {
       const { starts, hits, active } = events[0];
       if (hits[0] || active) return fail('a tap needs approach and release, start and finish clear');
@@ -143,25 +190,32 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
     const best = Math.min(...excess);
     return verdict(
       best <= 0.02 * c.len,
-      'tip beyond ideal minimum gap by ' + mm(best) + ' (2% length allowed)',
+      'tip beyond ideal minimum gap by ' + fine(best) + ' (2% length allowed)',
     );
   }
   if (verb === 'excursion' && args.length === 2 && positive(b) && chain(a)) {
     const points = local(a),
       far = peak(points.map(p => dist(p, points[0])));
-    return verdict(far >= +b / 100, 'body-relative excursion ' + mm(far));
+    return far >= +b / 100
+      ? good(`${cm(far)} away from its start, seen from the body`)
+      : fail(`${cm(+b / 100 - far)} short, its tip gets ${cm(far)} away from its start, seen from the body`);
   }
   if (verb === 'return' && args.length === 2 && positive(b)) {
     const p = path(a),
       d = dist(p[0], p.at(-1));
     if (peak(p.map(v => dist(v, p[0]))) <= +b / 100) return fail('never left the return radius');
-    return verdict(d <= +b / 100, 'end offset ' + mm(d));
+    return verdict(d <= +b / 100, `ends ${cm(d)} from where it began`);
   }
   if (['rise', 'fall', 'forward'].includes(verb) && args.length === 2 && positive(b)) {
     const p = path(a),
-      axis = verb === 'forward' ? B.fwd : [0, verb === 'rise' ? 1 : -1, 0];
-    const value = peak(p.map(v => dot(sub(v, p[0]), axis)));
-    return verdict(value >= +b / 100, 'maximum displacement ' + mm(value));
+      axis = verb === 'forward' ? B.fwd : [0, verb === 'rise' ? 1 : -1, 0],
+      way = p.map(v => dot(sub(v, p[0]), axis)),
+      value = peak(way),
+      i = way.indexOf(value),
+      missing = +b / 100 - value;
+    return missing <= 0
+      ? good(`${cm(value)} at ${at(i)}`)
+      : fail(`${cm(missing)} short, ${cm(value)} at ${at(i)}${more(a.replace(/\.tip$/, ''), i, verb, missing)}`);
   }
   return fail(
     'unknown motion or arguments: touch, taps, sequence, together, wave, ripple, opposed, reach, excursion, return, rise, fall, forward',

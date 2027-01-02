@@ -424,7 +424,7 @@ function page(B, model, want) {
     'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats.',
     ...hints,
     ...goalForms(B, draft.c?.name, thing),
-    'check f.rig — READY stop, FIX revise, REVIEW decide.',
+    'check f.rig — READY stop, FIX revise (fix f.rig tries the edits after ->), REVIEW decide.',
     'export f.rig --keep --verify -o out.glb',
   ]
     .filter(Boolean)
