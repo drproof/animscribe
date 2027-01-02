@@ -1,3 +1,19 @@
+import { qrot, add, sub, dist } from '../src/math.js';
+test('paired taps use distinct sites on one plate after export', () => {
+  for (const targets of ['arm.lr.to=Klangplatte.top', 'arm.l.to=Klangplatte.top arm.r.to=Klangplatte.top']) {
+    const { B, clips } = openBody(source(2).replace('arm.lr.to=Klangplatte.top', targets), () => models[1]);
+    const {
+      B: b,
+      clips: [s],
+    } = openBody(exportBody(B, clips, true));
+    assert.deepEqual(checkBody(b, s).problems, []);
+    const tip = (f, c) => {
+      const j = c.joints.at(-1);
+      return add(f.p[j], qrot(f.W[j], sub(c.tip, b.J[j].rest)));
+    };
+    assert.ok(s.frames.every(f => dist(tip(f, b.chains['arm.l']), tip(f, b.chains['arm.r'])) > 0.4));
+  }
+});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

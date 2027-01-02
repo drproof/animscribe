@@ -23,7 +23,7 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn, topGap } from './things.js';
+import { placeOn, topGap, spreadTop } from './things.js';
 import { skinned } from './skin.js';
 import { avoid } from './avoid.js';
 import { keepClear, wishes } from './clear.js';
@@ -134,6 +134,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         const v = { ...r.v },
           q = qaxis(Y, face),
           o = add(add(c0, mul(X, (at[0] ?? 0) / 100)), mul(F, (at[1] ?? 0) / 100));
+        const shared = new Map();
         for (const { k, v: name } of r.on)
           for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
             // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
@@ -180,9 +181,16 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 return { p: mesh.pos[i], J: mesh.J[i], w: mesh.W[i] };
               });
               tops.push({ c, p, skin, thick, thing: B.things[name.slice(0, -4)] });
+              const thing = B.things[name.slice(0, -4)];
+              if (!shared.has(thing)) shared.set(thing, []);
+              shared.get(thing).push({ c, p, thick, from, rest: add(o, qrot(q, sub(c.tip, c0))) });
             }
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
+        for (const [thing, contacts] of shared) {
+          spreadTop(thing, contacts);
+          for (const { c, p } of contacts) v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
+        }
         return { ...r, v };
       }),
     };

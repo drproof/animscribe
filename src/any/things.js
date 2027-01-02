@@ -99,6 +99,44 @@ export const stuck = (T, p, soft) => inside(T, p) && !(soft && dist(p, nearest(T
 
 // Signed vertical gap above the highest triangle under a skin sample.
 // Outside the horizontal silhouette there is no support.
+// Simultaneous hits on one flat face. Start in rest-tip order, prefer
+// parallel paths and reserve room for each tip. Leave unplaceable contacts
+// at the original target so the regular collision checks still see them.
+export function spreadTop(T, contacts) {
+  if (contacts.length < 2) return;
+  const taken = [];
+  for (const { p, rest, from, thick, c } of [...contacts].sort(
+    (a, b) => b.thick - a.thick || a.c.name.localeCompare(b.c.name),
+  )) {
+    const candidates = [];
+    for (const k of [0, 2]) {
+      const pad = Math.min(thick, (T.hi[k] - T.lo[k]) / 2);
+      candidates[k] = [
+        p[k],
+        Math.min(T.hi[k] - pad, Math.max(T.lo[k] + pad, rest[k])),
+        ...[0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9].map(t => T.lo[k] + t * (T.hi[k] - T.lo[k])),
+      ];
+    }
+    let best = Infinity,
+      goal;
+    for (const x of candidates[0])
+      for (const z of candidates[2]) {
+        const q = [x, p[1], z];
+        if (taken.some(a => dist(a.p, q) < a.thick + thick + 0.003)) continue;
+        const cost =
+          Math.hypot(rest[0] - x, rest[2] - z) + 0.35 * dist(p, q) + 10 * Math.max(0, dist(from, q) - c.len);
+        if (cost >= best || Math.abs(topGap(T, q) - thick) > 0.001) continue;
+        best = cost;
+        goal = q;
+      }
+    if (goal) {
+      p[0] = goal[0];
+      p[2] = goal[2];
+    }
+    taken.push({ p, thick });
+  }
+}
+
 export function topGap(T, [x, y, z]) {
   if (x < T.lo[0] || x > T.hi[0] || z < T.lo[2] || z > T.hi[2]) return Infinity;
   if (T.tris.length > 6000) return y - T.hi[1];

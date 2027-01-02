@@ -134,7 +134,7 @@ export function bodyGuide(B, model, want) {
           root = B.J[c.joints[0]].rest,
           rows = ['0 rest'],
           tentacle = /^tentacle/i.test(n),
-          walk = legs && !tentacle,
+          walk = legs && !tentacle && k !== 0,
           t = walk ? 2 : 1,
           lift = cm(Math.max(0.2, hi[1] - c.tip[1] + 0.14));
         if (walk && dist(center, root) > 0.85 * c.len) {
@@ -150,7 +150,7 @@ export function bodyGuide(B, model, want) {
         );
         return {
           c,
-          nature: tentacle ? 'fluid' : 'organic',
+          nature: tentacle ? 'fluid' : k === 0 ? 'mech' : 'organic',
           rows,
           expect: 'expect ' + n + '.tip touches ' + thing + ' ' + t + '-' + (t + 0.3),
         };
@@ -166,7 +166,7 @@ export function bodyGuide(B, model, want) {
       some.flatMap(c =>
         /^tentacle/i.test(c.name)
           ? [0, cm(0.21 * c.len), -cm(0.21 * c.len)].map(x => touch(c, 0.8, x))
-          : (legs ? [0.8, 0.6] : [0.8]).map(k => touch(c, k)),
+          : (legs ? [0, 0.8, 0.6] : [0.8]).map(k => touch(c, k)),
       ),
     );
     // A support with long ground rails may not be able to step cleanly.
@@ -188,6 +188,19 @@ export function bodyGuide(B, model, want) {
       if (!stationary.bad.length) draft = stationary;
     }
     if (draft) {
+      const left = pair.chains.find(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']);
+      if (left)
+        hints.push(
+          'Together: ' +
+            left.name +
+            'r.to=' +
+            thing +
+            '.top splits simultaneous hits across the top. Count each: expect motion taps ' +
+            left.name +
+            '.tip ' +
+            thing +
+            ' 1',
+        );
       const n = draft.c.name;
       if (!legs && draft.bad.length) {
         const c = draft.c,
