@@ -114,27 +114,51 @@ function planClip(B, spec, c) {
   return done(problems.length <= check(B, stays).problems.length ? yields : stays);
 }
 
+// `platte` meint das Ding `Platte`, wenn es nur eines gibt, das so heißt
+function sameCase(spec, B) {
+  const names = Object.keys(B.things),
+    right = w => {
+      const [, name, top] = /^(.*?)(\.top)?$/.exec(w);
+      if (names.includes(name) || B.chains[name]) return w;
+      const like = names.filter(n => n.toLowerCase() === name.toLowerCase());
+      return like.length === 1 ? like[0] + (top ?? '') : w;
+    };
+  for (const c of spec.clips) {
+    for (const r of c.rows) for (const o of r.on ?? []) o.v = right(o.v);
+    for (const e of c.expect) {
+      e.a = e.a.map((w, k) => (k ? right(w) : w));
+      e.line = e.a.join(' ');
+    }
+  }
+}
+
 // Der Körper zu einer Tabelle. Seit 0.52 ist die Spitze einer Kette ihr sichtbares Ende, und manche Körper werden dadurch anders
 // und richtiger gelesen: mehr Beine, ein längerer Rumpf, andere Namen. Nennt eine Tabelle Ketten, die es so nicht mehr gibt,
-// aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. `check` sagt das dazu
+// aber bis 0.51 gab, wird der Körper für sie gelesen wie damals. Dasselbe gilt für Reihen und Kreise gleicher Glieder, die bis 0.63
+// nach Seiten zerlegt hießen. `check` sagt das dazu
 export function bodyFor(spec, read, use = B => B) {
-  const load = legacy =>
-    use(
-      loadBody(read(spec.file), {
-        names: spec.names,
-        faces: spec.faces,
-        roles: spec.roles,
-        pivots: spec.pivots,
-        legacy,
-      }),
-    );
+  const load = old => {
+    const B = loadBody(read(spec.file), {
+      names: spec.names,
+      faces: spec.faces,
+      roles: spec.roles,
+      pivots: spec.pivots,
+      ...old,
+    });
+    sameCase(spec, B);
+    return use(B);
+  };
   try {
-    return load(false);
+    return load();
   } catch (e) {
     if (!/no (such )?chain|needs an existing/.test(e.message)) throw e;
-    try {
-      return load(true);
-    } catch {
+    for (const old of [{ groups: false }, { legacy: true }])
+      try {
+        return load(old);
+      } catch {
+        // die nächste Lesart
+      }
+    {
       // Alte und neue Namen in einer Tabelle: Der Fehler nennt die von heute und sagt, woher der fremde Name kommt
       const m = /no chain "([^"]+)"|(?:kind|rename) (\S+): no such chain/.exec(e.message),
         name = (m?.[1] ?? m?.[2] ?? '').replace(/\.(tip|to)$/, '');
@@ -182,14 +206,21 @@ export function moveRows(src, S, from, d) {
     L[ln - 1] = L[ln - 1].replace(/\d*\.?\d+-\d*\.?\d+(?=\s*(?:#.*)?$)/, shifted);
   }
   for (const r of S.rows)
-    if (r.t >= from.t - 1e-6 && r.ln)
-      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(6));
+    // `+.5` rechnet von der Zeile davor und rückt von selbst mit
+    if (r.t >= from.t - 1e-6 && r.ln && (r.plus === undefined || r.ln === from.ln))
+      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\+?\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(6));
   return L.join('\n');
 }
 
+// Was an einer Zeile des Berichts als fertige Änderung steht: `+0.25s` für eine Zeile und alle danach, oder `KETTE=…` in einer
+const later = l => /`\+([\d.]+)s` for row ([\d.]+) and all later/.exec(l),
+  one = l => /`([^`]+=[^`]+)` in row ([\d.]+)/.exec(l);
+export const edit = l => later(l) ?? one(l);
+
 // Die Vorschläge des Berichts der Reihe nach versuchen. Es bleibt nur, was hilft
 export function fixBody(src, read, names = [], tries = 24) {
-  const out = [];
+  const out = [],
+    reports = [];
   for (const { name } of parseBody(src).clips.filter(c => !names.length || names.includes(c.name))) {
     const run = s => {
       const { B, clips } = openBody(s, read, [name]);
@@ -203,8 +234,8 @@ export function fixBody(src, read, names = [], tries = 24) {
     while (more && tries > 0) {
       more = false;
       for (const l of now.r.problems) {
-        const shift = /`\+([\d.]+)s` for row ([\d.]+) and all later/.exec(l),
-          m = shift ?? /`([^`]+=[^`]+)` in row ([\d.]+)/.exec(l),
+        const shift = later(l),
+          m = shift ?? one(l),
           row = m && now.S.rows.find(r => Math.abs(r.t - +m[2]) < 0.006);
         if (!row || seen.has(m[0]) || tries-- <= 0) continue;
         seen.add(m[0]);
@@ -235,6 +266,7 @@ export function fixBody(src, read, names = [], tries = 24) {
       ...(n && !did.length ? ['  no change of a single row made it better'] : []),
       brief(now.r.text),
     );
+    reports.push(now.r);
   }
-  return { src, text: out.join('\n') };
+  return { src, text: out.join('\n'), reports };
 }

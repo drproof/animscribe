@@ -171,6 +171,8 @@ export function writeClips(B, solved, keep) {
         }),
         ...(S.move && { speed: S.move }),
         ...(Object.keys(B.roles).length && { kind: B.roles }),
+        ...(B.groups && { groups: 1 }),
+        ...(B.faced && { faces: B.faced }),
       },
     });
   }

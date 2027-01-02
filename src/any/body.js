@@ -29,7 +29,7 @@ const at = m => [m[12], m[13], m[14]],
   ],
   safe = n => n.replace(/[^\w.-]+/g, '_');
 
-export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = false } = {}) {
+export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = false, groups } = {}) {
   const { g, bin } = readGLB(new Uint8Array(buf)),
     par = g.nodes.map(() => -1);
   g.nodes.forEach((n, i) => n.children?.forEach(c => (par[c] = i)));
@@ -160,7 +160,13 @@ export function loadBody(buf, { names = {}, faces, roles, pivots = [], legacy = 
     }
   });
   // legacy: Ketten finden und benennen wie bis 0.51, damit eine Tabelle von damals ihre Namen wiederfindet
-  const B = { g, bin, par, root, world: W, J, meshes, rigid, legacy, things: {} };
+  // groups: gleiche Glieder in einer Reihe oder im Kreis zusammen zählen, seit 0.64. Was ein früheres animscribe mit Zielen exportiert hat,
+  // behält seine Namen, sonst fände `check out.glb` die Ketten nicht, von denen die Ziele reden
+  const made = (g.animations ?? []).map(a => a.extras ?? {});
+  groups ??= !legacy && !made.some(x => x.animscribeGoals && !x.groups);
+  faces ??= made.map(x => x.faces).find(Boolean);
+  const B = { g, bin, par, root, world: W, J, meshes, rigid, legacy, groups, things: {} };
+  B.faced = faces;
   for (const [k, t] of Object.entries(things))
     B.things[k] = { ...thing(k, t.tris), meshes: t.meshes, node: t.node, at: t.at };
   dress(B);
@@ -321,9 +327,54 @@ function dress(B) {
   }
 }
 
+// Gleich gebaute Glieder, die nebeneinander in einer Reihe stehen: Rückenstacheln, Fäden, Zinken. Links und rechts sind sie nicht
+function ranks(J, kidsOf = i => J[i].kids) {
+  const leaf = i => {
+    const path = [i];
+    while (J[i].kids.length === 1) path.push((i = J[i].kids[0]));
+    return J[i].kids.length ? null : { root: path[0], path, tip: J[i].tip ?? J[i].rest };
+  };
+  const out = [];
+  for (const j of J) {
+    const L = kidsOf(j.i).map(leaf).filter(Boolean);
+    for (const n of new Set(L.map(c => c.path.length))) {
+      const S = L.filter(c => c.path.length === n).map(c => ({
+          ...c,
+          at: J[c.root].rest,
+          d: sub(c.tip, J[c.root].rest),
+        })),
+        way = S.length >= 4 && norm(S.reduce((a, c) => add(a, norm(c.d)), [0, 0, 0])),
+        R = way ? S.filter(c => dot(norm(c.d), way) > 0.95) : [];
+      if (R.length < 4) continue;
+      // Auf einer Geraden, quer zu sich selbst, und in etwa gleichen Abständen
+      const far = R.reduce((a, c) => (dist(c.at, R[0].at) > dist(a.at, R[0].at) ? c : a)),
+        e = R.reduce((a, c) => (dist(c.at, far.at) > dist(a.at, far.at) ? c : a)),
+        u = norm(sub(far.at, e.at)),
+        s = c => dot(sub(c.at, e.at), u),
+        long = dist(far.at, e.at),
+        O = R.sort((a, b) => s(a) - s(b)),
+        gaps = O.slice(1).map((c, k) => s(c) - s(O[k]));
+      if (
+        Math.abs(u[1]) > 0.5 ||
+        Math.abs(dot(u, way)) > 0.5 ||
+        Math.min(...gaps) < 0.4 * Math.max(...gaps) ||
+        O.some(c => dist(sub(c.at, e.at), mul(u, s(c))) > 0.1 * long) ||
+        O.slice(1).some((c, k) => Math.max(len(c.d), len(O[k].d)) > 1.6 * Math.min(len(c.d), len(O[k].d)))
+      )
+        continue;
+      out.push({ u, L: O });
+    }
+  }
+  return out;
+}
+
 // Wo ist vorn? Ein Körper hat links und rechts das Gleiche, vorn und hinten nicht
 function sides(B, faces) {
   const tol = 0.035 * B.size,
+    // Die Glieder einer Reihe spiegeln sich ineinander. Das sagt nichts über links und rechts
+    rank = new Map(
+      (B.groups ? ranks(B.J) : []).flatMap(r => r.L.flatMap(c => c.path.map(i => [B.J[i].rest, r]))),
+    ),
     mirror = k => {
       const P = B.J.map(j => j.rest),
         mids = P.map(p => p[k]).sort((a, b) => a - b),
@@ -334,7 +385,8 @@ function sides(B, faces) {
         if (Math.abs(p[k] - c) < tol) continue;
         const q = [...p];
         q[k] = 2 * c - p[k];
-        P.some(o => dist(o, q) < 1.5 * tol) ? pairs++ : lone++;
+        const mine = rank.get(p);
+        P.some(o => dist(o, q) < 1.5 * tol && !(mine && rank.get(o) === mine)) ? pairs++ : lone++;
       }
       return { pairs, lone, c };
     },
@@ -493,7 +545,9 @@ function chains(B, own = new Map()) {
         ? role(c) === 'leg'
         : B.lo[1] < 0.04 * B.size &&
           c.low < B.lo[1] + 0.025 * B.size &&
-          c.low < J[c.joints[0]].rest[1] - 0.2 * c.len &&
+          // Ein Bein geht nach unten. Ein gefaltetes wie das hintere eines Frosches ist viel länger als der Weg zum Boden
+          J[c.joints[0]].rest[1] - c.low >
+            Math.min(0.2 * c.len, c.joints.length > 2 ? 0.5 * dist(J[c.joints[0]].rest, c.foot) : Infinity) &&
           // Ein Schwanz, der den Boden berührt, ist kein Bein
           (Math.abs(B.off(c.tip)) > tol || norm(sub(c.tip, J[c.joints[0]].rest))[1] < -0.8),
     ),
@@ -553,12 +607,14 @@ function chains(B, own = new Map()) {
     else c.kind = 'arm';
     c.side = mid || single ? '' : B.off(c.tip) >= 0 ? 'l' : 'r';
   }
+  if (B.groups && !single) group(B, main, role);
   // Rund um eine Mitte angeordnet, wie bei Krake, Seestern und Qualle: durchgezählt statt links und rechts
   // Wer Kopf oder Schwanz hat, hat links und rechts
   const ring = new Map(),
     headed = main.some(c => c.mid && Math.abs(c.along[1]) < 0.75);
   for (const c of main)
-    if (!c.mid && !single && !headed && !role(c)) ring.set(c.base, [...(ring.get(c.base) ?? []), c]);
+    if (!c.mid && !single && !headed && !c.set && !role(c))
+      ring.set(c.base, [...(ring.get(c.base) ?? []), c]);
   for (const [i, L] of ring) {
     if (L.length < 5) continue;
     const o = i >= 0 ? J[i].rest : [0, 0, 0],
@@ -583,8 +639,9 @@ function chains(B, own = new Map()) {
       c.name = n;
       by[n] = c;
     };
+  for (const c of main) if (c.set) give(`${c.set.name}${c.set.L.indexOf(c) + 1}`, c);
   for (const kind of new Set(main.map(c => c.kind))) {
-    const L = main.filter(c => c.kind === kind),
+    const L = main.filter(c => c.kind === kind && !c.set),
       round = L.filter(c => c.ring !== undefined).sort((a, b) => a.ring - b.ring),
       rest = L.filter(c => c.ring === undefined);
     round.forEach((c, k) => give(`${kind}${k + 1}`, c));
@@ -592,10 +649,12 @@ function chains(B, own = new Map()) {
     for (const c of [...rest].sort(
       (a, b) => dot(J[b.joints[0]].rest, B.fwd) - dot(J[a.joints[0]].rest, B.fwd),
     )) {
-      if (rows.some(r => r.includes(c))) continue;
+      if (c.extra || rows.some(r => r.includes(c))) continue;
       const o = c.pair && rest.includes(c.pair) ? c.pair : null;
       rows.push(o ? [c, o] : [c]);
     }
+    // Das mittlere Bein eines Kreises zählt zuletzt, die anderen behalten ihre Namen
+    for (const c of rest) if (c.extra) rows.push([c]);
     rows.forEach((r, k) => {
       const n = rows.length > 1 || round.length ? `${kind}${k + 1 + round.length}` : kind;
       for (const c of r) {
@@ -647,6 +706,27 @@ function chains(B, own = new Map()) {
       along: norm(sub(J[path.at(-1)].rest, J[body].rest)),
     };
     low(by.spine);
+    // Ohne eigene Kopfkette endet das Rückgrat im Kopf. Seine Spitze ist dann dessen sichtbares Ende, nicht das letzte Gelenk
+    const e = J[path.at(-1)];
+    if (
+      B.groups &&
+      !by.head &&
+      e.skin.length &&
+      e.kids.every(k => far(k).d + dist(e.rest, J[k].rest) < 0.5 * by.spine.len)
+    ) {
+      const S = e.skin.map(([m, v]) => B.meshes[m].pos[v]),
+        mid = mul(
+          S.reduce((a, p) => add(a, p), [0, 0, 0]),
+          1 / S.length,
+        ),
+        u = norm(sub(mid, e.rest)),
+        most = Math.max(...S.map(p => dot(sub(p, e.rest), u)));
+      if (most > 0.02 * B.size) {
+        by.spine.tip = add(e.rest, mul(u, most));
+        by.spine.len += most;
+        by.spine.ends = 'head';
+      }
+    }
   }
   B.chains = by;
   B.legs = Object.values(by).filter(c => c.ground && !c.sub);
@@ -676,6 +756,62 @@ function chains(B, own = new Map()) {
     ? B.legs.reduce((a, c) => a + J[c.joints[0]].rest[1] - B.floor, 0) / B.legs.length
     : 0.5 * (B.hi[1] - B.floor);
 }
+// Reihen und Kreise aus gleichen Gliedern, in denen links, rechts und Kopf nichts heißen: durchgezählt als row1.. und limb1..
+// Nur wo die Zählung nach Seiten sie sonst zerrisse, etwa in `head arm1.l arm1.r arm2.l arm2.r` für fünf Blütenblätter
+function group(B, main, role) {
+  const { J } = B,
+    free = c => !role(c) && !c.ground && !c.kids.length,
+    set = (name, L) => {
+      const kinds = L.map(c => c.kind).filter(k => k !== 'head' && k !== 'tail' && k !== 'part'),
+        count = k => kinds.filter(x => x === k).length,
+        most = [...new Set(kinds)].sort((a, b) => count(b) - count(a))[0] ?? 'arm',
+        it = { name, L };
+      for (const c of L)
+        Object.assign(c, { set: it, kind: most === 'wing' ? 'arm' : most, side: '', mid: name === 'row' });
+    },
+    taken = n => main.some(c => c.set?.name === n);
+  for (const { u, L } of ranks(J)) {
+    const R = L.map(c => main.find(m => m.joints[0] === c.root));
+    if (R.some(c => !c || !free(c) || c.set) || taken('row')) continue;
+    // Längs von vorn nach hinten, quer von links nach rechts
+    const along = Math.abs(dot(u, B.fwd)) > Math.abs(dot(u, B.left)) ? B.fwd : B.left;
+    // Zwei Reihen links und rechts sind Paare, keine Reihe
+    if (along === B.fwd && R.some(c => c.pair)) continue;
+    set('row', dot(u, along) > 0 ? R.reverse() : R);
+  }
+  for (const base of new Set(main.map(c => c.base))) {
+    const all = main.filter(c => c.base === base && !role(c) && !c.set),
+      o = base >= 0 ? J[base].rest : [0, 0, 0];
+    for (const n of new Set(all.map(c => c.joints.length))) {
+      const some = all.filter(c => c.joints.length === n),
+        mid = some.map(c => c.len).sort((a, b) => a - b)[some.length >> 1],
+        // Gleich lang, gleich hoch, gleich weit draußen: Arme, Beine und Kopf eines Männchens sind das nicht
+        up = some.map(c => c.tip[1]).sort((a, b) => a - b)[some.length >> 1],
+        alike = some.filter(c => Math.abs(c.len - mid) < 0.15 * mid && Math.abs(c.tip[1] - up) < 0.15 * mid),
+        turn = c => Math.atan2(dot(sub(c.tip, o), B.left), dot(sub(c.tip, o), B.fwd)),
+        L = alike.sort((a, b) => turn(a) - turn(b)),
+        gap = L.map((c, k) => (k ? turn(c) - turn(L[k - 1]) : turn(c) + 2 * Math.PI - turn(L.at(-1))));
+      if (L.length < 5 || !L.some(c => c.mid) || Math.max(...gap) > 1.5 * ((2 * Math.PI) / L.length))
+        continue;
+      // Steht der Körper auf ihnen, trägt auch das mittlere, das sonst als Kopf oder Schwanz gälte
+      if (L.filter(c => c.ground).length > L.length / 2) {
+        for (const c of L)
+          if (!c.ground && B.lies) Object.assign(c, { ground: true, kind: 'leg', side: '', extra: true });
+      } else if (L.every(free) && !taken('limb')) {
+        set(
+          'limb',
+          L.sort(
+            (a, b) =>
+              ((turn(a) + 4 * Math.PI + 1e-6) % (2 * Math.PI)) -
+              ((turn(b) + 4 * Math.PI + 1e-6) % (2 * Math.PI)),
+          ),
+        );
+        for (const c of L) c.ring = (turn(c) + 4 * Math.PI) % (2 * Math.PI);
+      }
+    }
+  }
+}
+
 // Eigene Namen
 function rename(B, names) {
   const by = B.chains;
@@ -735,6 +871,7 @@ export function describe(B, file = 'x.glb', compact = false) {
   }
   // Viele gleiche Ketten, etwa die Beine eines Tausendfüßlers, stehen in einer Zeile
   const alike = c => {
+    if (c.set) return c.set.L;
     const m = /^([a-z]+)(\d+)(\.[lr])?$/.exec(c.name);
     if (!m || c.sub) return [c];
     const L = [c];
@@ -751,10 +888,11 @@ export function describe(B, file = 'x.glb', compact = false) {
     }
     return L.length > 3 ? L : [c];
   };
-  for (const c of C) {
+  for (let c of C) {
     if (done.has(c)) continue;
     const row = alike(c);
     if (row.length > 1) {
+      c = row[0];
       const both =
           c.side && C.some(k => k.name === c.name.replace(/\.([lr])$/, (_, s) => (s === 'l' ? '.r' : '.l'))),
         n = both ? '.lr' : c.side ? '.' + c.side : '';
@@ -764,7 +902,7 @@ export function describe(B, file = 'x.glb', compact = false) {
           for (const q of C) if (q.name.replace(/\.[lr]$/, '') === k.name.replace(/\.[lr]$/, '')) done.add(q);
       }
       lines.push(
-        `${c.name.replace(/\.[lr]$/, '')}${n} to ${row.at(-1).name.replace(/\.[lr]$/, '')}${n}: ${c.joints.length} bones, ${cm(c.len)} each, ${c.ring !== undefined ? 'counted from the front over its left all around' : 'counted from front to back'}${c.ground ? `, ${c.kind === 'leg' ? 'stand' : 'lie'} on the ground` : ''}; ${c.kind}s = all`,
+        `${c.name.replace(/\.[lr]$/, '')}${n} to ${row.at(-1).name.replace(/\.[lr]$/, '')}${n}: ${c.joints.length} bones, ${cm(c.len)}${Math.abs(row.at(-1).len - c.len) > 0.2 * c.len ? ` to ${cm(row.at(-1).len)}` : ' each'}, ${c.ring !== undefined ? 'counted from the front over its left all around' : c.set && Math.abs(dot(sub(J[row.at(-1).joints[0]].rest, J[c.joints[0]].rest), B.fwd)) < Math.abs(dot(sub(J[row.at(-1).joints[0]].rest, J[c.joints[0]].rest), B.left)) ? 'counted from its left to its right' : 'counted from front to back'}${c.ground ? `, ${c.kind === 'leg' ? 'stand' : 'lie'} on the ground` : ''}; ${c.name.replace(/\d+(\.[lr])?$/, '')}s = all`,
       );
       continue;
     }

@@ -1,0 +1,173 @@
+// Gehen mit ganz verschiedenen Beinen: vorwärts, zur Seite, im Drehen und auf der Stelle, jeweils ohne Nacharbeit
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { body, centipede } from './creatures.js';
+import { openBody, checkBody } from '../src/any/tools.js';
+
+const both = L =>
+    L.flatMap(([n, up, a, r, b, r2]) =>
+      ['L', 'R'].map((s, k) => {
+        const at = p => [k ? -p[0] : p[0], p[1], p[2]];
+        return [n + s, up.endsWith('_') ? up.slice(0, -1) + s : up, at(a), r, at(b), r2];
+      }),
+    ),
+  upright = h => [
+    ['Hips', null, [0, h, 0], 0.1, [0, h + 0.15, 0], 0.1],
+    ['Chest', 'Hips', [0, h + 0.15, 0], 0.1, [0, h + 0.4, 0.02], 0.08],
+    ['Head', 'Chest', [0, h + 0.45, 0.02], 0.08, [0, h + 0.55, 0.16], 0.05],
+  ],
+  leg = (n, up, x, h, z) =>
+    both([
+      ['T' + n, up, [x, h, z], 0.04, [x, h / 2, z + 0.03], 0.036],
+      ['S' + n, `T${n}_`, [x, h / 2, z + 0.03], 0.036, [x, 0.03, z], 0.032],
+    ]),
+  stilts = () => body([...upright(0.8), ...leg('', 'Hips', 0.1, 0.78, 0)]),
+  four = () =>
+    body([
+      ['Pelvis', null, [0, 0.6, -0.4], 0.1, [0, 0.6, 0], 0.1],
+      ['Chest', 'Pelvis', [0, 0.6, 0], 0.1, [0, 0.6, 0.4], 0.1],
+      ['Head', 'Chest', [0, 0.65, 0.4], 0.07, [0, 0.75, 0.65], 0.05],
+      ...leg('a', 'Chest', 0.1, 0.58, 0.35),
+      ...leg('b', 'Pelvis', 0.1, 0.58, -0.35),
+    ]),
+  toes = () =>
+    body([
+      ...upright(0.8),
+      ...both([
+        ['T', 'Hips', [0.1, 0.78, 0], 0.05, [0.1, 0.42, 0.04], 0.04],
+        ['S', 'T_', [0.1, 0.42, 0.04], 0.04, [0.1, 0.07, -0.02], 0.03],
+        ['F', 'S_', [0.1, 0.07, -0.02], 0.035, [0.1, 0.03, 0.1], 0.03],
+        ['Z', 'F_', [0.1, 0.03, 0.1], 0.03, [0.1, 0.025, 0.18], 0.025],
+      ]),
+    ]),
+  frog = () =>
+    body([
+      ['Leib', null, [0, 0.16, -0.15], 0.1, [0, 0.2, 0.12], 0.1],
+      ['Kopf', 'Leib', [0, 0.2, 0.12], 0.09, [0, 0.2, 0.28], 0.06],
+      ...both([
+        ['V', 'Leib', [0.1, 0.16, 0.1], 0.03, [0.17, 0.09, 0.08], 0.025],
+        ['W', 'V_', [0.17, 0.09, 0.08], 0.025, [0.17, 0.015, 0.14], 0.015],
+        ['T', 'Leib', [0.09, 0.14, -0.14], 0.04, [0.25, 0.14, 0.06], 0.035],
+        ['S', 'T_', [0.25, 0.14, 0.06], 0.03, [0.2, 0.03, -0.16], 0.02],
+        ['F', 'S_', [0.2, 0.02, -0.16], 0.02, [0.24, 0.015, 0.06], 0.015],
+      ]),
+    ]),
+  clean = (make, rows, head = 'clip T') => {
+    const glb = make(),
+      { B, clips } = openBody(`creature from m.glb\n${head}\n${rows}`, () => glb);
+    assert.deepEqual(checkBody(B, clips[0]).problems, [], rows);
+    return { B, S: clips[0] };
+  };
+
+test('side steps: the leg on that side goes first and the legs never cross', () => {
+  for (const x of [70, -70]) for (const make of [stilts, four]) clean(make, `0 rest\n~ at=${x},0`);
+});
+
+test('turning on the spot, both ways, on two, four and twenty legs', () => {
+  for (const a of [90, -90]) for (const make of [stilts, four, toes]) clean(make, `0 rest\n~ face=${a}`);
+  clean(centipede, '0 rest\n~ face=90');
+});
+
+test('a foot with toe bones stays flat: a walk, a walk in place and a hop', () => {
+  clean(toes, '0 rest\n~ at=0,140');
+  clean(toes, 'go walk', 'clip T loop');
+  clean(toes, 'go trot', 'clip T loop');
+  clean(toes, 'go hop\n0 rest\n~ at=0,140');
+});
+
+test('the folded hind legs of a frog are legs', () => {
+  const { B } = clean(frog, '0 rest\n~ at=0,60');
+  assert.equal(B.legs.length, 4);
+  clean(frog, 'go walk', 'clip T loop');
+});
+
+test('a leap with `~` takes as long as rising and falling takes, and no foot drags along the ground', () => {
+  for (const [make, far, up] of [
+    [four, 120, 18],
+    [stilts, 120, 25],
+    [frog, 45, 7],
+  ]) {
+    const { S } = clean(
+      make,
+      `0 rest\n~ crouch:.6\n~ at=0,${far / 2} body=0,${up}\n~ at=0,${far} crouch:.4\n~ at=0,${far}`,
+    );
+    assert.ok(S.rows[3].t - S.rows[1].t < 1.2, `${S.rows[3].t - S.rows[1].t}s`);
+  }
+});
+
+test('a leg that leaves the ground lifts its foot first and comes down from above', () => {
+  for (const [make, l] of [
+    [stilts, 'leg.l'],
+    [toes, 'leg.r'],
+    [four, 'leg1.l'],
+  ])
+    clean(make, `0 rest\n~ ${l}=0,25\n+.4 hold\n~ rest`);
+});
+
+test('there and back again: the turn in between has its own steps', () => {
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ at=0,130\n~ at=0,130 face=180\n~ at=0,0 face=180');
+});
+
+test('`go run`: its own pace with `~`, in place, at a given speed, and by itself when the time is short', () => {
+  for (const make of [stilts, toes, four]) {
+    const size = openBody('creature from m.glb\nclip T\n0 rest\n1 hold', make).B.size * 100;
+    const at = n => Math.round(n * size),
+      walk = clean(make, `0 rest\n~ at=0,${at(3)}`).S.dur ?? 0,
+      run = clean(make, `go run\n0 rest\n~ at=0,${at(3)}`).S.dur ?? 0;
+    assert.ok(run < 0.8 * walk, `${run}s, walking ${walk}s`);
+    clean(make, `0 rest\n${(1.15 * run).toFixed(2)} at=0,${at(3)}\n+.4 hold`);
+    clean(make, 'go run', 'clip T 2 loop');
+    clean(make, 'go walk speed 230', 'clip T 2 loop');
+  }
+});
+
+test('an S shaped way that does not fit the facing: the feet keep clear of each other', () => {
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ at=70,120 face=40\n~ at=-20,240 face=-40\n+.4 hold');
+});
+
+test('a jump with a half turn: the feet go around, not through each other', () => {
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ crouch:.6\n~ face=90 body=0,26\n~ face=180 crouch:.4\n~ face=180');
+});
+
+test('`shake body` on a trunk without a chain of its own moves the whole body', () => {
+  const { B, S } = clean(toes, '0 rest\n2 hold\nshake body 8 .3-1.5');
+  const tilt = S.frames.map(f => f.W[B.body][2]);
+  assert.ok(Math.max(...tilt) - Math.min(...tilt) > 0.05);
+});
+
+test('wings: a `go fly` loop without a seam, a take-off with `flap wings`, and the fins of a moth are its wings', () => {
+  const bird = () =>
+      body([
+        ['Rumpf', null, [0, 0.45, -0.1], 0.1, [0, 0.55, 0.15], 0.09],
+        ['Kopf', 'Rumpf', [0, 0.6, 0.2], 0.05, [0, 0.65, 0.35], 0.03],
+        ...both([
+          ['Oben', 'Rumpf', [0.08, 0.55, 0.08], 0.03, [0.35, 0.56, 0.06], 0.025],
+          ['Unten', 'Oben_', [0.35, 0.56, 0.06], 0.025, [0.65, 0.55, 0.02], 0.02],
+          ['Hand', 'Unten_', [0.65, 0.55, 0.02], 0.02, [1.0, 0.53, -0.08], 0.012],
+        ]),
+        ...leg('', 'Rumpf', 0.06, 0.4, -0.02),
+      ]),
+    moth = () =>
+      body([
+        ['Leib', null, [0, 1, -0.1], 0.02, [0, 1, 0.1], 0.02],
+        ...both([
+          ['Vorn', 'Leib', [0.02, 1, 0.04], 0.01, [0.22, 1.02, 0.1], 0.008],
+          ['Hinten', 'Leib', [0.02, 1, -0.04], 0.01, [0.18, 1, -0.12], 0.008],
+          ['Fuehler', 'Leib', [0.01, 1.01, 0.1], 0.003, [0.04, 1.05, 0.2], 0.002],
+        ]),
+      ]),
+    swing = (B, S, name) => {
+      const j = B.chains[name].joints[0],
+        y = S.frames.map(f => f.W[j][2]);
+      return Math.max(...y) - Math.min(...y);
+    };
+  for (const make of [bird, moth]) {
+    clean(make, 'go fly', 'clip T 2 loop');
+    const { B, S } = clean(make, '0 rest\n2 hold\nflap wings 40 .3-1.7');
+    assert.ok(swing(B, S, make === bird ? 'wing.l' : 'fin2.l') > 0.4);
+  }
+  clean(bird, '0 rest\n.4 crouch:.5\n1.4 body=0,90 at=0,60\n3 body=0,90 at=0,300\nflap wings 40 .4-3');
+});

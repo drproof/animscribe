@@ -23,12 +23,13 @@ const Y = [0, 1, 0],
 // u von -1 (gerade) bis 1 (fast ein Kreis): so weit biegen, bis die Enden den Abstand want haben.
 // snake: statt eines Bogens eine Schlangenlinie. Sie verlässt den Rumpf geradeaus und kommt geradeaus an, ein Bogen knickte am ersten Gelenk
 // und drehte den Kopf zur Seite. Ab 2,4 im Bogenmaß träfen sich die Enden
-function bow(D, L, n, want, all, snake = false) {
+// hook über 1: Die Biegung sitzt mehr am Ende, das letzte Glied kommt steiler an
+function bow(D, L, n, want, all, snake = false, hook = 1) {
   const chord = norm(sum(D, L)),
     at = [];
   let run = 0;
   for (const l of L) {
-    at.push((run + l / 2) / all - 0.5);
+    at.push(((run + l / 2) / all) ** hook - 0.5);
     run += l;
   }
   const turn = u =>
@@ -54,7 +55,13 @@ function bow(D, L, n, want, all, snake = false) {
 }
 
 // f: ein Bild mit W, p. side: zu welcher Seite der Bogen geht, over: von oben her. w: 0 = bisherige Haltung, 1 = am Ort. Ergebnis: neue Drehungen
-export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over = false, top = false } = {}) {
+export function reachTo(
+  B,
+  c,
+  f,
+  goal,
+  { side = 1, w = 1, low = -Infinity, over = false, top = false, hook = 1 } = {},
+) {
   const { J } = B,
     js = c.joints,
     P = [...js.map(j => f.p[j]), add(f.p[js.at(-1)], qrot(f.W[js.at(-1)], sub(c.tip, J[js.at(-1)].rest)))],
@@ -105,6 +112,8 @@ export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over 
         normal,
         Math.min(len(to), all),
         all,
+        false,
+        hook,
       ),
       offsets = rotations.map(q => qrot(q, axis)),
       aim = qfromto(sum(offsets, L), axis);

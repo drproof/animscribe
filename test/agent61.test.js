@@ -38,7 +38,9 @@ test('common mount does not excuse a collision between tips', () => {
 for (const id of [5, 6])
   test('measured correction survives export ' + id, () => {
     const { B, clips } = run(id);
-    assert.match(clips[0].adjustment, /Before: (HIT|SLIDE)/);
+    // Das gehobene Bein in 6 rutscht von selbst nicht mehr, da gibt es nichts mehr zu ändern
+    if (id === 5) assert.match(clips[0].adjustment, /Before: HIT/);
+    else assert.equal(clips[0].adjustment, undefined);
     const saved = openBody(exportBody(B, clips, true));
     assert.deepEqual(checkBody(saved.B, saved.clips[0]).problems, []);
   });

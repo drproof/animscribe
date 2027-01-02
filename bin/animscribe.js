@@ -132,7 +132,15 @@ Use the matching guide only. Stop editing when checks pass.`);
         const { knownBeast, beastStart } = await import('../src/any/known.js');
         const beast = knownBeast(bytes);
         if (beast) {
-          console.log(beastStart(basename(model), beast).join('\n'));
+          const B = loadBody(bytes),
+            aim = rest[0] || Object.keys(B.things).length > 0;
+          console.log(beastStart(basename(model), beast, aim).join('\n'));
+          // Steht etwas dabei, geht es meist darum: Die Ketten, Ziele und ein Entwurf ersparen den zweiten Guide
+          if (aim) {
+            const { bodyGuide } = await import('../src/any/guide.js');
+            console.log(describe(B, basename(model), true).join('\n'));
+            console.log(bodyGuide(B, basename(model), rest[0]));
+          }
           process.exit();
         }
         if (!isStrange('pose', model, bytes)) {

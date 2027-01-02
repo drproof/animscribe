@@ -334,3 +334,85 @@ test('a floating body that dips below height 0 is shown for review', () => {
   assert.match(deep.text, /MOTION \S+ dips [\d.]+cm below the ground \(height 0\) at/);
   assert.match(completion(deep), /^REVIEW/);
 });
+
+// Ein Tentakel auf einem Sockel, das ruhend vor und über dem Ding hängt
+const tentacle = things =>
+    body(
+      [
+        ['Sockel', null, [0, 0.15, 0], 0.16, [0, 0.45, 0], 0.14],
+        ['T0', 'Sockel', [0, 0.45, 0.06], 0.035],
+        ['T1', 'T0', [0, 0.68, 0.25], 0.03],
+        ['T2', 'T1', [0, 0.75, 0.52], 0.026],
+        ['T3', 'T2', [0, 0.68, 0.76], 0.022, [0, 0.6, 0.94], 0.018],
+      ],
+      { things },
+    ),
+  stroke = (glb, thing, from, to) => {
+    const { B, clips } = openBody(
+      `creature from model.glb\nclip X auto\nposes\n0 rest\n.9 spine.to=${from}\n2.1 spine.to=${to}\n3.2 rest\n` +
+        `expect spine.tip touches ${thing} 0.3cm .9-2.1`,
+      () => glb,
+    );
+    return checkBody(B, clips[0]);
+  };
+
+test('solving and checking prints nothing by itself', t => {
+  const log = t.mock.method(console, 'log', () => {});
+  stroke(tentacle([['Balken', [0, 0.72, 0.75], [0.5, 0.1, 0.16]]]), 'Balken', '-12,67,75', '12,67,75');
+  assert.equal(log.mock.callCount(), 0);
+});
+
+test('a tentacle strokes along the underside of a beam, across and lengthwise', () => {
+  for (const [beam, from, to] of [
+    [['Balken', [0, 0.72, 0.75], [0.5, 0.1, 0.16]], '-12,67,75', '12,67,75'],
+    [['Balken', [0, 0.85, 0.75], [0.3, 0.1, 0.4]], '0,80,62', '0,80,88'],
+  ]) {
+    const r = stroke(tentacle([beam]), 'Balken', from, to);
+    assert.deepEqual(r.problems, [], r.text);
+  }
+});
+
+test('a stroke over an edge of a box, from the near face up and from the top down the far face', () => {
+  const near = stroke(tentacle([['Kiste', [0, 0.25, 0.8], [0.3, 0.5, 0.3]]]), 'Kiste', '0,30,65', '0,50,85'),
+    far = stroke(tentacle([['Kiste', [0, 0.25, 0.6], [0.3, 0.5, 0.2]]]), 'Kiste', '0,50,58', '0,40,70');
+  assert.deepEqual(near.problems, [], near.text);
+  assert.deepEqual(far.problems, [], far.text);
+});
+
+test('a stroke inside a gutter, along it and from wall to wall', () => {
+  // Halbes Rohr quer vor dem Tentakel, innen 12 cm, außen 14 cm
+  const N = 12,
+    ring = r => i => [r * Math.cos(Math.PI * (1 + i / N)), r * Math.sin(Math.PI * (1 + i / N))],
+    ids = [...Array(N + 1).keys()],
+    prof = [...ids.map(ring(0.12)), ...[...ids].reverse().map(ring(0.14))],
+    n = prof.length,
+    tri = prof.flatMap((_, i) => [i, (i + 1) % n, n + i, (i + 1) % n, n + ((i + 1) % n), n + i]);
+  for (let i = 0; i < N; i++)
+    for (const [a, b, c] of [
+      [i, i + 1, n - 1 - i],
+      [i + 1, n - 2 - i, n - 1 - i],
+    ])
+      tri.push(a, c, b, n + a, n + b, n + c);
+  const pos = [-0.25, 0.25].flatMap(x => prof.map(([z, y]) => [x, 0.55 + y, 0.75 + z])),
+    glb = addThing(tentacle([]), 'Rinne', pos, tri);
+  for (const [from, to] of [
+    ['-15,43,75', '15,43,75'],
+    ['0,49,66', '0,49,84'],
+  ]) {
+    const r = stroke(glb, 'Rinne', from, to);
+    assert.deepEqual(r.problems, [], r.text);
+  }
+});
+
+test('a loop that strokes the underside of a beam the whole time closes without a jump', () => {
+  const { B, clips } = openBody(
+      'creature from model.glb\nclip X loop\nposes\n0 spine.to=0,80,88\n1.5 spine.to=0,80,62\n2.2 spine.to=6,80,70\n' +
+        '3 spine.to=0,80,88\nexpect spine.tip touches Balken 0.3cm 0-3',
+      () => tentacle([['Balken', [0, 0.85, 0.75], [0.3, 0.1, 0.4]]]),
+    ),
+    r = checkBody(B, clips[0]),
+    { frames } = clips[0];
+  assert.deepEqual(r.problems, [], r.text);
+  for (const j of B.chains.spine.joints)
+    assert.ok(Math.hypot(...frames[0].p[j].map((v, k) => v - frames.at(-1).p[j][k])) < 1e-3, 'joint ' + j);
+});

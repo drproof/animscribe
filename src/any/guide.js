@@ -75,8 +75,20 @@ const clipOf = (model, d) =>
     d.nature && d.nature !== 'organic' && 'nature body ' + d.nature,
     'poses',
     ...d.rows,
+    d.line,
     d.expect,
   ].filter(Boolean);
+// Viele gleiche Glieder, durchgezählt ohne links und rechts: row1 bis row7, limb1 bis limb5, tentacle1 bis tentacle8
+const many = B => {
+  const L = Object.values(B.chains).filter(c => !c.sub && !c.ground && !c.side && /^[a-z]+\d+$/.test(c.name)),
+    stem = c => c.name.replace(/\d+$/, ''),
+    best = [...new Set(L.map(stem))]
+      .map(s => L.filter(c => stem(c) === s))
+      .sort((a, b) => b.length - a.length)[0];
+  return best?.length >= 4
+    ? { stem: stem(best[0]), n: best.length, row: !!best[0].set && best[0].mid }
+    : null;
+};
 
 // Den Auftrag versteht, wer ihn liest. Hier steht nur, in welchen Worten er sich messen lässt, mit den Namen dieses Körpers
 export function goalForms(B, name, target) {
@@ -92,6 +104,7 @@ export function goalForms(B, name, target) {
       .slice(0, 2),
     far = (c, k) => dist(c.tip, mix(B.things[k].lo, B.things[k].hi, 0.5)),
     [a, b] = two,
+    lot = many(B),
     own = b && left && far(left, a) + far(right, b) > far(left, b) + far(right, a) ? [b, a] : two;
   const motion = [
       n && a && `touch ${n}.tip ${a}`,
@@ -100,16 +113,33 @@ export function goalForms(B, name, target) {
       n && a && `taps ${n}.tip ${a} 2`,
       !a && left && `opposed ${left.name} ${right.name}`,
       !a &&
-        free.length > 2 &&
-        `wave ${free
-          .slice(0, 3)
-          .map(c => c.name)
-          .join(' ')}`,
+        (lot
+          ? `wave ${Array.from({ length: lot.n }, (_, k) => lot.stem + (lot.n - k)).join(' ')}`
+          : free.length > 2 &&
+            `wave ${free
+              .slice(0, 3)
+              .map(c => c.name)
+              .join(' ')}`),
       'rise|fall|forward body 20',
       !a && n && `excursion ${n} 10`,
       `return ${n ?? 'body'} 4`,
     ],
-    plain = [a && `figure clear ${b ?? a} 1cm`, B.legs.length && 'legs planted', 'figure still last .3'];
+    up = B.legs.find(c => c.name === name),
+    // Wer ein Bein hebt, prüft die anderen
+    stand = up
+      ? [
+          ...new Set(
+            B.legs
+              .filter(c => c !== up)
+              .map(c =>
+                c.name.replace(/\.[lr]$/, '') === up.name.replace(/\.[lr]$/, '')
+                  ? c.name
+                  : c.name.replace(/\.[lr]$/, '.lr'),
+              ),
+          ),
+        ].map(k => k + ' planted')
+      : [B.legs.length && 'legs planted'],
+    plain = [a && (b || !up) && `figure clear ${b ?? a} 1cm`, ...stand, 'figure still last .3'];
   return [
     'Add one expect per goal (cm). Use chain names for motion, .tip for contacts.' +
       (a ? ' Avoid = clear.' : ''),
@@ -141,18 +171,63 @@ function strokeOver(B, T, n, draft, k) {
   return null;
 }
 
+// The foot nearest to a low thing, set on top of it while the others stand
+function legOn(B, thing) {
+  const { lo, hi } = B.things[thing],
+    mid = mix(lo, hi, 0.5),
+    flat = c => Math.hypot(c.foot[0] - mid[0], c.foot[2] - mid[2]),
+    c = B.legs.filter(c => c.kind === 'leg' && c.side).sort((a, b) => flat(a) - flat(b))[0];
+  if (!c || B.legs.length < 3 || hi[1] - B.floor > 0.55 * c.len || flat(c) > 0.8 * c.len) return null;
+  const n = c.name,
+    d = firstClean(
+      B,
+      [1, 1.5].map(t => ({
+        c,
+        rows: [
+          '0 rest',
+          `${t} ${n}.to=${thing}.top`,
+          `${t + 0.8} hold`,
+          `${t + 1.8} rest`,
+          `${t + 2.2} hold`,
+        ],
+        expect: `expect ${n}.tip touches ${thing} ${t}-${t + 0.8}`,
+      })),
+    );
+  return d.bad.length ? null : d;
+}
+
+// Without a wish the nearest object is the target. Is it only in the way, its draft fails: then the next one that works
 export function bodyGuide(B, model, want) {
+  const first = page(B, model, want);
+  if (want || !first.bad) return first.text;
+  for (const other of first.rest.slice(0, 3)) {
+    const p = page(B, model, other);
+    if (!p.bad) return p.text;
+  }
+  return first.text;
+}
+
+function page(B, model, want) {
   const C = B.chains,
     chains = Object.values(C),
     legs = B.legs.length;
   const pair = pairUp(B, want),
     thing = pair.thing;
-  const hints = [];
+  const hints = [],
+    lot = many(B);
   let draft;
+  if (lot) {
+    const all = lot.stem + 's',
+      // Wer schon nach oben steht, neigt sich mit der zweiten Zahl nach außen
+      way = B.chains[lot.stem + 1].along[1] > 0.8 ? 'outward' : 'up';
+    hints.push(
+      `One after the other: wave ${lot.stem}${lot.n}..1 35 ${lot.row ? 'side' : 'up'} each .25 0.5-4 = each swings there and back once, ${lot.stem}${lot.n} first (${lot.stem}1..${lot.n} = the other way, -35 = ${lot.row ? 'right' : way === 'up' ? 'down' : 'inward'} first). It needs no rows. All together: 1 ${all}=${lot.row ? '30,0 (to its left; second number: back)' : `0,30 (second number: ${way})`}.`,
+    );
+  }
   if (thing) {
     const { lo, hi } = B.things[thing],
       center = mix(lo, hi, 0.5),
-      touch = (c, k, side = 0) => {
+      touch = (c, k, side = 0, still = 'mech') => {
         const n = c.name,
           root = B.J[c.joints[0]].rest,
           rows = ['0 rest'],
@@ -173,7 +248,7 @@ export function bodyGuide(B, model, want) {
         );
         return {
           c,
-          nature: tentacle ? 'fluid' : k === 0 ? 'mech' : 'organic',
+          nature: tentacle ? 'fluid' : k === 0 ? still : 'organic',
           rows,
           expect: 'expect ' + n + '.tip touches ' + thing + ' ' + t + '-' + (t + 0.3),
         };
@@ -189,7 +264,11 @@ export function bodyGuide(B, model, want) {
       some.flatMap(c =>
         /^tentacle/i.test(c.name)
           ? [0, cm(0.21 * c.len), -cm(0.21 * c.len)].map(x => touch(c, 0.8, x))
-          : (legs ? [0, 0.8, 0.6] : [0.8]).map(k => touch(c, k)),
+          : [
+              // A living body keeps its softness where it manages the reach with it
+              ...(legs && !B.rigid ? [touch(c, 0, 0, 'organic')] : []),
+              ...(legs ? [0, 0.8, 0.6] : [0.8]).map(k => touch(c, k)),
+            ],
       ),
     );
     // A support with long ground rails may not be able to step cleanly.
@@ -210,6 +289,13 @@ export function bodyGuide(B, model, want) {
       );
       if (!stationary.bad.length) draft = stationary;
     }
+    // Ein Huf auf einem Kasten: Was niedrig vor einem Fuß steht, erreicht das Bein am besten
+    const step = legOn(B, thing);
+    if (step && (!draft || (draft.bad.length && draft.c.kind === 'spine'))) draft = step;
+    else if (step)
+      hints.push(
+        `A foot on it: ${step.rows.slice(1, 3).join(' | ')} (lifts over the edge by itself) and ${step.expect}`,
+      );
     if (draft) {
       const left = pair.chains.find(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']);
       if (left)
@@ -230,7 +316,7 @@ export function bodyGuide(B, model, want) {
         stroke = draft.bad.length ? null : strokeOver(B, B.things[thing], n, draft, contact);
       if (stroke)
         hints.push(
-          `Stroke: ${stroke.from} then ${stroke.to} and expect ${n}.tip touches ${thing} 0.3cm T-T. Two rows on the surface are enough, the tip follows it in between.`,
+          `Stroke: ${stroke.from} then ${stroke.to} and expect ${n}.tip touches ${thing} 0.5cm T-T. Two rows on the surface are enough, the tip follows it in between.`,
         );
       if (!legs && draft.bad.length) {
         const c = draft.c,
@@ -252,7 +338,29 @@ export function bodyGuide(B, model, want) {
   }
   if (!draft) {
     const rows = ['0 rest'];
-    if (!B.lies && !legs && B.lo[1] > 0.02) {
+    if (lot?.row && !legs) {
+      const order = Array.from({ length: lot.n }, (_, k) => lot.stem + (lot.n - k)),
+        end = +(3 + 0.25 * lot.n).toFixed(1);
+      draft = firstClean(
+        B,
+        [35, 25, 15].map(deg => ({
+          rows: ['0 rest', end + 0.5 + ' rest'],
+          line: `wave ${lot.stem}${lot.n}..1 ${deg} side each .25 0.5-${end}`,
+          expect: 'expect motion wave ' + order.join(' '),
+        })),
+      );
+      hints.shift();
+      hints.push(
+        `wave = one after the other, each swings to its left, then right, then rests, ${lot.stem}${lot.n} first (${lot.stem}1..${lot.n} = other end first, -35 = right first). It needs no rows. All together: 1 ${lot.stem}s=30,0 (to its left; second number: back).`,
+      );
+    } else if (lot?.stem === 'limb' && !legs) {
+      draft = firstClean(
+        B,
+        (C[lot.stem + 1].along[1] > 0.8 ? [35, 20, 10] : [45, 30, 20, 10, -20]).map(deg => ({
+          rows: ['0 rest', `1.5 limbs=0,${deg}`, '2 hold', '3.5 rest'],
+        })),
+      );
+    } else if (!B.lies && !legs && B.lo[1] > 0.02) {
       const down = Math.max(1, cm(0.5 * B.lo[1]));
       rows.push('2 body=0,-' + down + ',0', '3 hold');
       hints.push(
@@ -315,24 +423,31 @@ export function bodyGuide(B, model, want) {
   }
   if (legs) {
     hints.push('at=LEFT,FORWARD walks.');
+    if (B.legs.includes(draft.c)) {
+      const s = draft.c.side === 'l' ? -4 : 4;
+      hints.push(
+        `Shift the weight off ${draft.c.name} with body=${s},0,-4 (left, up, forward) in its row, the feet stay. Not with at=, that makes steps.`,
+      );
+    }
     const free = chains.filter(c => !c.ground && c.joints.length >= 2 && !c.sub);
     const left = free.find(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']);
     if (left) hints.push(left.name + ' pair: mirrored angles. Opposite signs swing together sideways.');
     for (const low of free.filter(c => !c.side && c.tip[1] - B.floor < 0.5 * c.len))
       hints.push('For floor contact: expect ' + low.name + '.tip touches floor 1');
   }
-  return [
+  const text = [
     'Example f.rig',
     '```',
     ...clipOf(model, draft),
     '```',
     draft.bad?.length && `This draft is not clean yet: ${draft.bad[0]}`,
-    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats.',
+    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats. Time +.5 = after the row before, ~ = as long as it needs.',
     ...hints,
     ...goalForms(B, draft.c?.name, thing),
-    'check f.rig — READY stop, FIX revise, REVIEW decide.',
+    'check f.rig — READY stop, FIX revise (fix f.rig tries the edits after ->), REVIEW decide.',
     'export f.rig --keep --verify -o out.glb',
   ]
     .filter(Boolean)
     .join('\n');
+  return { text, bad: !!draft.bad?.length, rest: pair.rest };
 }

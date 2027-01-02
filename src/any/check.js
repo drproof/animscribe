@@ -6,7 +6,7 @@ import { apart, skinOf, skinned, capOf } from './skin.js';
 export { skinned };
 import { sunk } from './yield.js';
 import { contactPhases } from '../phases.js';
-import { motion } from './motion.js';
+import { motion, onto } from './motion.js';
 import { D, add, sub, mul, dot, len, norm, dist, mix, clamp, qmul, qinv, qrot } from '../math.js';
 
 const r1 = v => +(+v).toFixed(1),
@@ -155,10 +155,20 @@ export function checkBody(B, S) {
     info.push(
       'OLD NAMES this table uses chain names from animscribe 0.51 or earlier, the body is read as it was then: `animscribe pose FILE.glb` shows the names of today',
     );
+  else if (!B.groups && !S.bare)
+    info.push(
+      'OLD NAMES this body has a row or ring of equal limbs, and the table names them as animscribe 0.63 did: `animscribe guide FILE.glb` shows the names of today',
+    );
   if (S.held)
     info.push(
       `TALL the trunk stays ${cm(S.held.by)} lower than the rows ask at ${r2(S.held.t)}: its legs are straight there and stay on the ground. A jump goes higher and comes down sooner`,
     );
+  // `go` allein ist erlaubt (die Gangart zu einem Schritt oder Sprung am Ort), aber oft ist ein Weg gemeint
+  if (S.clip?.go && !S.move && !S.moves.length && /^(walk|trot|run|slither|swim)$/.test(S.clip.go.kind))
+    info.push(
+      `go ${S.clip.go.kind}, but no row goes anywhere: \`at=0,${Math.round(150 * size)}\` in a row leads it there, \`clip ${S.name} loop\` lets it ${S.clip.go.kind} in place`,
+    );
+  if (S.closed) info.push(`the loop goes back to its first row by itself, at ${r2(S.closed)}s`);
   if (S.move && feet.length)
     info.push(`in place, the ground passes at ${cm(S.move)}/s: move it in the game that fast`);
   for (const c of feet) {
@@ -209,8 +219,8 @@ export function checkBody(B, S) {
         // Kleine Beine sind schnell
         few = 10 / Math.sqrt(clamp(c?.kind === 'leg' ? 0.8 * c.len : 1, 0.12, 1));
       if (v < few) return;
-      // In einer Schleife geht es nach dem letzten Bild vorn weiter
-      const beside = k => w[S.loop && i + k >= N ? i + k - N + 1 : i + k] ?? 0,
+      // In einer Schleife geht es nach dem letzten Bild vorn weiter und vor dem ersten hinten
+      const beside = k => w[S.loop ? ((i + k - 1 + N - 1) % (N - 1)) + 1 : i + k] ?? 0,
         next = Math.max(beside(-1), beside(1)),
         side = Math.max(beside(-2), beside(2), 0.5);
       // Wo ein Schwanz oder Hals auf den Boden schlägt, endet die Bewegung zu Recht plötzlich
@@ -393,7 +403,14 @@ export function checkBody(B, S) {
       if (d > 0.02 * size && (!o || d > o.d)) short.set(c.name + what, { c, d, i, what, far, low });
     };
     for (const x of f.feet ?? [])
-      if (x.on && (x.own ?? 0) < 0.3 && f.yRaw < 0.06 * B.tall && !sunk[i])
+      if (
+        x.on &&
+        (x.own ?? 0) < 0.3 &&
+        f.yRaw < 0.06 * B.tall &&
+        // Kommt der Körper gerade erst aus der Luft herunter, fehlt dem Bein nichts
+        f.p[B.body][1] - B.J[B.body].rest[1] < 0.06 * B.tall &&
+        !sunk[i]
+      )
         see(
           x.c,
           x.miss ?? 0,
@@ -429,10 +446,12 @@ export function checkBody(B, S) {
         y = S.frames.slice(R.a, R.b + 1).map(f => f.p[B.body][1]),
         rise = Math.max(...y) - Math.min(y[0], y.at(-1)),
         need = (9.8 * t * t) / 8;
+      // Wer mit den Flügeln schlägt, fliegt, auch ohne `go fly`
+      if (S.flaps?.some(([a, b]) => Math.min(b, T[R.b]) - Math.max(a, T[R.a]) > 0.6 * t)) continue;
       if (t > 0.2 && rise < 0.35 * need)
         put(
           `FLOATS no foot on the ground t=${span(T[R.a], T[R.b])}, but the body rises only ${cm(rise)}: a jump that long rises ${cm(need)}`,
-          `make the jump ${r2(Math.sqrt((8 * Math.max(rise, 0.02 * size)) / 9.8))}s long or higher`,
+          `make the jump ${r2(Math.sqrt((8 * Math.max(rise, 0.02 * size)) / 9.8))}s long or higher${Object.values(B.chains).some(c => c.kind === 'wing') ? `, or let it fly: \`flap wings 40 ${r2(T[R.a])}-${r2(T[R.b])}\`` : ''}`,
         );
     }
   if (S.loop) {
@@ -693,6 +712,23 @@ function balance(B, S, P, feet, touch) {
   if (!R.length) return [];
   const [q] = R,
     most = Math.max(...off.slice(q.a, q.b + 1).filter(Boolean));
+  // Steht der Körper schon in Ruhe so, ist er befestigt, und die Bewegung ist nicht schuld
+  const L0 = skinOf(B).map(L => L.map(v => v.p)),
+    all0 = L0.flat(),
+    m0 = mul(all0.reduce(add, [0, 0, 0]), 1 / all0.length),
+    low0 = feet
+      .flatMap(c => c.joints.slice(-2).flatMap(e => L0[e]))
+      .filter(p => p[1] < (B.floor ?? 0) + 0.04 * B.size);
+  if (
+    low0.length &&
+    most <
+      0.06 * B.size +
+        outside(
+          low0.map(p => [p[0], p[2]]),
+          [m0[0], m0[2]],
+        )
+  )
+    return [];
   return [
     `TIP BALANCE it would fall over at ${span(S.times[q.a], S.times[q.b])}: the weight is ${cm(most)} outside the feet; shift the body over the feet that stand`,
   ];
@@ -960,6 +996,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
       : '';
   };
   const ok = q => q.d <= lim && q.deep <= most,
+    aim = () => onto(B, S, who, what, S.times[best.i], best.deep > most || !!span, best.deep > most),
     said = q => (q.deep > most ? `${cm(q.deep)} deep inside` : `${cm(q.d)} away`),
     fine = q => `${cm(q.d)}${q.deep > 0.004 * B.size ? `, ${cm(q.deep)} deep inside` : ''}`;
   if (long) {
@@ -986,10 +1023,11 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
     return result;
   };
   if (span && !one) {
-    const bad = V.find(q => !ok(q));
+    const off = V.filter(q => !ok(q)),
+      bad = off.length && off.reduce((a, q) => (q.d + q.deep > a.d + a.deep ? q : a));
     return bad
       ? fail(
-          `${said(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))} at ${at(V.reduce((a, q) => (!ok(q) && (ok(a) || q.d + q.deep > a.d + a.deep) ? q : a)))}${ok(best) ? `, it touches at ${at(best)}` : ''}`,
+          `${said(bad)} at ${at(bad)}${ok(best) ? `, it touches at ${at(best)}` : ''}${onto(B, S, who, what, S.times[(ok(best) ? bad : best).i], true, bad.deep > most)}`,
         )
       : contactResult(worst, `${fine(worst)} at most${hint(worst)}`);
   }
@@ -999,7 +1037,7 @@ function close(B, S, e, P, floor, fail, good, lost = fail) {
         one ? hit : best,
         `${fine(one ? hit : best)}${one ? '' : ` at ${at(best)}`}${hint(one ? hit : best)}`,
       )
-    : fail(`${said(best)}${one ? '' : ` at best, at ${at(best)}`}`);
+    : fail(`${said(best)}${one ? '' : ` at best, at ${at(best)}`}${aim()}`);
 }
 
 // expect PLACE touches floor|CHAIN [T] · PLACE.x|y|z <N|>N|A..B [T] · LEG planted · length A..B (Meter und Sekunden)
