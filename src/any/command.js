@@ -40,7 +40,8 @@ export function isStrange(cmd, file, buf) {
 // Keep every finding and measurement. A successful check is not an invitation
 // to keep polishing, but an untested request must never look complete.
 export function completion(r) {
-  if (r.problems.some(edit)) return 'FIX the issues above: `animscribe fix FILE.rig` tries the edits after -> and keeps what helps.';
+  if (r.problems.some(edit))
+    return 'FIX the issues above: `animscribe fix FILE.rig` tries the edits after -> and keeps what helps.';
   if (r.problems.length) return 'FIX the issues above, then check again.';
   if (r.open) return 'REVIEW unchecked expectations before delivery.';
   if (r.info.some(s => s.startsWith('MOTION ')))
@@ -102,7 +103,11 @@ export function bodyCommand(cmd, file, names, o) {
       say(`wrote ${to}${to === file ? `, the version before is ${file}.old` : ''}`);
     }
     const left = R.reports.find(r => r.problems.length);
-    say(left ? 'FIX what is left by hand, then check again.' : completion(R.reports.find(r => !/^READY/.test(completion(r))) ?? R.reports[0]));
+    say(
+      left
+        ? 'FIX what is left by hand, then check again.'
+        : completion(R.reports.find(r => !/^READY/.test(completion(r))) ?? R.reports[0]),
+    );
     return left ? 2 : 0;
   }
   // `look f.rig 2.2,5.4 [CLIP] [CHAIN ...]`: wo Körper und Spitzen zu diesen Zeiten sind, wie bei einer Figur

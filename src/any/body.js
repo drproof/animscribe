@@ -338,7 +338,11 @@ function ranks(J, kidsOf = i => J[i].kids) {
   for (const j of J) {
     const L = kidsOf(j.i).map(leaf).filter(Boolean);
     for (const n of new Set(L.map(c => c.path.length))) {
-      const S = L.filter(c => c.path.length === n).map(c => ({ ...c, at: J[c.root].rest, d: sub(c.tip, J[c.root].rest) })),
+      const S = L.filter(c => c.path.length === n).map(c => ({
+          ...c,
+          at: J[c.root].rest,
+          d: sub(c.tip, J[c.root].rest),
+        })),
         way = S.length >= 4 && norm(S.reduce((a, c) => add(a, norm(c.d)), [0, 0, 0])),
         R = way ? S.filter(c => dot(norm(c.d), way) > 0.95) : [];
       if (R.length < 4) continue;
@@ -609,7 +613,8 @@ function chains(B, own = new Map()) {
   const ring = new Map(),
     headed = main.some(c => c.mid && Math.abs(c.along[1]) < 0.75);
   for (const c of main)
-    if (!c.mid && !single && !headed && !c.set && !role(c)) ring.set(c.base, [...(ring.get(c.base) ?? []), c]);
+    if (!c.mid && !single && !headed && !c.set && !role(c))
+      ring.set(c.base, [...(ring.get(c.base) ?? []), c]);
   for (const [i, L] of ring) {
     if (L.length < 5) continue;
     const o = i >= 0 ? J[i].rest : [0, 0, 0],
@@ -761,7 +766,8 @@ function group(B, main, role) {
         count = k => kinds.filter(x => x === k).length,
         most = [...new Set(kinds)].sort((a, b) => count(b) - count(a))[0] ?? 'arm',
         it = { name, L };
-      for (const c of L) Object.assign(c, { set: it, kind: most === 'wing' ? 'arm' : most, side: '', mid: name === 'row' });
+      for (const c of L)
+        Object.assign(c, { set: it, kind: most === 'wing' ? 'arm' : most, side: '', mid: name === 'row' });
     },
     taken = n => main.some(c => c.set?.name === n);
   for (const { u, L } of ranks(J)) {
@@ -785,7 +791,8 @@ function group(B, main, role) {
         turn = c => Math.atan2(dot(sub(c.tip, o), B.left), dot(sub(c.tip, o), B.fwd)),
         L = alike.sort((a, b) => turn(a) - turn(b)),
         gap = L.map((c, k) => (k ? turn(c) - turn(L[k - 1]) : turn(c) + 2 * Math.PI - turn(L.at(-1))));
-      if (L.length < 5 || !L.some(c => c.mid) || Math.max(...gap) > 1.5 * ((2 * Math.PI) / L.length)) continue;
+      if (L.length < 5 || !L.some(c => c.mid) || Math.max(...gap) > 1.5 * ((2 * Math.PI) / L.length))
+        continue;
       // Steht der Körper auf ihnen, trägt auch das mittlere, das sonst als Kopf oder Schwanz gälte
       if (L.filter(c => c.ground).length > L.length / 2) {
         for (const c of L)
@@ -793,7 +800,11 @@ function group(B, main, role) {
       } else if (L.every(free) && !taken('limb')) {
         set(
           'limb',
-          L.sort((a, b) => ((turn(a) + 4 * Math.PI + 1e-6) % (2 * Math.PI)) - ((turn(b) + 4 * Math.PI + 1e-6) % (2 * Math.PI))),
+          L.sort(
+            (a, b) =>
+              ((turn(a) + 4 * Math.PI + 1e-6) % (2 * Math.PI)) -
+              ((turn(b) + 4 * Math.PI + 1e-6) % (2 * Math.PI)),
+          ),
         );
         for (const c of L) c.ring = (turn(c) + 4 * Math.PI) % (2 * Math.PI);
       }

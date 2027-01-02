@@ -24,7 +24,16 @@ export function beastStart(name, { wings }, aim = false) {
     'clip Walk 1 loop',
     'gait walk             # also trot gallop; acts: jump howl roar bite hit death',
     ...(wings
-      ? ['clip Fly 1 loop', 'gait fly', 'clip Takeoff 3', 'takeoff', 'clip Land 3', 'land', 'clip Flight 11', 'chain Stand .8 Takeoff Fly 3 Land Stand fit']
+      ? [
+          'clip Fly 1 loop',
+          'gait fly',
+          'clip Takeoff 3',
+          'takeoff',
+          'clip Land 3',
+          'land',
+          'clip Flight 11',
+          'chain Stand .8 Takeoff Fly 3 Land Stand fit',
+        ]
       : []),
   ];
 }

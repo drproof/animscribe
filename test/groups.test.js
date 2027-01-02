@@ -16,10 +16,14 @@ const [, , bird, , ibex, anemone] = models,
   cli = (...a) => execFileSync(process.execPath, ['bin/animscribe.js', ...a], { encoding: 'utf8' }),
   run = (model, rows) => {
     const spec = parseBody('creature from a.glb\n' + rows);
-    return bodyFor(spec, () => model, B => {
-      const S = solveClip(B, spec, spec.clips[0]);
-      return { B, S, r: reportOf(B, S) };
-    });
+    return bodyFor(
+      spec,
+      () => model,
+      B => {
+        const S = solveClip(B, spec, spec.clips[0]);
+        return { B, S, r: reportOf(B, S) };
+      },
+    );
   };
 
 test('a row of equal stalks is counted through instead of split into head, left and right', () => {
@@ -32,23 +36,35 @@ test('a row of equal stalks is counted through instead of split into head, left 
 
 test('wave ... each: one line lets every chain swing once, one after the other', () => {
   const rows = 'clip W auto\nposes\n0 rest\n5 rest\n';
-  const q = run(anemone, rows + 'wave row6..1 35 each .3 .5-4.5\nexpect motion wave row6 row5 row4 row3 row2 row1');
+  const q = run(
+    anemone,
+    rows + 'wave row6..1 35 each .3 .5-4.5\nexpect motion wave row6 row5 row4 row3 row2 row1',
+  );
   assert.match(q.r.text, /EXPECT 1 of 1 met/);
   assert.deepEqual(q.r.problems, []);
-  const back = run(anemone, rows + 'wave row1..6 35 each .3 .5-4.5\nexpect motion wave row1 row2 row3 row4 row5 row6');
+  const back = run(
+    anemone,
+    rows + 'wave row1..6 35 each .3 .5-4.5\nexpect motion wave row1 row2 row3 row4 row5 row6',
+  );
   assert.match(back.r.text, /EXPECT 1 of 1 met/);
   assert.throws(() => run(anemone, rows + 'wave rows 35 each 1 .5-4.5'), /need a longer time/);
   assert.throws(() => run(anemone, rows + 'wave rows 35 each .5-4.5'), /each SECONDS/);
 });
 
 test('a table and an export from 0.63 keep their names', () => {
-  const q = run(anemone, 'clip W auto\nposes\n0 rest\n1 arm1.l=20,0\n2 rest\nexpect motion excursion arm1.l 5');
+  const q = run(
+    anemone,
+    'clip W auto\nposes\n0 rest\n1 arm1.l=20,0\n2 rest\nexpect motion excursion arm1.l 5',
+  );
   assert.equal(q.B.groups, false);
   assert.match(q.r.text, /OLD NAMES/);
   assert.match(q.r.text, /EXPECT 1 of 1 met/);
   const out = exportBody(q.B, [q.S], true);
   assert.ok(loadBody(out).chains['arm1.l']);
-  const now = run(anemone, 'faces -z\nclip W auto\nposes\n0 rest\n1 row1=20,0\n2 rest\nexpect motion excursion row1 5'),
+  const now = run(
+      anemone,
+      'faces -z\nclip W auto\nposes\n0 rest\n1 row1=20,0\n2 rest\nexpect motion excursion row1 5',
+    ),
     again = loadBody(exportBody(now.B, [now.S], true));
   assert.ok(again.chains.row1);
   assert.equal(again.faces, '-z', 'the file remembers where its front is');
@@ -108,9 +124,15 @@ test('a target behind another thing is taken from above, and a tip from the side
 });
 
 test('a tentacle stroking over a dome bows aside at the near rim instead of passing through it', () => {
-  const q = run(models[1], 'clip Dome auto\nposes\n0 rest\n1.2 head.to=0,4,24\n4 head.to=0,4,92\n4.5 hold\nexpect legs planted');
+  const q = run(
+    models[1],
+    'clip Dome auto\nposes\n0 rest\n1.2 head.to=0,4,24\n4 head.to=0,4,92\n4.5 hold\nexpect legs planted',
+  );
   const deep = [...q.r.text.matchAll(/HIT head\/Kuppel.*?deepest ([\d.]+)cm/g)].map(m => +m[1]);
-  assert.ok(deep.every(d => d < 3), 'deepest ' + deep);
+  assert.ok(
+    deep.every(d => d < 3),
+    'deepest ' + deep,
+  );
 });
 
 test('a body that makes room for a leg stays where it is at the end of the clip instead of twitching back', () => {

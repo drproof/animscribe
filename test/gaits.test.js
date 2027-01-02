@@ -60,8 +60,7 @@ const both = L =>
   };
 
 test('side steps: the leg on that side goes first and the legs never cross', () => {
-  for (const x of [70, -70])
-    for (const make of [stilts, four]) clean(make, `0 rest\n~ at=${x},0`);
+  for (const x of [70, -70]) for (const make of [stilts, four]) clean(make, `0 rest\n~ at=${x},0`);
 });
 
 test('turning on the spot, both ways, on two, four and twenty legs', () => {
@@ -88,7 +87,10 @@ test('a leap with `~` takes as long as rising and falling takes, and no foot dra
     [stilts, 120, 25],
     [frog, 45, 7],
   ]) {
-    const { S } = clean(make, `0 rest\n~ crouch:.6\n~ at=0,${far / 2} body=0,${up}\n~ at=0,${far} crouch:.4\n~ at=0,${far}`);
+    const { S } = clean(
+      make,
+      `0 rest\n~ crouch:.6\n~ at=0,${far / 2} body=0,${up}\n~ at=0,${far} crouch:.4\n~ at=0,${far}`,
+    );
     assert.ok(S.rows[3].t - S.rows[1].t < 1.2, `${S.rows[3].t - S.rows[1].t}s`);
   }
 });
@@ -121,7 +123,8 @@ test('`go run`: its own pace with `~`, in place, at a given speed, and by itself
 });
 
 test('an S shaped way that does not fit the facing: the feet keep clear of each other', () => {
-  for (const make of [stilts, toes, four]) clean(make, '0 rest\n~ at=70,120 face=40\n~ at=-20,240 face=-40\n+.4 hold');
+  for (const make of [stilts, toes, four])
+    clean(make, '0 rest\n~ at=70,120 face=40\n~ at=-20,240 face=-40\n+.4 hold');
 });
 
 test('a jump with a half turn: the feet go around, not through each other', () => {

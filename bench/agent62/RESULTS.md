@@ -69,3 +69,15 @@ Alles hier sind eigene Entwürfe und Szenen, kein Lauf mit frischen Agenten.
 - **Breite Suche:** 606 kleine Entwürfe (jede freie Kette und der Rumpf in mehrere Richtungen, Gehen) auf 16 Modellen. Dabei gefundene und behobene Fehler des Werkzeugs: Der Rumpf zuckte am Ende des Clips zurück, wenn ein Bein Platz brauchte, lange Füße traten sich im Gang auf die Fersen, dicke schräge Beine ohne Fußknochen sanken mit dem Rand in den Boden. 115 Meldungen bleiben, die meisten zu Recht: Ein Faden der Anemone, der sich allein senkt, trifft den nächsten.
 - **Greifen ohne Zahlen:** `KETTE.to=DING` und `.top` für jede Kette, die auf den 16 Modellen ein Ding erreichen kann, mit `expect motion touch`: 43 Szenen. Mit 0.63.0 sind 9 sauber, jetzt 30. Der Rest verlangt fast nur Unmögliches, etwa den Fuß auf einen hohen Ball oder den Schwanz nach vorn.
 - **Kuppel:** Der erste Entwurf für Aufgabe 2 bleibt am fernen Fuß 1,6 cm zu kurz. Der Bericht schlägt dort jetzt `body=0,-8,8` vor, und `fix` macht den Entwurf damit in einem Aufruf sauber.
+- **Beliebige Körper:** 1321 kurze Entwürfe auf 38 gebauten Körpern (zwei bis zwanzig Beine, Flügel, Flossen, Fangarme, 15 cm bis 8 m), geprüft mit `check`. „Sauber“ heißt hier: keine Meldung im ersten Versuch, nicht dass jemand die Bewegung angesehen hat. Was erst der Zweig lesen kann, habe ich für 0.63.0 in dessen Schreibweise übersetzt:
+
+  | Aufgaben | Entwürfe | 0.63.0 | Zweig |
+  | --- | --- | --- | --- |
+  | Gehen: vor, zurück, zur Seite, drehen, Bogen, Schleife, Trab, Hüpfen | 189 | 157 | 188 |
+  | Ducken, springen, neigen, Kopf, Schwanz, ein Bein heben, umkehren | 396 | 312 | 384 |
+  | Schleichen, Halt, Kreis, S-Kurve, Erschrecken, Drehsprung, Doppelsprung | 378 | 221 | 343 |
+  | Körper ohne Beine oder mit Flügeln | 358 | 329 | 351 |
+
+- **Gegenprobe:** An diesen 38 Körpern habe ich das Werkzeug eingestellt, die Zahlen sind also zu gut. 24 zufällig gebaute Körper, die erst danach entstanden, mit denselben Aufgaben: 1010 von 1096 sauber (92 %), mit 0.63.0 879 (80 %). Beim Gehen sind es auf beiden Ständen 198 von 216. Es fehlen vor allem drei Körper mit sechs und acht Beinen, deren Nachbarbeine sich 1 bis 2 cm streifen, und schnelle Sprünge.
+- **Rennen:** `go run` ist eine eigene Gangart. Sie kommt von selbst, wenn die Zeit für das Gehen zu kurz ist.
+- **Testlauf:** 604 Tests auf Linux mit Node 22, zwei schlugen an und sind danach behoben.

@@ -43,8 +43,8 @@ export function pick(B, name, fail) {
   const run = /^([a-z]+)(\d+)\.\.(?:\1)?(\d+)(\.(?:l|r|lr))?$/.exec(name);
   if (run) {
     const [a, b] = [+run[2], +run[3]];
-    return Array.from({ length: Math.min(200, Math.abs(b - a) + 1) }, (_, k) => a + (b < a ? -k : k)).flatMap(k =>
-      pick(B, run[1] + k + (run[4] ?? ''), fail),
+    return Array.from({ length: Math.min(200, Math.abs(b - a) + 1) }, (_, k) => a + (b < a ? -k : k)).flatMap(
+      k => pick(B, run[1] + k + (run[4] ?? ''), fail),
     );
   }
   if (name.includes(',')) return [...new Set(name.split(',').flatMap(n => pick(B, n, fail)))];
@@ -65,7 +65,8 @@ export function pick(B, name, fail) {
       );
     });
   // Die Flügel eines Falters sehen aus wie Flossen: kurz, mit einem Knochen und zur Seite
-  if (!L.length && base === 'wing') L.push(...wingsOf(B).filter(c => !side || side === 'lr' || c.side === side));
+  if (!L.length && base === 'wing')
+    L.push(...wingsOf(B).filter(c => !side || side === 'lr' || c.side === side));
   if (!L.length)
     fail(`no chain "${name}", there are: ${all.map(c => c.name).join(' ')} (leg.lr = both, legs = all)`);
   return L;
@@ -158,7 +159,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       // Geht die Kette in dieser Haltung durch ein anderes Ding als das, zu dem sie will?
       blocked = (c, f, W, p, name) => {
         const others = Object.values(B.things).filter(
-            it => it !== B.things[name] && it.hi[1] > B.floor + 0.012 * size && it.hi.every((v, k) => v > it.lo[k]),
+            it =>
+              it !== B.things[name] &&
+              it.hi[1] > B.floor + 0.012 * size &&
+              it.hi.every((v, k) => v > it.lo[k]),
           ),
           way = [f.p[c.joints[0]]];
         if (!others.length) return false;
@@ -225,7 +229,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
               // Steht von dort aus etwas anderes im Weg, kommt sie von oben, wenn dort frei ist
               if (B.things[name] && blocked(c, f, W, p, name)) {
                 const q = placeOn(B, name + '.top', from, thick);
-                if (!blocked(c, f, reachTo(B, c, f, q, { side, low: B.floor, over: true, top: true }), q, name))
+                if (
+                  !blocked(c, f, reachTo(B, c, f, q, { side, low: B.floor, over: true, top: true }), q, name)
+                )
                   [p, name] = [q, name + '.top'];
               }
               if (name === said && len(d) > 1e-6)
@@ -447,7 +453,11 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       a = Math.abs(q.face - p.face);
     if (d < 0.004 * size && a < 1) continue;
     const [side, slid] = [q.face - p.face, 0].map(turned =>
-      asideWay([0, 1].map(k => (q.at[k] - p.at[k]) / 100), (p.face + q.face) / 2, turned),
+      asideWay(
+        [0, 1].map(k => (q.at[k] - p.at[k]) / 100),
+        (p.face + q.face) / 2,
+        turned,
+      ),
     );
     const last = moves.at(-1),
       // Auf der Stelle drehen ist ein eigener Gang: Da treten die Füße anders als unterwegs
@@ -472,7 +482,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     },
     // `shake body` und `wave body` an einem Rumpf ohne eigene Kette: Der ganze Körper rollt, dreht sich oder nickt hin und her
     sways = clip.lines
-      .filter(q => (q.type === 'shake' || q.type === 'wave') && q.who === 'body' && !B.chains.body && !B.chains.spine)
+      .filter(
+        q =>
+          (q.type === 'shake' || q.type === 'wave') && q.who === 'body' && !B.chains.body && !B.chains.spine,
+      )
       .map(q => ({
         k: { side: 3, up: 4, roll: 5 }[q.dir],
         amp: q.amp ?? (q.type === 'shake' ? 12 : 8),
@@ -488,7 +501,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         if (t <= a || t >= b) continue;
         const n = loop && a <= 0 && b >= dur ? Math.max(1, Math.round(rate * dur)) / dur : rate,
           ends = Math.min(0.3, 0.3 * (b - a)),
-          soft = loop && a <= 0 && b >= dur ? 1 : smooth(clamp((t - a) / ends, 0, 1)) * smooth(clamp((b - t) / ends, 0, 1));
+          soft =
+            loop && a <= 0 && b >= dur
+              ? 1
+              : smooth(clamp((t - a) / ends, 0, 1)) * smooth(clamp((b - t) / ends, 0, 1));
         out[k] += amp * soft * Math.sin(2 * Math.PI * n * (t - a));
       }
       return out;
@@ -510,7 +526,11 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   let belt = null;
   // Ohne Tempo und ohne Weg in einer Schleife geht sie in dem Tempo, das ihren Beinen liegt
   const own = loop && !moves.length && clip.go && /^(walk|trot|run|hop|slither|swim)$/.test(style),
-    tread = clip.go?.speed ? clip.go.speed / 100 : own ? +(((style === 'run' ? 2.8 : 2.1) * size) / walkTime(3 * size)).toPrecision(2) : 0;
+    tread = clip.go?.speed
+      ? clip.go.speed / 100
+      : own
+        ? +(((style === 'run' ? 2.8 : 2.1) * size) / walkTime(3 * size)).toPrecision(2)
+        : 0;
   const laid = B.lies && !tread;
   if (tread && !loop) fail(clip.go.ln, `speed is for a walk in place: \`clip ${clip.name} loop\``);
   if (tread && moves.length) fail(clip.go.ln, '`speed` keeps it in place: leave out `at` and `face`');
@@ -701,7 +721,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           .map(c => {
             const r = J[c.joints[0]].rest,
               d = sub(c.foot, r),
-              whole = c.joints.reduce((a, j, k) => a + dist(J[j].rest, k + 1 < c.joints.length ? J[c.joints[k + 1]].rest : c.foot), 0),
+              whole = c.joints.reduce(
+                (a, j, k) => a + dist(J[j].rest, k + 1 < c.joints.length ? J[c.joints[k + 1]].rest : c.foot),
+                0,
+              ),
               // Ein wenig gibt der Körper nach
               up = Math.hypot(d[1], dot(d, F)) - 0.04 * whole;
             return Math.sqrt(Math.max(0, whole ** 2 - up ** 2)) - Math.abs(dot(d, X));
@@ -764,12 +787,12 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           : run > 0
             ? mix1(0.45, 0.64, run)
             : L.length < 3
-            ? 0.42
-            : trot
-              ? 0.45
-              : rows >= 3
-                ? 0.42
-                : clamp(0.3 * NB.pace, 0.28, 0.34);
+              ? 0.42
+              : trot
+                ? 0.45
+                : rows >= 3
+                  ? 0.42
+                  : clamp(0.3 * NB.pace, 0.28, 0.34);
     L.filter(c => c.ring !== undefined).forEach((c, k) => (c.ix = k));
     const phase = c => {
       // Beim Hüpfen gehen alle zusammen, die hinteren einen Hauch später
@@ -789,18 +812,24 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   function walkTime(way, turned = 0, aside = 0, run = style === 'run' ? 1 : 0) {
     if (!way && !turned) return 0;
     const L = B.legs,
-      T0 = way / ((0.42 + 0.7 * run) * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
+      T0 =
+        way /
+        ((0.42 + 0.7 * run) * Math.sqrt(9.8 * Math.max(0.05, L.length ? B.tall : 0.25 * size)) * NB.pace);
     if (!L.length || !/^(walk|trot|run|hop)$/.test(style)) return T0;
     const all = way + turned * D * footReach(),
       // Ein Bein schwingt wie ein Pendel: lange Beine langsamer
       // und auch ein sehr kleines braucht ein paar Bilder dafür
-      least = Math.max(0.14, (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25));
+      least = Math.max(
+        0.14,
+        (0.32 * Math.sqrt(Math.max(B.tall, 0.5 * L[0].len))) / clamp(NB.pace, 0.85, 1.25),
+      );
     let T = Math.max(T0, 0.2);
     for (let k = 0; k < 140; k++) {
       const { n, want, swing, phase, top } = gait(all, T, way, aside, turned, run),
         ph = L.map(phase),
         P = T / (n - 1 + Math.max(...ph) - Math.min(...ph) + swing + (style === 'hop' ? 0.4 : 0));
-      const quick = top / T / swing > (1.35 + 1.1 * run) * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
+      const quick =
+        top / T / swing > (1.35 + 1.1 * run) * Math.sqrt(9.8 * B.tall) * clamp(NB.pace, 0.85, 1.2);
       if (!quick && P * swing >= least && (n >= want || clip.go?.rate)) break;
       T *= 1.05;
     }
@@ -837,7 +866,8 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       lat += dot(d, qrot(a.q, X));
       along += Math.abs(dot(d, qrot(a.q, F)));
     }
-    const spin = (turn(m.b) - turn(m.a)) * D * 0.5 * Math.max(soleOf([c]), m.spins ? Math.abs(dot(c.foot, X)) : 0),
+    const spin =
+        (turn(m.b) - turn(m.a)) * D * 0.5 * Math.max(soleOf([c]), m.spins ? Math.abs(dot(c.foot, X)) : 0),
       cross = Math.abs(lat) + Math.abs(spin);
     return {
       w: m.spins ? 1 : smooth(clamp((cross / (cross + along + 1e-9) - 0.35) / 0.25, 0, 1)),
@@ -870,10 +900,15 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         pass();
         continue;
       }
-      const
-// Der andere Fuß steht dort oder kommt gleich dorthin, bevor dieser wieder geht
+      const // Der andere Fuß steht dort oder kommt gleich dorthin, bevor dieser wieder geht
         next = out.get(c).find(s => s.a > q.b)?.a ?? m.b,
-        near = [at(k, q.b), ...out.get(k).filter(s => s.b > q.b && s.b < next && s.a < q.b).map(s => s.to)],
+        near = [
+          at(k, q.b),
+          ...out
+            .get(k)
+            .filter(s => s.b > q.b && s.b < next && s.a < q.b)
+            .map(s => s.to),
+        ],
         lack = Math.max(...near.map(p => 0.75 * gap - dot(sub(q.to, p), side)));
       if (lack > 0) q.to = add(q.to, mul(side, Math.min(lack, 0.6 * gap)));
       pass();
@@ -908,7 +943,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         long = Math.max(6 * B.tall, tread * dur),
         run = hurry.find(q => walkTime(long, 0, 0, q) <= (1.25 * long) / tread) ?? hurry.at(-1),
         g = gait(tread * dur, dur, undefined, 0, 0, run);
-      belt = { ...g, run: run ?? (style === 'run' ? 1 : 0), rise: rise((dur / g.n) * g.swing), P: dur / g.n, long: (tread * dur) / g.n };
+      belt = {
+        ...g,
+        run: run ?? (style === 'run' ? 1 : 0),
+        rise: rise((dur / g.n) * g.swing),
+        P: dur / g.n,
+        long: (tread * dur) / g.n,
+      };
       return out;
     }
     for (const m of moves) {
@@ -926,7 +967,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         // Im Kreis und zur Seite zählt jeder Schritt, sonst käme der andere Fuß nicht vorbei. Innen in einer Kurve nicht
         sidles = m.spins || m.slid > 0.5 * m.way,
         // Seitwärts und im Drehen geht das Bein voran, das auf dieser Seite steht, das andere schließt auf: So kreuzt sich nichts
-        mate = c => L.find(k => k !== c && k.row === c.row && k.side && c.side && k.side !== c.side && k.ring === undefined),
+        mate = c =>
+          L.find(
+            k => k !== c && k.row === c.row && k.side && c.side && k.side !== c.side && k.ring === undefined,
+          ),
         timed = c => {
           const k = mate(c),
             w = aside.get(c).w + (k ? aside.get(k).w : 0);
@@ -995,13 +1039,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   }
   // Wie sehr sie gerade rennt, 0 bis 1
   const runs = t =>
-    (belt ? belt.run : (moves.find(m => t >= m.a && t <= m.b && m.P)?.run ?? (style === 'run' ? 1 : 0))) * amount(t);
+    (belt ? belt.run : (moves.find(m => t >= m.a && t <= m.b && m.P)?.run ?? (style === 'run' ? 1 : 0))) *
+    amount(t);
   const hurry = belt ? belt.run : Math.max(style === 'run' ? 1 : 0, ...moves.map(m => m.run ?? 0));
   const lift = c =>
       clip.go?.lift
         ? clip.go.lift / 100
-        : (1 + 0.5 * hurry) *
-          0.16 * Math.sqrt(Math.min(B.tall, c.len) * c.len) * NB.lift +
+        : (1 + 0.5 * hurry) * 0.16 * Math.sqrt(Math.min(B.tall, c.len) * c.len) * NB.lift +
           (style === 'hop' ? (belt?.rise ?? moves.find(m => m.rise)?.rise ?? 0) : 0),
     // Erst hoch, dann nach vorn, sonst schleift er
     high1 = u =>
@@ -1095,7 +1139,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
             roll = len(go) > 1e-6 ? clamp(dot(norm(go), qrot(s.q, F)), 0, 1) : 0;
           air = high1(u);
           return {
-            p: add(s.around ? add(mix(p, s.to, e), mul(s.around, 4 * e * (1 - e))) : mix(p, s.to, e), mul(Y, up * air)),
+            p: add(
+              s.around ? add(mix(p, s.to, e), mul(s.around, 4 * e * (1 - e))) : mix(p, s.to, e),
+              mul(Y, up * air),
+            ),
             q: slerp(q, s.q, e),
             air,
             u,
@@ -1123,11 +1170,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           n = flights.findIndex(r => t <= r[1]),
           // Zwischen zwei Flügen stehen sie dort, wo der Körper in der Mitte dieser Zeit ist
           stand = k =>
-            k <= 0
-              ? hop.a
-              : k >= flights.length
-                ? hop.b
-                : (flights[k - 1][1] + flights[k][0]) / 2,
+            k <= 0 ? hop.a : k >= flights.length ? hop.b : (flights[k - 1][1] + flights[k][0]) / 2,
           [a, b] = n < 0 ? [stand(flights.length), stand(flights.length)] : [stand(n), stand(n + 1)],
           k = n < 0 ? 1 : smooth(clamp((t - flights[n][0]) / (flights[n][1] - flights[n][0] || 1), 0, 1));
         // Im Drehsprung gehen die Füße um den Körper herum, nicht geradeaus unter ihm durch
@@ -2224,7 +2267,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     const posed = add(at, qrot(f.old[e], sub(c.foot, J[e].rest))),
       u = clamp((own - 0.08) / 0.78, 0, 1),
       over = (u + smooth(u)) / 2,
-      up = Math.max(0.06 * c.len, 0.8 * lift(c)) * smooth(clamp(own / 0.25, 0, 1)) * smooth(clamp((1 - own) / 0.5, 0, 1));
+      up =
+        Math.max(0.06 * c.len, 0.8 * lift(c)) *
+        smooth(clamp(own / 0.25, 0, 1)) *
+        smooth(clamp((1 - own) / 0.5, 0, 1));
     return {
       ...x,
       c,
@@ -2408,7 +2454,16 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 const g = rise(p, q, w, arc);
                 return some.every(v => stands.every(it => !stuck(it, add(g, v), 0.003 * size)));
               });
-          const tries = [[0, 0], [0, 0.03], [0.5, 0.03], [1, 0.03], [1, 0.06], [2, 0.06], [3, 0.06], [3, 0.1]];
+          const tries = [
+            [0, 0],
+            [0, 0.03],
+            [0.5, 0.03],
+            [1, 0.03],
+            [1, 0.06],
+            [2, 0.06],
+            [3, 0.06],
+            [3, 0.1],
+          ];
           arcs.set(c, tries.map(([k, h]) => [k, h * size]).find(free) ?? [0, 0]);
         }
         return rise(p, q, w, arcs.get(c));
@@ -2522,7 +2577,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   // Die Spitze an ihren Ort, und der Arm dahinter um die Dinge herum
   function lead(c, to) {
     const back = snapshot(),
-      near = c.joints.length > 2 && !B.rigid ? Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size) : [];
+      near =
+        c.joints.length > 2 && !B.rigid
+          ? Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size)
+          : [];
     const bad = led => buried(B, c, near, frames, tipOf) + (led ?? []).reduce((n, s) => n + s.gave, 0),
       first = play(c, to);
     if (!near.length) return;
@@ -2908,7 +2966,8 @@ function legShape(B, c, F, X) {
     // Hat es einen kurzen Fuß am Ende, bleibt der flach. Sonst reicht der letzte Knochen bis zum Boden
     // Auch ohne Knie, wenn der letzte Knochen lang am Boden liegt
     paw =
-      (n >= 3 || (n === 2 && Math.hypot(c.foot[0] - last[0], c.foot[2] - last[2]) > 2 * (last[1] - B.floor))) &&
+      (n >= 3 ||
+        (n === 2 && Math.hypot(c.foot[0] - last[0], c.foot[2] - last[2]) > 2 * (last[1] - B.floor))) &&
       last[1] - B.floor < 0.32 * c.len &&
       dist(last, c.foot) < 0.4 * c.len,
     P = paw ? c.joints.slice(0, ankle + 1).map(j => J[j].rest) : [...c.joints.map(j => J[j].rest), c.foot],
@@ -3063,7 +3122,11 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
         walkTime(
           Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100,
           turn,
-          asideWay([0, 1].map(k => (a[k] - was.at[k]) / 100), (f + was.face) / 2, f - was.face),
+          asideWay(
+            [0, 1].map(k => (a[k] - was.at[k]) / 100),
+            (f + was.face) / 2,
+            f - was.face,
+          ),
         ),
         turn / (95 * N.pace),
       );
@@ -3085,15 +3148,32 @@ function timed(B, clip, N, fail, walkTime, reachTime, asideWay) {
       // Dazu kommt die Zeit, in der die Beine ihn aus der Hocke heraus schnell machen oder nachher abfangen
       const way = Math.hypot(a[0] - was.at[0], a[1] - was.at[1]) / 100,
         up = Math.max(...[r.v, was.v].map(v => (v.body?.[1] ?? 0) / 100)),
-        deep = 0.3 * B.tall * Math.max(0.3, ...[r, was].flatMap(q => (q.words ?? []).filter(w => w.w === 'crouch').map(w => w.k)));
+        deep =
+          0.3 *
+          B.tall *
+          Math.max(
+            0.3,
+            ...[r, was].flatMap(q => (q.words ?? []).filter(w => w.w === 'crouch').map(w => w.k)),
+          );
       now.t =
         B.legs.length && (way || turn) && up > 0.22 * B.tall
-          ? +(t + Math.max(Math.sqrt((2 * up) / 9.8) + (2 * deep) / Math.sqrt(2 * 9.8 * up), way / (2.5 * Math.sqrt(9.8 * B.tall)), 0.1)).toFixed(2)
+          ? +(
+              t +
+              Math.max(
+                Math.sqrt((2 * up) / 9.8) + (2 * deep) / Math.sqrt(2 * 9.8 * up),
+                way / (2.5 * Math.sqrt(9.8 * B.tall)),
+                0.1,
+              )
+            ).toFixed(2)
           : +(t + Math.max(0.25 * root, need, 0.12)).toFixed(2);
     }
     if (out.length && now.t <= t) fail(r.ln, `row ${now.t} comes after ${t}: times must grow`);
     t = now.t;
-    was = { ...(r.hold ? was : { v: r.v, words: r.words }), at: r.at ?? was.at, face: r.face?.[0] ?? was.face };
+    was = {
+      ...(r.hold ? was : { v: r.v, words: r.words }),
+      at: r.at ?? was.at,
+      face: r.face?.[0] ?? was.face,
+    };
     out.push(now);
     if (r !== clip.rows.at(-1)) continue;
     // Eine Schleife endet mit der Zeile, mit der sie begann: Fehlt die, kommt sie von selbst dazu

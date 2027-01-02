@@ -82,8 +82,12 @@ const clipOf = (model, d) =>
 const many = B => {
   const L = Object.values(B.chains).filter(c => !c.sub && !c.ground && !c.side && /^[a-z]+\d+$/.test(c.name)),
     stem = c => c.name.replace(/\d+$/, ''),
-    best = [...new Set(L.map(stem))].map(s => L.filter(c => stem(c) === s)).sort((a, b) => b.length - a.length)[0];
-  return best?.length >= 4 ? { stem: stem(best[0]), n: best.length, row: !!best[0].set && best[0].mid } : null;
+    best = [...new Set(L.map(stem))]
+      .map(s => L.filter(c => stem(c) === s))
+      .sort((a, b) => b.length - a.length)[0];
+  return best?.length >= 4
+    ? { stem: stem(best[0]), n: best.length, row: !!best[0].set && best[0].mid }
+    : null;
 };
 
 // Den Auftrag versteht, wer ihn liest. Hier steht nur, in welchen Worten er sich messen lässt, mit den Namen dieses Körpers
@@ -123,9 +127,17 @@ export function goalForms(B, name, target) {
     up = B.legs.find(c => c.name === name),
     // Wer ein Bein hebt, prüft die anderen
     stand = up
-      ? [...new Set(B.legs.filter(c => c !== up).map(c => (c.name.replace(/\.[lr]$/, '') === up.name.replace(/\.[lr]$/, '') ? c.name : c.name.replace(/\.[lr]$/, '.lr'))))].map(
-          k => k + ' planted',
-        )
+      ? [
+          ...new Set(
+            B.legs
+              .filter(c => c !== up)
+              .map(c =>
+                c.name.replace(/\.[lr]$/, '') === up.name.replace(/\.[lr]$/, '')
+                  ? c.name
+                  : c.name.replace(/\.[lr]$/, '.lr'),
+              ),
+          ),
+        ].map(k => k + ' planted')
       : [B.legs.length && 'legs planted'],
     plain = [a && (b || !up) && `figure clear ${b ?? a} 1cm`, ...stand, 'figure still last .3'];
   return [
@@ -171,7 +183,13 @@ function legOn(B, thing) {
       B,
       [1, 1.5].map(t => ({
         c,
-        rows: ['0 rest', `${t} ${n}.to=${thing}.top`, `${t + 0.8} hold`, `${t + 1.8} rest`, `${t + 2.2} hold`],
+        rows: [
+          '0 rest',
+          `${t} ${n}.to=${thing}.top`,
+          `${t + 0.8} hold`,
+          `${t + 1.8} rest`,
+          `${t + 2.2} hold`,
+        ],
         expect: `expect ${n}.tip touches ${thing} ${t}-${t + 0.8}`,
       })),
     );
@@ -338,7 +356,9 @@ function page(B, model, want) {
     } else if (lot?.stem === 'limb' && !legs) {
       draft = firstClean(
         B,
-        (C[lot.stem + 1].along[1] > 0.8 ? [35, 20, 10] : [45, 30, 20, 10, -20]).map(deg => ({ rows: ['0 rest', `1.5 limbs=0,${deg}`, '2 hold', '3.5 rest'] })),
+        (C[lot.stem + 1].along[1] > 0.8 ? [35, 20, 10] : [45, 30, 20, 10, -20]).map(deg => ({
+          rows: ['0 rest', `1.5 limbs=0,${deg}`, '2 hold', '3.5 rest'],
+        })),
       );
     } else if (!B.lies && !legs && B.lo[1] > 0.02) {
       const down = Math.max(1, cm(0.5 * B.lo[1]));

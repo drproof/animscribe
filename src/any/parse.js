@@ -130,14 +130,17 @@ export function parseBody(src) {
         each: null,
         ln,
       };
-      if (!a[0]) fail(`use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [each SECONDS] [FROM-TO]`);
+      if (!a[0])
+        fail(`use: ${w} CHAINS [DEG] [side|up|roll] [rate PER_SECOND] [waves N] [each SECONDS] [FROM-TO]`);
       for (let k = 1; k < a.length; k++) {
         const x = a[k],
           r = /^(\d*\.?\d+)-(\d*\.?\d+)$/.exec(x);
         if (r) [q.a, q.b] = [+r[1], +r[2]];
         else if (x === 'side' || x === 'up' || x === 'roll') q.dir = x;
         else if (x === 'each' && w !== 'shake' && !(+a[k + 1] > 0))
-          fail(`${w}: each SECONDS = how much later each next chain starts, e.g. \`${w} row6..1 35 each .25 .5-4\``);
+          fail(
+            `${w}: each SECONDS = how much later each next chain starts, e.g. \`${w} row6..1 35 each .25 .5-4\``,
+          );
         else if (x === 'rate' || x === 'waves' || (x === 'each' && w !== 'shake')) q[x] = +a[++k];
         else if (!Number.isNaN(+x)) q.amp = +x;
         else
@@ -177,12 +180,29 @@ export function parseBody(src) {
 }
 
 // Naheliegende andere Formen derselben Wörter: `touch` und `touches`, `taps` und `tap`, `at 1.2` und `1.2`
-const WORDS = { touch: 'touches', touching: 'touches', clears: 'clear', stays: 'still', stand: 'planted', stands: 'planted' },
-  MOTIONS = { touches: 'touch', tap: 'taps', waves: 'wave', reaches: 'reach', returns: 'return', rises: 'rise', falls: 'fall' };
+const WORDS = {
+    touch: 'touches',
+    touching: 'touches',
+    clears: 'clear',
+    stays: 'still',
+    stand: 'planted',
+    stands: 'planted',
+  },
+  MOTIONS = {
+    touches: 'touch',
+    tap: 'taps',
+    waves: 'wave',
+    reaches: 'reach',
+    returns: 'return',
+    rises: 'rise',
+    falls: 'fall',
+  };
 function plain(a) {
   const own = a[0] === 'motion' ? MOTIONS : WORDS,
     L = a.map((w, k) => (k === 1 && Object.hasOwn(own, w) ? own[w] : w));
-  return L.filter((w, k) => !(k > 1 && /^(at|from|during)$/.test(w) && /^\d*\.?\d+(-\d*\.?\d+)?$/.test(L[k + 1] ?? '')));
+  return L.filter(
+    (w, k) => !(k > 1 && /^(at|from|during)$/.test(w) && /^\d*\.?\d+(-\d*\.?\d+)?$/.test(L[k + 1] ?? '')),
+  );
 }
 
 function row(w, a, ln, fail) {
@@ -198,10 +218,14 @@ function row(w, a, ln, fail) {
       else if (/\.to$/.test(k) && /^[\p{L}_]/u.test(v)) (r.on ??= []).push({ k, v });
       else {
         if (k !== 'body' && /^[\p{L}_]{2,}/u.test(v) && !/\.(to|curl)$/.test(k))
-          fail(`${k}=${v}: to lead its tip to a thing write \`${k.replace(/\.tip$/, '')}.to=${v}\`, ${k} takes numbers`);
+          fail(
+            `${k}=${v}: to lead its tip to a thing write \`${k.replace(/\.tip$/, '')}.to=${v}\`, ${k} takes numbers`,
+          );
         r.v[k] = nums(v, fail, k);
         if (/\.to$/.test(k) && r.v[k].length < 3)
-          fail(`${k}=${v}: a place needs three numbers, \`${k}=X,Y,Z\` = left, height above the ground, forward in cm`);
+          fail(
+            `${k}=${v}: a place needs three numbers, \`${k}=X,Y,Z\` = left, height above the ground, forward in cm`,
+          );
       }
       continue;
     }

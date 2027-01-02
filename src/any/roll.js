@@ -53,7 +53,8 @@ const nearby = (L, half, loop, of) => {
     const n = L.length - 1;
     return L.map((_, i) => {
       const some = [];
-      for (let k = i - half; k <= i + half; k++) if (loop) some.push(L[((k % n) + n) % n]);
+      for (let k = i - half; k <= i + half; k++)
+        if (loop) some.push(L[((k % n) + n) % n]);
         else if (k >= 0 && k <= n) some.push(L[k]);
       return of(some);
     });
@@ -115,4 +116,5 @@ export function rollPath(B, c, things, { frames, times, tipOf, weight, loop }) {
   return out.map((a, i) => a * Math.min(1, weight(i) / 0.1));
 }
 
-export const turned = (o, tip, deg) => (Math.abs(deg) < 0.01 || dist(o, tip) < 1e-6 ? null : qaxis(norm(sub(tip, o)), deg));
+export const turned = (o, tip, deg) =>
+  Math.abs(deg) < 0.01 || dist(o, tip) < 1e-6 ? null : qaxis(norm(sub(tip, o)), deg);

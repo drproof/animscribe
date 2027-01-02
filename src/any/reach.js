@@ -55,7 +55,13 @@ function bow(D, L, n, want, all, snake = false, hook = 1) {
 }
 
 // f: ein Bild mit W, p. side: zu welcher Seite der Bogen geht, over: von oben her. w: 0 = bisherige Haltung, 1 = am Ort. Ergebnis: neue Drehungen
-export function reachTo(B, c, f, goal, { side = 1, w = 1, low = -Infinity, over = false, top = false, hook = 1 } = {}) {
+export function reachTo(
+  B,
+  c,
+  f,
+  goal,
+  { side = 1, w = 1, low = -Infinity, over = false, top = false, hook = 1 } = {},
+) {
   const { J } = B,
     js = c.joints,
     P = [...js.map(j => f.p[j]), add(f.p[js.at(-1)], qrot(f.W[js.at(-1)], sub(c.tip, J[js.at(-1)].rest)))],

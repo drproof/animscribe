@@ -51,11 +51,16 @@ test('a walk in place: with a length only, at a given speed or at its own pace',
 
 test('a loop that walks away gets the line for a walk in place, a walk without a way is named', () => {
   assert.throws(() => open('clip T loop\n0 rest\n2 at=0,60'), /write `go walk speed 30` and leave out `at`/);
-  assert.match(check('clip T\ngo walk\n0 rest\n2 hold').text, /go walk, but no row goes anywhere: `at=0,\d+`/);
+  assert.match(
+    check('clip T\ngo walk\n0 rest\n2 hold').text,
+    /go walk, but no row goes anywhere: `at=0,\d+`/,
+  );
 });
 
 test('words and names in a nearby form', () => {
-  const r = check('clip T\n0 rest\n1 arm.l=0,20\nexpect arm.l touch floor at 1\nexpect motion rises arm.l 5\nexpect leg.l stays 0-1');
+  const r = check(
+    'clip T\n0 rest\n1 arm.l=0,20\nexpect arm.l touch floor at 1\nexpect motion rises arm.l 5\nexpect leg.l stays 0-1',
+  );
   assert.doesNotMatch(r.text, /use: |unknown motion/);
   assert.throws(() => open('clip T\n0 rest\n1 arm.l=Platte'), /write `arm\.l\.to=Platte`/);
   assert.throws(() => open('clip T\n0 rest\n1 arm.l.to=10,20'), /needs three numbers/);

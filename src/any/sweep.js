@@ -25,7 +25,9 @@ function soften(L, half, keep = v => v) {
 }
 
 // Out of a surface the point lies on, also below and behind: a small step in each direction, the one that leads out furthest counts
-const AROUND = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(v => len(v));
+const AROUND = [-1, 0, 1]
+  .flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z])))
+  .filter(v => len(v));
 function outOf(T, p) {
   let best = null;
   for (const v of AROUND) {
@@ -34,7 +36,15 @@ function outOf(T, p) {
       d = dist(q, n);
     if (!inside(T, q) && d > (best?.d ?? 1e-5)) best = { d, n: norm(sub(q, n)) };
   }
-  return best?.n ?? norm(sub(p, [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2)));
+  return (
+    best?.n ??
+    norm(
+      sub(
+        p,
+        [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2),
+      ),
+    )
+  );
 }
 
 // io: frames, times, spot (row numbers to a place), solve(f, i, goal, w, thing), undo(f), tipOf, chains(name),
@@ -304,7 +314,9 @@ export function sweep(B, clip, c, L, to, io) {
     r.path.forEach((x, k) => (x.need = Math.min(best.need[k], 0.5 * c.len)));
     const grown = r.path.map(x => {
       // A plateau as wide as the softening below, which would otherwise cut the peak
-      const most = Math.max(...r.path.map(o => o.need - rate * Math.max(0, Math.abs(o.away - x.away) - 2 * wide * dt)));
+      const most = Math.max(
+        ...r.path.map(o => o.need - rate * Math.max(0, Math.abs(o.away - x.away) - 2 * wide * dt)),
+      );
       return [Math.max(0, Math.min(most, rate * x.away))];
     });
     soften(grown, wide).forEach(([by], k) => {
@@ -316,7 +328,13 @@ export function sweep(B, clip, c, L, to, io) {
   for (const [i, goal] of solved) {
     if (goal === true) continue;
     const p = push.get(i);
-    io.solve(frames[i], i, p ? pushed(frames[i], goal, p.r.way, p.by) : goal, to.w(times[i]), p?.r.s.T ?? null);
+    io.solve(
+      frames[i],
+      i,
+      p ? pushed(frames[i], goal, p.r.way, p.by) : goal,
+      to.w(times[i]),
+      p?.r.s.T ?? null,
+    );
   }
   // gave: how much the tip had to leave the surface because the limb behind it was in the way
   return live.map(s => ({

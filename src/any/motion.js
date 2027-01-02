@@ -27,13 +27,25 @@ export function onto(B, S, who, what, t, alone = false, inIt = false) {
     stroke = alone && [L[k - 1], L[k + 1]].some(q => q?.v?.[c.name + '.to']);
   if (sent || stroke) {
     if (inIt || !r.v[c.name + '.to']) return '';
-    const f = S.frames[Math.max(0, S.times.findIndex(x => x >= t - 1e-6))],
+    const f =
+        S.frames[
+          Math.max(
+            0,
+            S.times.findIndex(x => x >= t - 1e-6),
+          )
+        ],
       tip = add(f.p[c.joints.at(-1)], qrot(f.W[c.joints.at(-1)], sub(c.tip, B.J[c.joints.at(-1)].rest))),
-      d = qrot(qinv(f.G?.q ?? [0, 0, 0, 1]), sub(nearest(B.things[what], toRest(B.things[what], f, tip)), f.p[c.joints[0]])),
+      d = qrot(
+        qinv(f.G?.q ?? [0, 0, 0, 1]),
+        sub(nearest(B.things[what], toRest(B.things[what], f, tip)), f.p[c.joints[0]]),
+      ),
       flat = Math.hypot(d[0], d[2]),
       by = 5 * B.size;
     if (!B.legs.length || B.rigid || r.v.body || flat < 1e-3) return '';
-    return ` -> \`body=${[(by * dot(d, B.left)) / flat, d[1] < 0 ? -by : 0, (by * dot(d, B.fwd)) / flat].map(Math.round).map(v => v || 0).join(',')}\` in row ${+r.t.toFixed(2)}`;
+    return ` -> \`body=${[(by * dot(d, B.left)) / flat, d[1] < 0 ? -by : 0, (by * dot(d, B.fwd)) / flat]
+      .map(Math.round)
+      .map(v => v || 0)
+      .join(',')}\` in row ${+r.t.toFixed(2)}`;
   }
   return ` -> \`${key}.to=${what}\` in row ${+r.t.toFixed(2)}`;
 }
@@ -107,7 +119,9 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       for (const q of samples) {
         if (!Number.isFinite(q.d)) return fail('missing surface samples for ' + from);
         if (q.deep > 0.003)
-          return fail(`${from} enters ${to} by ${fine(q.deep)} at ${at(q.i)}${onto(B, S, from, to, T[q.i], true, true)}`);
+          return fail(
+            `${from} enters ${to} by ${fine(q.deep)} at ${at(q.i)}${onto(B, S, from, to, T[q.i], true, true)}`,
+          );
         const hit = q.d <= 0.003;
         if (hit && !active) starts.push(q.i);
         if (hit) active = true;
@@ -225,7 +239,9 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
       missing = +b / 100 - value;
     return missing <= 0
       ? good(`${cm(value)} at ${at(i)}`)
-      : fail(`${cm(missing)} short, ${cm(value)} at ${at(i)}${more(a.replace(/\.tip$/, ''), i, verb, missing)}`);
+      : fail(
+          `${cm(missing)} short, ${cm(value)} at ${at(i)}${more(a.replace(/\.tip$/, ''), i, verb, missing)}`,
+        );
   }
   return fail(
     'unknown motion or arguments: touch, taps, sequence, together, wave, ripple, opposed, reach, excursion, return, rise, fall, forward',
