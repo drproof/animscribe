@@ -24,7 +24,7 @@ export function parseBody(src) {
     if (!line) return;
     const t = line.split(/\s+/),
       [w, ...a] = t;
-    if (/^(~|\d*\.?\d+)$/.test(w)) {
+    if (/^(~|\+?\d*\.?\d+)$/.test(w)) {
       if (!clip || !table) fail('a row needs `clip NAME` and `poses` above it');
       clip.rows.push(row(w, a, ln, fail));
       return;
@@ -165,7 +165,9 @@ export function parseBody(src) {
 }
 
 function row(w, a, ln, fail) {
-  const r = { t: w === '~' ? null : +w, ln, v: {}, words: [], hold: false };
+  const r = { t: /^[~+]/.test(w) ? null : +w, ln, v: {}, words: [], hold: false };
+  // `+.5`: so lange nach der Zeile davor
+  if (w[0] === '+') r.plus = +w;
   for (const x of a) {
     const m = /^([A-Za-z*][\w.*]*)(\+?)=(.+)$/.exec(x);
     if (m) {

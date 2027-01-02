@@ -421,7 +421,7 @@ function page(B, model, want) {
     ...clipOf(model, draft),
     '```',
     draft.bad?.length && `This draft is not clean yet: ${draft.bad[0]}`,
-    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats.',
+    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats. Time +.5 = after the row before, ~ = as long as it needs.',
     ...hints,
     ...goalForms(B, draft.c?.name, thing),
     'check f.rig — READY stop, FIX revise (fix f.rig tries the edits after ->), REVIEW decide.',

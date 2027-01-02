@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { models } from '../bench/agent62/models.mjs';
-import { fixBody, openBody, checkBody } from '../src/any/tools.js';
+import { fixBody, moveRows, openBody, checkBody } from '../src/any/tools.js';
 import { completion } from '../src/any/command.js';
 
 const meerkat = models[7],
@@ -55,4 +55,13 @@ test('a stroke that ends out of reach: the body comes nearer, and the dome is st
     f = fixBody(src, () => models[1]);
   assert.match(f.src, /4 head\.to=0,4,92 body=0,-8,8/);
   assert.deepEqual(f.reports[0].problems, []);
+});
+
+test('`+.5` is half a second after the row before, also after `~`, and moves along when fix makes room', () => {
+  const src = 'creature from model.glb\nclip T auto\nposes\n0 rest\n~ at=0,20\n+.3 hold\n+1 arm.r=0,20\n+.4 hold',
+    { clips } = openBody(src, () => meerkat),
+    t = clips[0].rows.map(r => r.t);
+  assert.ok(Math.abs(t[2] - t[1] - 0.3) < 1e-3 && Math.abs(t[3] - t[2] - 1) < 1e-3 && Math.abs(t[4] - t[3] - 0.4) < 1e-3);
+  const moved = moveRows(src, clips[0], clips[0].rows[3], 0.5);
+  assert.match(moved, new RegExp(`\n${+(t[3] + 0.5).toFixed(6)} arm\\.r=0,20\n\\+\\.4 hold$`));
 });

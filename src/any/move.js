@@ -2764,6 +2764,9 @@ function timed(B, clip, N, fail, walkTime, reachTime) {
     const now = { ...r, at: r.at, face: r.face };
     if (r.t === null) {
       if (!out.length) fail(r.ln, 'the first row needs a time: 0');
+    }
+    if (r.plus !== undefined) now.t = +(t + r.plus).toFixed(3);
+    else if (r.t === null) {
       const root = Math.sqrt(B.size),
         a = r.at ?? was.at,
         f = r.face?.[0] ?? was.face,

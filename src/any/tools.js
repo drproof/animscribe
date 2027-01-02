@@ -187,8 +187,9 @@ export function moveRows(src, S, from, d) {
     L[ln - 1] = L[ln - 1].replace(/\d*\.?\d+-\d*\.?\d+(?=\s*(?:#.*)?$)/, shifted);
   }
   for (const r of S.rows)
-    if (r.t >= from.t - 1e-6 && r.ln)
-      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(6));
+    // `+.5` rechnet von der Zeile davor und rückt von selbst mit
+    if (r.t >= from.t - 1e-6 && r.ln && (r.plus === undefined || r.ln === from.ln))
+      L[r.ln - 1] = L[r.ln - 1].replace(/^(\s*)(~|\+?\d*\.?\d+)/, (_, a) => a + +(r.t + d).toFixed(6));
   return L.join('\n');
 }
 
