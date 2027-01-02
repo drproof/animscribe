@@ -23,7 +23,7 @@ import {
 import { nature } from './nature.js';
 import { curve, ease, smooth, hash } from './curves.js';
 import { reachTo } from './reach.js';
-import { placeOn, topGap, spreadTop, stuck } from './things.js';
+import { inside, placeOn, topGap, spreadTop, stuck } from './things.js';
 import { skinned } from './skin.js';
 import { sweep } from './sweep.js';
 import { avoid } from './avoid.js';
@@ -135,6 +135,23 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
   if (clip.rows.some(r => r.on)) {
     let at = [0, 0],
       face = 0,
+      // Geht die Kette in dieser Haltung durch ein anderes Ding als das, zu dem sie will?
+      blocked = (c, f, W, p, name) => {
+        const others = Object.values(B.things).filter(
+            it => it !== B.things[name] && it.hi[1] > B.floor + 0.012 * size && it.hi.every((v, k) => v > it.lo[k]),
+          ),
+          way = [f.p[c.joints[0]]];
+        if (!others.length) return false;
+        c.joints
+          .slice(1)
+          .forEach((j, k) => way.push(add(way[k], qrot(W[k], sub(J[j].rest, J[c.joints[k]].rest)))));
+        way.push(p);
+        return way
+          .slice(1)
+          .some((b, k) =>
+            [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].some(u => others.some(it => inside(it, mix(way[k], b, u)))),
+          );
+      },
       // A tip that stays on a surface from one row to the next keeps its spot, whoever joins or leaves
       resting = new Map();
     clip = {
@@ -151,8 +168,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
           o = add(add(c0, mul(X, (at[0] ?? 0) / 100)), mul(F, (at[1] ?? 0) / 100));
         const shared = new Map();
         if (r.hold) for (const [c, it] of before) shared.set(it.thing, [...(shared.get(it.thing) ?? []), it]);
-        for (const { k, v: name } of r.on)
+        for (const { k, v: said } of r.on)
           for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
+            let name = said;
             // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
             overs.add(c);
             meet(c, name);
@@ -169,9 +187,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 far = sub(p, f.p[c.joints[0]]),
                 arm = sub(c.tip, root),
                 side = c.side === 'r' ? -1 : c.side || arm[2] * far[0] - arm[0] * far[2] >= 0 ? 1 : -1;
-              let wrist = from;
+              let wrist = from,
+                W;
               for (let n = 0; n < 3; n++) {
-                const W = reachTo(B, c, f, p, { side, low: B.floor, over: true });
+                W = reachTo(B, c, f, p, { side, low: B.floor, over: true });
                 wrist = c.joints
                   .slice(1)
                   .reduce(
@@ -183,7 +202,13 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
                 p = g;
               }
               const d = sub(wrist, p);
-              if (len(d) > 1e-6)
+              // Steht von dort aus etwas anderes im Weg, kommt sie von oben, wenn dort frei ist
+              if (B.things[name] && blocked(c, f, W, p, name)) {
+                const q = placeOn(B, name + '.top', from, thick);
+                if (!blocked(c, f, reachTo(B, c, f, q, { side, low: B.floor, over: true, top: true }), q, name))
+                  [p, name] = [q, name + '.top'];
+              }
+              if (name === said && len(d) > 1e-6)
                 grabs.push({ c, p, out: norm(add(norm(d), mul(Y, Math.max(0, d[1] / len(d))))) });
             }
             if (!p)
@@ -201,7 +226,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
               const thing = B.things[name.slice(0, -4)];
               const was = before.get(c),
                 stays = !moved && was?.thing === thing;
-              if (stays) [p[0], p[2]] = [was.p[0], was.p[2]];
+              if (stays) for (const k of [0, 1, 2]) p[k] = was.p[k];
               if (!shared.has(thing)) shared.set(thing, []);
               const L = shared.get(thing).filter(s => s.c !== c);
               L.push({ c, p, thick, from, rest: add(o, qrot(q, sub(c.tip, c0))), thing, stays });

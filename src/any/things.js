@@ -88,10 +88,40 @@ export function placeOn(B, name, from, thick = 0) {
   const [, n, top] = /^(.*?)(\.top)?$/.exec(name),
     T = B.things[n];
   if (!T) return null;
-  if (top) return [(T.lo[0] + T.hi[0]) / 2, T.hi[1] + thick, (T.lo[2] + T.hi[2]) / 2];
+  if (top) {
+    const [x, z] = [(T.lo[0] + T.hi[0]) / 2, (T.lo[2] + T.hi[2]) / 2],
+      s = slope(T);
+    return [x, s ? T.hi[1] - topGap(T, [x, T.hi[1], z]) + thick * s : T.hi[1] + thick, z];
+  }
   const q = nearest(T, from),
     d = dist(q, from);
   return d > 1e-6 ? add(q, mul(sub(from, q), Math.min(1, thick / d))) : q;
+}
+
+// Eine schräge Platte: Ihre Oberseite geht als eine Ebene bis an die höchste Stelle. Zurück kommt, um wie viel dicker etwas
+// senkrecht gemessen auf ihr liegt. Flache Oberseiten, Kugeln, Dächer und Schalen sind das nicht, dort gilt die höchste Stelle
+export function slope(T) {
+  if (T.slope !== undefined) return T.slope;
+  T.slope = null;
+  const wide = [0, 2].map(k => T.hi[k] - T.lo[k]),
+    at = (u, v) => {
+      const y = T.hi[1];
+      return y - topGap(T, [T.lo[0] + u * wide[0], y, T.lo[2] + v * wide[1]]);
+    },
+    mid = at(0.5, 0.5),
+    [a, b, c, d] = [at(0.3, 0.5), at(0.7, 0.5), at(0.5, 0.3), at(0.5, 0.7)],
+    [sx, sz] = [(b - a) / 0.4, (d - c) / 0.4],
+    rise = Math.abs(sx) + Math.abs(sz),
+    tall = T.hi[1] - T.lo[1];
+  if (
+    T.tris.length <= 6000 &&
+    [mid, a, b, c, d].every(Number.isFinite) &&
+    rise > 0.05 * Math.max(...wide) &&
+    Math.abs(a + b - 2 * mid) + Math.abs(c + d - 2 * mid) < 0.02 * rise &&
+    Math.abs(mid + rise / 2 - T.hi[1]) < 0.2 * tall
+  )
+    T.slope = Math.hypot(1, sx / wide[0], sz / wide[1]);
+  return T.slope;
 }
 
 // Steckt der Punkt in dem Ding? Wo eine Berührung gewollt ist, erst ab der Tiefe, ab der auch `check` sie meldet
@@ -104,7 +134,8 @@ export const stuck = (T, p, soft) => inside(T, p) && !(soft && dist(p, nearest(T
 // at the original target so the regular collision checks still see them.
 export function spreadTop(T, contacts) {
   if (contacts.length < 2) return;
-  const taken = contacts.filter(s => s.stays);
+  const taken = contacts.filter(s => s.stays),
+    steep = slope(T);
   for (const { p, rest, from, thick, c } of contacts
     .filter(s => !s.stays)
     .sort((a, b) => b.thick - a.thick || a.c.name.localeCompare(b.c.name))) {
@@ -121,17 +152,17 @@ export function spreadTop(T, contacts) {
       goal;
     for (const x of candidates[0])
       for (const z of candidates[2]) {
-        const q = [x, p[1], z];
+        const q = [x, steep ? T.hi[1] - topGap(T, [x, T.hi[1], z]) + thick * steep : p[1], z];
+        if (!Number.isFinite(q[1])) continue;
         if (taken.some(a => dist(a.p, q) < a.thick + thick + 0.003)) continue;
         const cost =
           Math.hypot(rest[0] - x, rest[2] - z) + 0.35 * dist(p, q) + 10 * Math.max(0, dist(from, q) - c.len);
-        if (cost >= best || Math.abs(topGap(T, q) - thick) > 0.001) continue;
+        if (cost >= best || (!steep && Math.abs(topGap(T, q) - thick) > 0.001)) continue;
         best = cost;
         goal = q;
       }
     if (goal) {
-      p[0] = goal[0];
-      p[2] = goal[2];
+      for (const k of [0, 1, 2]) p[k] = goal[k];
     }
     taken.push({ p, thick });
   }
