@@ -511,6 +511,10 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       for (const { a, b, top } of dashes) {
         const u = clamp((t - a) / (b - a), 0, 1);
         out[1] += 100 * top * 4 * u * (1 - u);
+        // Davor geht er in die Knie, danach federt er ab, wenn die Zeilen ihn nicht schon tiefer schicken
+        const x = t < a ? (a + 0.02 - t) / 0.28 : t > b ? (t - b + 0.02) / 0.28 : 0;
+        if (x > 0 && x < 1 && !dashes.some(q => t > q.a && t < q.b))
+          out[1] = Math.min(out[1], -11 * B.tall * Math.sin(Math.PI * x) ** 2);
       }
       for (const { k, amp, rate, a, b } of sways) {
         if (t <= a || t >= b) continue;
@@ -549,21 +553,25 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (
       !m.hop &&
       m.least > 1.1 * span &&
-      m.turn < 45 &&
+      (m.turn < 45 || m.turn < 800 * span) &&
       m.way < Math.min(1.6 * size, 7 * Math.max(...B.legs.map(c => c.len))) &&
-      span < 0.5 + 0.2 * Math.sqrt(size) &&
+      span < (m.turn < 45 ? 0.5 : 0.8) + 0.2 * Math.sqrt(size) &&
       B.legs.length &&
       B.lies &&
       !loop &&
       !clip.go
     ) {
-      const air = 0.76 * span;
-      m.dash = {
-        a: m.a + 0.12 * span,
-        b: m.b - 0.12 * span,
-        top: Math.max((0.9 * 9.8 * air * air) / 8, 0.24 * B.tall),
-      };
-      dashes.push(m.dash);
+      // Im schnellen Drehen setzt er zwischendurch auf
+      const high = n => (0.9 * 9.8 * ((0.76 * span) / n) ** 2) / 8,
+        n = m.turn < 45 || high(1) < 0.7 * B.tall ? 1 : high(2) < 0.7 * B.tall ? 2 : 3,
+        one = span / n,
+        top = Math.max(high(n), 0.24 * B.tall);
+      m.dash = Array.from({ length: n }, (_, k) => ({
+        a: m.a + (k + 0.12) * one,
+        b: m.a + (k + 0.88) * one,
+        top,
+      }));
+      dashes.push(...m.dash);
       [m.hop, m.least, m.run] = [true, 0, 0];
     }
   }
@@ -1172,8 +1180,9 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       for (const m of moves) {
         // Im flachen Satz zieht er die Beine an, sonst schleiften sie über den Boden
         if (m.dash) {
-          const u = (t - m.dash.a) / (m.dash.b - m.dash.a);
-          if (u > 0 && u < 1) return 0.25 * c.len * Math.sin(Math.PI * u) ** 0.75;
+          const d = m.dash.find(q => t > q.a && t < q.b),
+            u = d ? (t - d.a) / (d.b - d.a) : 0;
+          if (d) return 0.25 * c.len * Math.sin(Math.PI * u) ** 0.75;
           continue;
         }
         if (!m.hop || above(t) <= 0) continue;
@@ -1257,7 +1266,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         // wieder abhebt: Jeder Flug hat seinen Absprung und seine Landung. Vorher glitten sie vom ersten Absprung bis zur letzten
         // Landung durch und rutschten bei jedem Aufsetzen dazwischen über den Boden
         const flights = (hop.flights ??= (() => {
-            if (hop.dash) return [[hop.dash.a, hop.dash.b]];
+            if (hop.dash) return hop.dash.map(q => [q.a, q.b]);
             const R = [];
             for (const x of times) {
               if (x < hop.a || x > hop.b || (bodyKeys(x)[1] ?? 0) / 100 <= 0.12 * B.tall) continue;
@@ -2678,6 +2687,67 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         f.moved = len(calm[i]);
         f.p = f.p.map(q => add(q, v));
       });
+    }
+    // Dreht sich der Rumpf weiter, als die Füße reichen, und hilft auch Tiefergehen nicht, dreht er sich nur so weit, wie sie lassen
+    {
+      // Um die Mitte seiner Füße, dann hilft es vorn und hinten
+      const mid = f =>
+          mul(
+            f.feet.reduce((a, x) => add(a, x.p), [0, 0, 0]),
+            1 / Math.max(1, f.feet.length),
+          ),
+        lacks = (f, i, turn) => {
+          const q = qaxis(Y, turn),
+            o = mid(f);
+          let most = 0;
+          for (const { c, p, on } of f.feet) {
+            const R = reach.get(c),
+              own = Math.max(
+                f.tipped ?? 0,
+                ...['', '.tip', '.to'].map(k => chan[c.name + k]?.w(times[i]) ?? 0),
+              );
+            if (!on || own > 0.3 || R.soft || R.stiff) continue;
+            const b = c.base >= 0 ? c.base : B.body,
+              hip = add(f.p[b], qrot(f.W[b], sub(J[c.joints[0]].rest, J[b].rest))),
+              d = sub(add(o, qrot(q, sub(hip, o))), R.goal(p, f.G.q)),
+              low = Math.max(0, d[1] - 0.35 * B.tall);
+            most = Math.max(most, Math.hypot(d[0], low, d[2]) - 0.97 * R.most);
+          }
+          return most;
+        },
+        turns = frames.map((f, i) => {
+          if (f.off || f.yRaw > 0.1 * B.tall) return 0;
+          let [best, at] = [lacks(f, i, 0), 0];
+          if (best < 0.005 * size) return 0;
+          for (let n = 1; n <= 20 && best > 0; n++)
+            for (const a of [2 * n, -2 * n]) {
+              const l = lacks(f, i, a);
+              if (l < best - 1e-6) [best, at] = [l, a];
+            }
+          return at;
+        });
+      if (turns.some(Boolean)) {
+        const r = Math.round(0.12 * FPS),
+          peak = turns.map((_, i) =>
+            around(turns, i, r, r).reduce((a, v) => (Math.abs(v) > Math.abs(a) ? v : a), 0),
+          );
+        frames.forEach((f, i) => {
+          const a =
+            bell(
+              i,
+              r,
+              j => peak[j],
+              0,
+              (a, b) => a + b,
+              (a, w) => a * w,
+            ) * edge0(times[i]);
+          if (Math.abs(a) < 0.01) return;
+          const q = qaxis(Y, a),
+            o = mid(f);
+          f.p = f.p.map(p => add(o, qrot(q, sub(p, o))));
+          f.W = f.W.map(w => qmul(q, w));
+        });
+      }
     }
     const need = frames.map((f, i) => {
       let y = 0;

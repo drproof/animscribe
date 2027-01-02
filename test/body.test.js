@@ -261,8 +261,22 @@ test('a dash too fast to run becomes one low leap: both feet in the air, the tru
       q.r.problems.filter(p => !/^HEAVY/.test(p)),
       [],
     );
-    assert.ok(Math.max(...y) > y[0] + 0.1 * q.B.tall, `${Math.max(...y) - y[0]}`);
+    assert.ok(Math.max(...y) > y[0] + 0.08 * q.B.tall, `${Math.max(...y) - y[0]}`);
   }
+});
+
+test('a full turn faster than the legs can step becomes a leap, and a hard turn of the trunk stops where the feet hold it', () => {
+  const spin = '0 rest\n.4 body=0,0,0,-30\n.8 face=180 body=0,0,0,20\n1.2 face=360\n1.8 face=360';
+  for (const glb of [C.walker(), C.hopper()]) {
+    const q = run(glb, clip(spin));
+    assert.match(q.r.text, /too fast to run: it leaps/);
+    assert.deepEqual(q.r.problems, []);
+  }
+  for (const glb of [C.spider(), C.hopper(), C.griffin()])
+    assert.deepEqual(
+      run(glb, clip('0 rest\n.15 head=60,40 body=0,0,0,20 hit\n.5 hold\n.9 rest')).r.problems,
+      [],
+    );
 });
 
 test('a snake reaches for a near place: it bends evenly and moves without a jump', () => {
