@@ -1,0 +1,14 @@
+creature from model.glb
+clip Balance auto
+nature body organic
+poses
+0 rest
+0.3 rest
+0.85 leg3=15,43
+1.65 hold
+2.2 rest
+2.55 hold
+expect motion rise leg3 10
+expect motion return leg3 4
+expect leg1.lr planted
+expect leg2.lr planted

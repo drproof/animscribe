@@ -598,15 +598,22 @@ function hits(B, S, home) {
     C.forEach((y, k) => {
       if (k <= i) return;
       const [a, b] = [home(x.j), home(y.j)];
-        // A common mount does not make the tips of separate chains neighbours.
-        // Limit the exception to distinct terminal links that start apart.
-        const distal = a && b && a!==b && !a.sub && !b.sub &&
-          a.joints.length>=2 && b.joints.length>=2 &&
-          a.joints.at(-1)===x.j && b.joints.at(-1)===y.j &&
-          dist(x.a,y.a)>2*(x.r+y.r);
+      // A common mount does not make the tips of separate chains neighbours.
+      // Limit the exception to distinct terminal links that start apart.
+      const distal =
+        a &&
+        b &&
+        a !== b &&
+        !a.sub &&
+        !b.sub &&
+        a.joints.length >= 2 &&
+        b.joints.length >= 2 &&
+        a.joints.at(-1) === x.j &&
+        b.joints.at(-1) === y.j &&
+        dist(x.a, y.a) > 2 * (x.r + y.r);
       if (
         (a === b && Math.abs((a?.joints.indexOf(x.j) ?? 0) - (a?.joints.indexOf(y.j) ?? 0)) < 5) ||
-          (!distal && kin(J, x.j, y.j))
+        (!distal && kin(J, x.j, y.j))
       )
         return;
       if (a?.kind === 'bit' && b?.kind === 'bit') return;

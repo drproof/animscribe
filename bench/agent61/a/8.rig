@@ -1,0 +1,19 @@
+creature from model.glb
+clip Welle auto
+nature body fluid
+poses
+0 rest
+0.18 fin1.l=17,0
+0.36 fin1.l=34,0 fin2.l=17,0
+0.54 fin1.l=13,0 fin2.l=34,0 fin3.l=17,0
+0.72 fin1.l=-15,0 fin2.l=13,0 fin3.l=34,0 head=17,0
+0.90 fin1.l=-9,0 fin2.l=-15,0 fin3.l=13,0 head=34,0 arm1.r=17,0
+1.08 fin2.l=-9,0 fin3.l=-15,0 head=13,0 arm1.r=34,0 arm2.r=17,0
+1.26 fin3.l=-9,0 head=-15,0 arm1.r=13,0 arm2.r=34,0 arm3.r=17,0
+1.44 head=-9,0 arm1.r=-15,0 arm2.r=13,0 arm3.r=34,0
+1.62 arm1.r=-9,0 arm2.r=-15,0 arm3.r=13,0
+1.80 arm2.r=-9,0 arm3.r=-15,0
+1.98 arm3.r=-9,0
+2.16 rest
+2.55 hold
+expect motion wave fin1.l fin2.l fin3.l head arm1.r arm2.r arm3.r

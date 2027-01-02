@@ -1,0 +1,16 @@
+creature from model.glb
+clip Streichen auto
+nature body organic fluid
+poses
+0 rest
+.55 head.to=-26,62,81
+.85 head.to=-23,56,82
+1.08 head.to=Klein.top
+1.31 head.to=-15,56,82
+1.83 head.to=0,65,84
+2.13 head.to=12,58,85
+2.5 head.to=Gross.top
+2.87 head.to=28,58,85
+3.2 head.to=34,64,84
+4 rest
+expect motion sequence head.tip Klein Gross

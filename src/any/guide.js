@@ -70,14 +70,14 @@ const clipOf = (model, d) =>
   [
     'creature from ' + model,
     'clip Motion auto',
-    'nature body ' + (d.nature ?? 'organic'),
+    d.nature && d.nature !== 'organic' && 'nature body ' + d.nature,
     'poses',
     ...d.rows,
     d.expect,
   ].filter(Boolean);
 
 // Den Auftrag versteht, wer ihn liest. Hier steht nur, in welchen Worten er sich messen lässt, mit den Namen dieses Körpers
-export function goalForms(B, name) {
+export function goalForms(B, name, target) {
   const free = Object.values(B.chains)
       .filter(c => !c.sub && !c.ground && c.joints.length > 1)
       .sort((a, b) => b.len - a.len),
@@ -86,6 +86,7 @@ export function goalForms(B, name) {
     right = left && B.chains[left.name.slice(0, -1) + 'r'],
     two = Object.keys(B.things)
       .filter(k => /^[\w.-]+$/.test(k))
+      .sort((a, b) => Number(b === target) - Number(a === target))
       .slice(0, 2),
     far = (c, k) => dist(c.tip, mix(B.things[k].lo, B.things[k].hi, 0.5)),
     [a, b] = two,
@@ -94,26 +95,22 @@ export function goalForms(B, name) {
       n && a && `touch ${n}.tip ${a}`,
       n && b && `sequence ${n}.tip ${a} ${b}`,
       b && left && `together ${left.name}.tip:${own[0]} ${right.name}.tip:${own[1]}`,
-      n && a && `reach ${n} ${a} (as near as it gets)`,
-      n && `taps ${n}.tip ${a ?? 'floor'} 2`,
-      left && `taps ${left.name}.tip ${right.name}.tip 2`,
-      left && `opposed ${left.name} ${right.name}`,
-      free.length > 2 &&
+      n && a && `taps ${n}.tip ${a} 2`,
+      !a && left && `opposed ${left.name} ${right.name}`,
+      !a &&
+        free.length > 2 &&
         `wave ${free
           .slice(0, 3)
           .map(c => c.name)
           .join(' ')}`,
       'rise|fall|forward body 20',
-      n && `excursion ${n} 10`,
+      !a && n && `excursion ${n} 10`,
       `return ${n ?? 'body'} 4`,
     ],
-    plain = [
-      (n || a) && `${n ?? 'figure'} clear ${a ?? 'floor'} 2cm (not touching)`,
-      B.legs.length && 'legs planted',
-      'figure still last .3',
-    ];
+    plain = [a && `figure clear ${b ?? a} 1cm`, B.legs.length && 'legs planted', 'figure still last .3'];
   return [
-    'Goals: one expect line under the rows for each thing the request asks for, nothing more. check and the exported file measure them. Forms:',
+    'Add one expect per goal (cm). Use chain names for motion, .tip for contacts.' +
+      (a ? ' Avoid = clear.' : ''),
     'expect motion ' + motion.filter(Boolean).join(' | '),
     'expect ' + plain.filter(Boolean).join(' | '),
   ];
@@ -170,6 +167,24 @@ export function bodyGuide(B, model, want) {
           : (legs ? [0.8, 0.6] : [0.8]).map(k => touch(c, k)),
       ),
     );
+    // A support with long ground rails may not be able to step cleanly.
+    // Try the accessible face before showing a failed walking example.
+    if (draft?.bad.length && legs) {
+      const c = draft.c,
+        p = nearest(B.things[thing], B.J[c.joints[0]].rest);
+      const stationary = firstClean(
+        B,
+        [0.9, 0.75, 0.5].map(k => {
+          const q = B.coords([p[0], lo[1] + k * (hi[1] - lo[1]), p[2]]).map(cm);
+          return {
+            c,
+            rows: ['0 rest', '1 ' + c.name + '.to=' + q, '1.3 hold', '2 rest'],
+            expect: 'expect motion touch ' + c.name + '.tip ' + thing,
+          };
+        }),
+      );
+      if (!stationary.bad.length) draft = stationary;
+    }
     if (draft) {
       const n = draft.c.name;
       if (!legs && draft.bad.length) {
@@ -184,15 +199,7 @@ export function bodyGuide(B, model, want) {
           );
         }
       }
-      if (pair.rest.length)
-        hints.push(
-          `Nearest object chosen. Also there: ${pair.rest.slice(0, 8).join(' ')}. Another one meant? animscribe guide ${model} ${pair.rest[0]}`,
-        );
-      hints.push(
-        '.to=OBJECT.top targets the upper surface. .tip=X,Y,Z offsets the resting tip in cm. To test absolute height in metres: expect ' +
-          n +
-          '.y >.2 end',
-      );
+      if (pair.rest.length) hints.push('Example only. Switch target: guide ' + model + ' ' + pair.rest[0]);
     }
   }
   if (!draft) {
@@ -200,9 +207,7 @@ export function bodyGuide(B, model, want) {
     if (!B.lies && !legs && B.lo[1] > 0.02) {
       const down = Math.max(1, cm(0.5 * B.lo[1]));
       rows.push('2 body=0,-' + down + ',0', '3 hold');
-      hints.push(
-        'Floating body: body=LEFT,UP,FORWARD offsets in cm. Repeat the offset or hold to stay there. at=LEFT,FORWARD has no height.',
-      );
+      hints.push('body=X,Y,Z offsets. Repeat or hold.');
     } else if (C['wing.l'] && C['wing.r']) {
       rows[0] = '0 wing.lr=-65,12';
       rows.push('1 wing.lr=0,20' + (C.head ? ' head=0,-20' : ''), '1.5 hold', '2.5 wing.lr=-65,12');
@@ -221,13 +226,9 @@ export function bodyGuide(B, model, want) {
           [3.2, 25],
         ].map(([t, z]) => ({ rows: ['0 rest', `${t} at=0,${z}`, `${+(t + 0.4).toFixed(1)} hold`] })),
       );
-      const leg = chains.find(c => /^leg\d*\.l$/.test(c.name));
-      if (leg) hints.push('Single leg lift: ' + leg.name + '=0,30 then rest.');
-      if (C.head) hints.push('Look left head=40,0 or right head=-40,0.');
-      if (legs === 2)
-        hints.push(
-          'Jump poses: body=0,-12,0 crouch, body=0,20,0 at=0,20 airborne, at=0,40 land, body=0,-10,0 absorb, rest.',
-        );
+      const leg = chains.find(c => c.kind === 'leg' && !c.side) ?? B.legs[0];
+      if (leg?.name)
+        hints.push('Lift: ' + leg.name + '.tip=0,20,0 then rest. Check rise ' + leg.name + ' 15.');
     } else {
       const c = C.spine ?? chains[0];
       if (c) {
@@ -252,7 +253,7 @@ export function bodyGuide(B, model, want) {
             .map(k => farthest(B, c, base[1] + k * c.len))
             .map(p => [cm(p[1]), Math.floor(100 * p[2])]),
         );
-        if (far.size > 2)
+        if (chains.length === 1 && far.size > 2)
           hints.push(
             'Without at= its tip gets forward to at most ' +
               [...far].map(([y, z]) => `Z ${z} at height ${y}`).join(', ') +
@@ -262,44 +263,18 @@ export function bodyGuide(B, model, want) {
     }
     draft ??= firstClean(B, [{ rows }]);
   }
-  if (legs)
-    for (const c of chains.filter(c => !c.ground && c.joints.length >= 2 && !c.sub)) {
-      if (c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r'])
-        hints.push(
-          `${c.name} and its partner use mirrored angles: ${c.name}r=20,0 swings apart/together. Opposite signs swing to the same side.`,
-        );
-      if (!c.side && c.tip[1] - B.floor < 0.5 * c.len) {
-        const [x, , z] = B.coords(c.tip).map(cm);
-        hints.push(
-          `Floor target: ${c.name}.to=${x},0,${z} with expect ${c.name}.tip touches floor T (replace T by seconds). Foot checks do not prove tip contact.`,
-        );
-      }
-    }
-  if (legs)
-    hints.push(
-      'at=LEFT,FORWARD walks automatically. For in-place waves at speed in cm/s replace the clip with:\nclip Cycle 1 loop\ngo walk speed 30\nposes\n0 rest\n1 rest',
-    );
-  if (!legs) {
-    for (const c of chains.filter(c => c.name.endsWith('.l') && C[c.name.slice(0, -1) + 'r']).slice(0, 3))
-      hints.push(
-        c.name +
-          ' rest tip ' +
-          B.coords(c.tip).map(cm) +
-          ' cm. Use separate .l.to=X,Y,Z and .r.to=X,Y,Z targets for a paired strike.',
-      );
-  }
+  if (legs) hints.push('at=LEFT,FORWARD walks.');
   return [
-    'Save f.rig beside the model.',
+    'Example f.rig',
     '```',
     ...clipOf(model, draft),
     '```',
     draft.bad?.length && `This draft is not clean yet: ${draft.bad[0]}`,
-    'Adapt times and distances. Repeat from clip for variants. nature body organic heavy or organic playful, mech for motors, fluid for tentacles.',
-    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP bends it. Only at and face persist. hold repeats a pose.',
+    'Seconds, cm, degrees. X left Y up Z forward. CHAIN=SIDE,UP or .to=X,Y,Z absolute, .tip=X,Y,Z offset. hold repeats.',
     ...hints,
-    ...goalForms(B, draft.c?.name),
-    'animscribe check f.rig — FIX correct issues, REVIEW decide, READY stop editing. Style is optional.',
-    'animscribe export f.rig --keep --verify -o out.glb',
+    ...goalForms(B, draft.c?.name, thing),
+    'check f.rig — READY stop, FIX revise, REVIEW decide.',
+    'export f.rig --keep --verify -o out.glb',
   ]
     .filter(Boolean)
     .join('\n');

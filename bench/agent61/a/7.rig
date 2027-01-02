@@ -1,0 +1,15 @@
+creature from model.glb
+clip Dialog auto
+nature body organic
+poses
+0 rest
+0.45 arm.l.to=13,104,0
+0.96 rest
+1.42 arm.r.to=-13,104,0
+1.95 rest
+2.38 arm.l.to=13,106,0
+2.89 rest
+3.34 arm.r.to=-13,105,0
+3.9 rest
+expect motion excursion arm.l 10
+expect motion excursion arm.r 10
