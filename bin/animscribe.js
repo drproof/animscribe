@@ -145,7 +145,7 @@ Use the matching guide only. Stop editing when checks pass.`);
         console.log(`${basename(model)} has no skeleton. Use animscribe guide rig.`);
         process.exit();
       }
-      console.log(describe(B, basename(model)).join('\n'));
+      console.log(describe(B, basename(model), true).join('\n'));
       const { bodyGuide } = await import('../src/any/guide.js');
       console.log(bodyGuide(B, basename(model), auto ? rest[0] : rest[1]));
       process.exit();

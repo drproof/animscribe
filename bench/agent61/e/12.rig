@@ -1,0 +1,17 @@
+creature from model.glb
+clip Tauchkurve auto
+poses
+0 rest
+.4 body=1,-3,36 face=6 head=8,-9 wing.l=0,3 wing.r=0,24 tentacle.l=3,6 tentacle.r=-1,3
+.8 body=-14,-22,86 face=32 head=13,-19 wing.l=0,-36 wing.r=0,5 tentacle.l=22,22 tentacle.r=-17,16
+1.2 body=-66,-54,107 face=77 head=11,-21 wing.l=0,-31 wing.r=0,33 tentacle.l=49,34 tentacle.r=-42,32
+1.6 body=-114,-89,105 face=113 head=5,-13 wing.l=0,-6 wing.r=0,32 tentacle.l=39,29 tentacle.r=-48,34
+2 body=-134,-114,123 face=128 head=0,-7 wing.l=0,-20 wing.r=0,-10 tentacle.l=5,9 tentacle.r=-14,16
+2.4 body=-138,-128,160 face=130 head=0,-3 wing.l=0,8 wing.r=0,8 tentacle.l=-23,-9 tentacle.r=21,-7
+2.8 body=-138,-134,195 face=130 wing.lr=0,13 tentacle.l=10,5 tentacle.r=-5,1
+3.2 body=-138,-136,219 face=130 wing.lr=0,-4 tentacle.l=-5,-3 tentacle.r=3,-1
+3.6 body=-137,-136,231 face=130 tentacle.l=1,1 tentacle.r=-2,1
+4 body=-137,-136,234 face=130
+expect motion fall body 125
+expect motion excursion tentacle.l 25
+expect motion excursion tentacle.r 25

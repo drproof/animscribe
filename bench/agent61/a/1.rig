@@ -1,0 +1,12 @@
+creature from model.glb
+clip Motion auto
+nature body organic
+poses
+0 rest
+.55 head.to=0,76,125
+1 head.to=Kugel.top
+1.12 hold
+1.6 head.to=0,76,125
+2.2 rest
+expect motion touch head.tip Kugel
+expect head clear Wuerfel 2cm

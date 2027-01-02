@@ -1,0 +1,12 @@
+creature from model.glb
+clip Motion auto
+nature body organic
+poses
+0 rest
+1.2 wing.l.to=99,42,-18 wing.r.to=-99,42,-18
+1.45 hold
+2.65 wing.l.to=99,42,-18 wing.r.to=-99,42,-18 tail=0,90
+3 hold
+expect motion fall wing.l 60
+expect motion fall wing.r 60
+expect motion rise tail 35

@@ -1,0 +1,13 @@
+creature from model.glb
+kind crest tentacle
+clip Antippen auto
+nature body organic
+poses
+0 rest
+0.65 crest.to=0,80,98
+1 crest.to=Kugel.top
+1.08 hold
+1.48 crest.to=0,80,98
+2.2 rest
+expect motion touch crest.tip Kugel
+expect crest clear Querbalken 2cm

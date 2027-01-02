@@ -1,0 +1,18 @@
+creature from model.glb
+clip Tauchkurve auto
+nature body organic fluid
+poses
+0 rest
+0.4 body=1,-3,31 face=6 head=8,-9 wing.l=0,-15 wing.r=0,18 tentacle.l=2,4 tentacle.r=3,5
+0.8 body=12,-20,61 face=32 head=11,-19 wing.l=0,-36 wing.r=0,29 tentacle.l=14,13 tentacle.r=11,10
+1.2 body=38,-48,79 face=63 head=11,-18 wing.l=0,-18 wing.r=0,41 tentacle.l=29,21 tentacle.r=26,20
+1.6 body=70,-76,86 face=91 head=8,-15 wing.l=0,-30 wing.r=0,17 tentacle.l=32,23 tentacle.r=34,25
+2 body=102,-98,80 face=108 head=2,-9 wing.l=0,-18 wing.r=0,9 tentacle.l=20,15 tentacle.r=24,18
+2.4 body=129,-110,71 face=108 head=0,-2 wing.lr=0,9 tentacle.l=-9,-5 tentacle.r=-6,-3
+2.8 body=149,-114,65 face=108 wing.lr=0,-6 tentacle.l=-16,-9 tentacle.r=-18,-11
+3.2 body=163,-115,60 face=108 wing.lr=0,3 tentacle.l=7,5 tentacle.r=9,6
+3.6 body=171,-115,57 face=108 tentacle.l=-3,-2 tentacle.r=-4,-2
+4 body=174,-115,56 face=108
+expect motion fall body 100
+expect motion excursion tentacle.l 20
+expect motion excursion tentacle.r 20

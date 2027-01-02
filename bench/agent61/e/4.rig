@@ -1,0 +1,12 @@
+creature from model.glb
+clip Motion auto
+poses
+0 rest
+0.85 wing.lr=0,-32
+1 hold
+1.95 wing.lr=0,-32 tail=0,65
+2.35 hold
+expect motion fall wing.l 25
+expect motion fall wing.r 25
+expect motion rise tail 25
+expect figure still last .3

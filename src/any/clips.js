@@ -166,7 +166,7 @@ export function writeClips(B, solved, keep) {
       ...anim(bin, S, L),
       extras: {
         loop: !!S.loop,
-        ...(S.clip?.expect?.some(e => e.a[0] === 'motion') && {
+        ...(S.clip?.expect?.some(e => e.a[0] === 'motion' || e.a[1] === 'planted') && {
           animscribeGoals: S.clip.expect.map(e => e.line),
         }),
         ...(S.move && { speed: S.move }),

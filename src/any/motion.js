@@ -13,6 +13,7 @@ export function motion(B, S, e, { good, fail, lost, sample }) {
     F = S.frames,
     T = S.times;
   const chain = key => {
+    key = key?.replace(/\.tip$/, '');
     const c = B.chains[key] ?? B.chains[B.alias[key]];
     return c?.joints?.length ? c : null;
   };

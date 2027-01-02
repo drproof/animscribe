@@ -1,0 +1,11 @@
+creature from model.glb
+clip Antippen auto
+poses
+0 rest
+.55 crest.to=0,82,94
+1 crest.to=Kugel.top
+1.12 hold
+1.65 crest.to=0,82,94
+2.2 rest
+expect motion touch crest.tip Kugel
+expect figure clear Querbalken 1cm

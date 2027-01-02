@@ -1,0 +1,82 @@
+[
+  {
+    "id": "a1",
+    "total": 47625,
+    "cache": 45766,
+    "output": 350,
+    "net": 1859,
+    "full": 2270,
+    "seconds": 26.0,
+    "n": 4
+  },
+  {
+    "id": "a2",
+    "total": 118799,
+    "cache": 114762,
+    "output": 664,
+    "net": 4037,
+    "full": 4563,
+    "seconds": 71.0,
+    "n": 8
+  },
+  {
+    "id": "a3",
+    "total": 47748,
+    "cache": 45759,
+    "output": 484,
+    "net": 1989,
+    "full": 2452,
+    "seconds": 35.0,
+    "n": 4
+  },
+  {
+    "id": "a4",
+    "total": 63763,
+    "cache": 61832,
+    "output": 416,
+    "net": 1931,
+    "full": 2187,
+    "seconds": 30.0,
+    "n": 5
+  },
+  {
+    "id": "a5",
+    "total": 47648,
+    "cache": 45683,
+    "output": 432,
+    "net": 1965,
+    "full": 2212,
+    "seconds": 27.0,
+    "n": 4
+  },
+  {
+    "id": "a6",
+    "total": 80804,
+    "cache": 78287,
+    "output": 500,
+    "net": 2517,
+    "full": 3113,
+    "seconds": 33.0,
+    "n": 6
+  },
+  {
+    "id": "a7",
+    "total": 115221,
+    "cache": 111690,
+    "output": 502,
+    "net": 3531,
+    "full": 3785,
+    "seconds": 31.0,
+    "n": 8
+  },
+  {
+    "id": "a8",
+    "total": 47656,
+    "cache": 45770,
+    "output": 384,
+    "net": 1886,
+    "full": 2123,
+    "seconds": 17.0,
+    "n": 4
+  }
+]

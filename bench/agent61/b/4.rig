@@ -1,0 +1,17 @@
+creature from model.glb
+clip Linkstauchgang auto
+nature body organic
+poses
+0 rest
+0.4 body=1,-6,32 face=7 head=10,-14 wing.l=0,-16 wing.r=0,25 tentacle.l=6,7 tentacle.r=4,5
+0.8 body=14,-28,64 face=38 head=17,-27 wing.l=0,-46 wing.r=0,39 tentacle.l=34,27 tentacle.r=27,23
+1.2 body=46,-58,81 face=81 head=14,-30 wing.l=0,-52 wing.r=0,30 tentacle.l=61,35 tentacle.r=56,38
+1.6 body=81,-84,75 face=117 head=5,-20 wing.l=0,-21 wing.r=0,23 tentacle.l=48,29 tentacle.r=54,31
+2 body=106,-98,58 face=127 head=0,-7 wing.l=0,10 wing.r=0,14 tentacle.l=-23,-9 tentacle.r=-17,-4
+2.4 body=126,-103,43 face=127 wing.l=0,-6 wing.r=0,-6 tentacle.l=14,7 tentacle.r=17,9
+2.8 body=139,-104,33 face=127 tentacle.l=-7,-4 tentacle.r=-9,-5
+3.2 body=146,-104,28 face=127 tentacle.l=3,1 tentacle.r=4,2
+3.6 body=149,-104,26 face=127
+expect motion fall body 95
+expect motion excursion tentacle.l 20
+expect motion excursion tentacle.r 20

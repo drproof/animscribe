@@ -1,0 +1,11 @@
+creature from model.glb
+clip Tap auto
+poses
+0 rest
+0.65 crest.to=0,78,101
+1 crest.to=0,60,108
+1.08 hold
+1.45 crest.to=0,78,101
+2.1 rest
+expect motion touch crest.tip Kugel
+expect figure clear Querbalken 1cm

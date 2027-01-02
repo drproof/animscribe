@@ -1,0 +1,15 @@
+creature from model.glb
+clip Balance auto
+poses
+0 rest
+0.38 leg3.tip=0,3,0
+0.72 leg3.tip=0,12,2
+1 leg3.tip=0,24,5
+1.85 hold
+2.18 leg3.tip=0,11,2
+2.5 leg3.tip=0,3,0
+2.95 rest
+3.3 hold
+expect motion rise leg3 20
+expect motion return leg3 4
+expect figure still last .3

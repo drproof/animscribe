@@ -691,7 +691,7 @@ const deep = c => c.kids.flatMap(k => [k, ...deep(k)]);
 
 const cm = v => `${Math.round(100 * v)}cm`;
 // Der Körper in wenigen Zeilen
-export function describe(B, file = 'x.glb') {
+export function describe(B, file = 'x.glb', compact = false) {
   const { J } = B,
     place = i =>
       i < 0
@@ -791,7 +791,7 @@ export function describe(B, file = 'x.glb') {
       `${n}: ${c.joints.length} bone${c.joints.length > 1 ? 's' : ''}, ${cm(c.len)}, from ${place(c.base)} ${way}${c.ground ? `, ${c.kind === 'leg' ? 'stands' : 'lies'} on the ground` : ''} (${J[c.joints[0]].out}..${J[c.joints.at(-1)].out})`,
     );
   }
-  if (C.some(c => c.kind !== 'spine'))
+  if (!compact && C.some(c => c.kind !== 'spine'))
     lines.push(
       `a role is wrong? \`kind CHAIN ${ROLES.join('|')}\` below \`creature from\`: legs carry the body and step, the others are free`,
     );

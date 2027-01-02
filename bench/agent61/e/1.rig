@@ -1,0 +1,11 @@
+creature from model.glb
+clip Tap auto
+poses
+0 rest
+0.65 head.to=0,82,111
+1.15 head.to=Kugel.top
+1.25 hold
+1.75 head.to=0,82,111
+2.4 rest
+expect motion taps head.tip Kugel 1
+expect figure clear Wuerfel 1cm
