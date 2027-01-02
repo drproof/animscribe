@@ -24,7 +24,21 @@ function soften(L, half, keep = v => v) {
   return L;
 }
 
-// io: frames, times, spot (row numbers to a place), solve(f, i, goal, w, thing), undo(f), tipOf, chains(name)
+// Out of a surface the point lies on, also below and behind: a small step in each direction, the one that leads out furthest counts
+const AROUND = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(v => len(v));
+function outOf(T, p) {
+  let best = null;
+  for (const v of AROUND) {
+    const q = add(p, mul(norm(v), 0.004)),
+      n = nearest(T, q),
+      d = dist(q, n);
+    if (!inside(T, q) && d > (best?.d ?? 1e-5)) best = { d, n: norm(sub(q, n)) };
+  }
+  return best?.n ?? norm(sub(p, [0, 1, 2].map(k => (T.lo[k] + T.hi[k]) / 2)));
+}
+
+// io: frames, times, spot (row numbers to a place), solve(f, i, goal, w, thing), undo(f), tipOf, chains(name),
+// stiff: the tip keeps to its way even if the limb behind it ends up inside the thing
 export function sweep(B, clip, c, L, to, io) {
   const { frames, times, spot } = io,
     about = (who, what) =>
@@ -130,7 +144,7 @@ export function sweep(B, clip, c, L, to, io) {
         const d = sub(p, nearest(T, p));
         if (len(d) < 1e-4) {
           const probe = add(p, mul(up, 0.004));
-          return inside(T, probe) ? norm(sub(p, centre)) : up;
+          return inside(T, probe) ? outOf(T, p) : up;
         }
         return inside(T, p) ? norm(mul(d, -1)) : norm(d);
       },
@@ -173,7 +187,8 @@ export function sweep(B, clip, c, L, to, io) {
         base = toFrame(T, f, q),
         n = norm(sub(toFrame(T, f, add(q, N[k])), base));
       let low = null,
-        high = null;
+        high = null,
+        gap = 0;
       for (let round = 0; round < 8; round++) {
         const goal = add(base, mul(n, off)),
           undo = io.solve(f, i, goal, 1, T),
@@ -181,10 +196,11 @@ export function sweep(B, clip, c, L, to, io) {
           g = short ? null : [gapOf(T, f, cap), gapOf(T, f, skin)];
         undo();
         if (!g || !g.every(Number.isFinite)) break;
+        gap = g[0];
         // The tip lies on. Where the limb behind it is in the way, first the tip gives a little, then the limb.
         // A limb that is far inside stays there, and `check` says so, instead of losing the contact as well
         const limb = Math.max(Math.min(AIM - g[1], EASY - g[0]), -0.0015 * B.size - g[1]),
-          by = Math.max(AIM - g[0], Math.min(limb, 0.01 * B.size - g[0]));
+          by = Math.max(AIM - g[0], io.stiff ? -Infinity : Math.min(limb, 0.01 * B.size - g[0]));
         if (Math.abs(by) < 0.0003) break;
         if (by > 0) low = off;
         else high = off;
@@ -193,7 +209,7 @@ export function sweep(B, clip, c, L, to, io) {
         if (low !== null && high !== null && (off <= low || off >= high)) off = (low + high) / 2;
         off = clamp(off, -2 * io.thick, 6 * io.thick);
       }
-      return { i, q, n, off };
+      return { i, q, n, off, gap };
     });
   }
   const live = spans.filter(s => s.led);
@@ -249,13 +265,22 @@ export function sweep(B, clip, c, L, to, io) {
   }
   // On the way in and out the skin may still graze the thing. The push out of it grows and fades over time
   const rate = 1.5 * c.len,
+    wide = Math.max(1, Math.round(0.06 / dt)),
     push = new Map(),
+    // Pushed, but not so close to the root of the chain that it has to fold up
+    pushed = (f, goal, way, by) => {
+      const o = f.p[c.joints[0]],
+        p = add(goal, mul(way, by)),
+        d = dist(o, p),
+        least = Math.min(0.45 * c.len, dist(o, goal));
+      return d < least && d > 1e-6 ? add(o, mul(sub(p, o), least / d)) : p;
+    },
     needFor = (r, x, way) => {
       if (x.w < 0.05) return 0;
       let need = 0;
       for (let round = 0; round < 6 && need < 0.6 * c.len; round++) {
         const f = frames[x.i],
-          undo = io.solve(f, x.i, add(solved.get(x.i), mul(way, need)), x.w, r.s.T),
+          undo = io.solve(f, x.i, pushed(f, solved.get(x.i), way, need), x.w, r.s.T),
           g = gapOf(r.s.T, f, skin);
         undo();
         if (g >= 0.0008) break;
@@ -264,7 +289,7 @@ export function sweep(B, clip, c, L, to, io) {
       return need;
     };
   for (const r of ramps) {
-    if (!r.path) continue;
+    if (!r.path || io.stiff) continue;
     // Along the surface's own direction, or more upwards where that is the shorter way out
     let best = null;
     for (const way of [r.n, norm(add(r.n, Y)), Y]) {
@@ -276,10 +301,11 @@ export function sweep(B, clip, c, L, to, io) {
     r.way = best.way;
     r.path.forEach((x, k) => (x.need = Math.min(best.need[k], 0.5 * c.len)));
     const grown = r.path.map(x => {
-      const most = Math.max(...r.path.map(o => o.need - rate * Math.abs(o.away - x.away)));
+      // A plateau as wide as the softening below, which would otherwise cut the peak
+      const most = Math.max(...r.path.map(o => o.need - rate * Math.max(0, Math.abs(o.away - x.away) - 2 * wide * dt)));
       return [Math.max(0, Math.min(most, rate * x.away))];
     });
-    soften(grown, Math.max(1, Math.round(0.06 / dt))).forEach(([by], k) => {
+    soften(grown, wide).forEach(([by], k) => {
       const x = r.path[k];
       x.push = Math.min(by, rate * x.away);
       if (!(push.get(x.i)?.by >= x.push)) push.set(x.i, { r, by: x.push });
@@ -288,7 +314,13 @@ export function sweep(B, clip, c, L, to, io) {
   for (const [i, goal] of solved) {
     if (goal === true) continue;
     const p = push.get(i);
-    io.solve(frames[i], i, p ? add(goal, mul(p.r.way, p.by)) : goal, to.w(times[i]), p?.r.s.T ?? null);
+    io.solve(frames[i], i, p ? pushed(frames[i], goal, p.r.way, p.by) : goal, to.w(times[i]), p?.r.s.T ?? null);
   }
-  return live.map(s => ({ thing: s.T, a: s.a, b: s.b }));
+  // gave: how much the tip had to leave the surface because the limb behind it was in the way
+  return live.map(s => ({
+    thing: s.T,
+    a: s.a,
+    b: s.b,
+    gave: s.led.reduce((n, x, k) => (k % 3 ? n : n + Math.max(0, x.gap - 0.003)), 0) / B.size,
+  }));
 }

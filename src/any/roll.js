@@ -6,28 +6,30 @@ import { inside, nearest, toRest } from './things.js';
 import { skinned, skinOf } from './skin.js';
 
 const STEP = 15,
-  MOST = 9;
+  MOST = 12;
 
-// Wie tief die Haut der Kette in Dingen und im Boden steckt, je Bild und Winkel, über das hinaus, was eine Berührung darf
-function depthOf(B, c, things) {
-  const all = c.joints.flatMap(j => skinOf(B)[j] ?? []),
-    some = all.filter((_, i) => i % Math.ceil(all.length / 90) === 0),
-    soft = 0.012 * B.size;
+// Wie tief die Haut der Kette in Dingen und im Boden steckt, je Bild und Winkel, über das hinaus, was eine Berührung darf.
+// Beim Suchen (air) soll der Arm etwas Luft lassen, nur das letzte Glied darf anliegen: Es folgt der Spitze
+function depthOf(B, c, things, air) {
+  const end = c.joints.at(-1),
+    more = j => (!air ? -0.012 : j === end ? 0 : 0.02) * B.size,
+    all = c.joints.flatMap(j => (skinOf(B)[j] ?? []).map(v => [v, more(j)])),
+    some = all.filter((_, i) => i % Math.ceil(all.length / 90) === 0);
   return (f, tip, angles) => {
     const o = f.p[c.joints[0]],
       chord = sub(tip, o),
-      P = some.map(v => sub(skinned(B, f, v), o));
+      P = some.map(([v, more]) => [sub(skinned(B, f, v), o), more]);
     if (len(chord) < 1e-6) return angles.map(() => 0);
     const axis = norm(chord);
     return angles.map(a => {
       const q = a ? qaxis(axis, a) : null;
       let sum = 0;
-      for (const v of P) {
+      for (const [v, more] of P) {
         const p = add(o, q ? qrot(q, v) : v);
         if (a && p[1] < B.floor - 1e-3) sum += B.floor - p[1];
         for (const T of things) {
           const r = toRest(T, f, p);
-          if (inside(T, r)) sum += Math.max(0, dist(r, nearest(T, r)) - soft);
+          sum += Math.max(0, (inside(T, r) ? 1 : -1) * dist(r, nearest(T, r)) + more);
         }
       }
       return sum / P.length / B.size;
@@ -42,7 +44,7 @@ export const buried = (B, c, things, frames, tipOf) => {
 
 // io: frames, times, tipOf, weight(i) = wie fest die Spitze an ihrem Ort ist. Zurück kommt ein Winkel je Bild oder null
 export function rollPath(B, c, things, { frames, times, tipOf, weight }) {
-  const depth = depthOf(B, c, things),
+  const depth = depthOf(B, c, things, true),
     every = Math.max(1, Math.round(0.1 / (times[1] - times[0]))),
     at = [];
   for (let i = 0; i < frames.length; i += every) at.push(i);

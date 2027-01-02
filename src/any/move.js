@@ -2170,36 +2170,41 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
     if (!to) continue;
     const before = frames.map(f => ({ W: [...f.W], p: [...f.p], ends: f.ends && [...f.ends], old: f.old })),
       near = c.joints.length > 2 && !B.rigid ? Object.values(B.things).filter(it => it.hi[1] > B.floor + 0.012 * size) : [];
-    play(c, to);
+    const bad = led => buried(B, c, near, frames, tipOf) + (led ?? []).reduce((n, s) => n + s.gave, 0),
+      first = play(c, to);
     if (!near.length) continue;
-    const stuckIn = buried(B, c, near, frames, tipOf);
-    if (stuckIn < 1e-3) continue;
+    const was = bad(first);
+    if (was < 1e-3) continue;
     const back = () =>
         frames.forEach((f, i) => {
           f.W = [...before[i].W];
           f.p = [...before[i].p];
           f.ends = before[i].ends && [...before[i].ends];
           f.old = before[i].old;
-        }),
-      way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
-    if (!way) continue;
+        });
+    // Erst der Arm, der nirgends nachgibt, zeigt, wo er ausweichen muss
     back();
-    rolls.set(c, way);
-    play(c, to);
+    play(c, to, true);
+    { const i = Math.round(1.5/(times[1]-times[0])), f=frames[i]; console.log('DBG', c.name, was, first?.map(s=>s.gave), 'stiff', buried(B,c,near,frames,tipOf), c.joints.map(j=>f.p[j].map(v=>(v*100).toFixed(0)).join(',')).join(' '), tipOf(f,c).map(v=>(v*100).toFixed(1)).join(',')); }
+    const way = rollPath(B, c, near, { frames, times, tipOf, weight: i => to.w(times[i]) });
+    back();
+    if (way) rolls.set(c, way);
+    console.log('WAY', way?.filter((_, i) => i % 6 === 0).map(a => a.toFixed(0)).join(' '));
     // Nur was wirklich hilft, bleibt
-    if (buried(B, c, near, frames, tipOf) > 0.5 * stuckIn) {
+    const now = bad(play(c, to)); console.log('NOW', now); if (now > 0.5 * was && way) {
       back();
       rolls.delete(c);
       play(c, to);
     }
   }
-  function play(c, to) {
+  function play(c, to, stiff) {
     const led = sweep(B, clip, c, keyed[c.name + '.to'], to, {
       frames,
       times,
       spot,
       tipOf,
       over: overs.has(c),
+      stiff,
       thick: Math.max(across(B, c.joints.at(-1), c.tip), 2 * thickAt(B, c)),
       chains: n => (n === 'figure' ? [c] : (pick(B, n, () => []) ?? [])),
       // Solves one frame and hands back the way to undo it
@@ -2220,6 +2225,7 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
         const w = to.w(times[i]);
         if (w > 1e-4) reachFor(f, i, c, spot(to.v(times[i])), w);
       });
+    return led;
   }
   // Was auf den Boden trifft, legt sich darauf, statt darin zu verschwinden
   if (laid) {
