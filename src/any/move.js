@@ -124,17 +124,23 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
       for (const c of pick(B, a[0].replace(/\.tip$/, ''), () => []) ?? []) meet(c, a[2]);
   if (clip.rows.some(r => r.on)) {
     let at = [0, 0],
-      face = 0;
+      face = 0,
+      // A tip that stays on a surface from one row to the next keeps its spot, whoever joins or leaves
+      resting = new Map();
     clip = {
       ...clip,
       rows: clip.rows.map(r => {
+        const before = resting,
+          moved = (r.at && `${r.at}` !== `${at}`) || (r.face && r.face[0] !== face);
         at = r.at ?? at;
         face = r.face?.[0] ?? face;
+        resting = r.hold ? new Map(before) : new Map();
         if (!r.on) return r;
         const v = { ...r.v },
           q = qaxis(Y, face),
           o = add(add(c0, mul(X, (at[0] ?? 0) / 100)), mul(F, (at[1] ?? 0) / 100));
         const shared = new Map();
+        if (r.hold) for (const [c, it] of before) shared.set(it.thing, [...(shared.get(it.thing) ?? []), it]);
         for (const { k, v: name } of r.on)
           for (const c of pick(B, k.slice(0, -3), m => fail(r.ln, m))) {
             // Auf ein Ding kommt sie von außen, statt seitlich hindurchzufahren
@@ -182,14 +188,22 @@ function moveOnce(B, spec, clip, planDetours, yields, give) {
               });
               tops.push({ c, p, skin, thick, thing: B.things[name.slice(0, -4)] });
               const thing = B.things[name.slice(0, -4)];
+              const was = before.get(c),
+                stays = !moved && was?.thing === thing;
+              if (stays) [p[0], p[2]] = [was.p[0], was.p[2]];
               if (!shared.has(thing)) shared.set(thing, []);
-              shared.get(thing).push({ c, p, thick, from, rest: add(o, qrot(q, sub(c.tip, c0))) });
+              const L = shared.get(thing).filter(s => s.c !== c);
+              L.push({ c, p, thick, from, rest: add(o, qrot(q, sub(c.tip, c0))), thing, stays });
+              shared.set(thing, L);
             }
             v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
           }
         for (const [thing, contacts] of shared) {
           spreadTop(thing, contacts);
-          for (const { c, p } of contacts) v[c.name + '.to'] = B.coords(p).map(x => +(100 * x).toFixed(1));
+          for (const s of contacts) {
+            v[s.c.name + '.to'] = B.coords(s.p).map(x => +(100 * x).toFixed(1));
+            resting.set(s.c, { ...s, stays: true });
+          }
         }
         return { ...r, v };
       }),

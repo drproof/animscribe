@@ -225,7 +225,9 @@ export function bodyGuide(B, model, want) {
     if (!B.lies && !legs && B.lo[1] > 0.02) {
       const down = Math.max(1, cm(0.5 * B.lo[1]));
       rows.push('2 body=0,-' + down + ',0', '3 hold');
-      hints.push('body=X,Y,Z offsets. Repeat or hold.');
+      hints.push(
+        'Path: at=LEFT,FORWARD in the scene with face=DEG (+ left) along it, height body=0,UP,0. body offsets turn with face. Repeat or hold.',
+      );
     } else if (C['wing.l'] && C['wing.r']) {
       rows[0] = '0 wing.lr=-65,12';
       rows.push('1 wing.lr=0,20' + (C.head ? ' head=0,-20' : ''), '1.5 hold', '2.5 wing.lr=-65,12');

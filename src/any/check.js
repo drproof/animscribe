@@ -489,6 +489,7 @@ export function checkBody(B, S) {
     !((S.moves ?? []).reduce((a, m) => a + m.b - m.a, 0) > 0.6 * S.dur)
   )
     info.push(...lifeless(B, S));
+  info.push(...astray(B, S));
   info.push(...jolty(B, S));
   // Report observable motion, not guessed intent. A shared swing and a
   // near-ground gesture are legal, but neither proves the requested action.
@@ -756,6 +757,35 @@ function jolty(B, S) {
         ', ',
       )}${spots.length > 4 ? ` +${spots.length - 4}` : ''}: the speed changes within one frame, (2.0x) = twice what looks smooth. Give the rows there more time (0.4s and more) or smaller changes of direction`,
   ];
+}
+
+// `body=X,Y,Z` turns with `face`. Written as a path through the scene, it carries a turned body sideways or tail first
+function astray(B, S) {
+  const rows = (S.rows ?? []).filter(
+    r => r.v.body && Math.hypot(r.v.body[0] ?? 0, r.v.body[2] ?? 0) > 25 * B.size,
+  );
+  if (!rows.length || !S.rows.some(r => Math.abs(r.face?.[0] ?? 0) >= 45)) return [];
+  const T = S.times,
+    n = Math.max(1, Math.round(0.1 / (T[1] - T[0])));
+  let way = 0,
+    from,
+    to;
+  for (let i = n; i < T.length; i++) {
+    const [a, b] = [S.frames[i - n], S.frames[i]],
+      d = sub(b.p[B.body], a.p[B.body]),
+      f = qrot(b.W[B.body], [0, 0, 1]),
+      go = Math.hypot(d[0], d[2]),
+      look = Math.hypot(f[0], f[2]);
+    if (go < 1e-3 * B.size || look < 0.3 || d[0] * f[0] + d[2] * f[2] > 0.1 * go * look) continue;
+    way += go / n;
+    from ??= T[i - n];
+    to = T[i];
+  }
+  return way > 0.25 * B.size
+    ? [
+        `MOTION body travels sideways or backwards for ${cm(way)} at ${r2(from)}-${r2(to)}: body offsets turn with face. For a path through the scene use at=LEFT,FORWARD with body=0,UP,0 for height`,
+      ]
+    : [];
 }
 
 // Was sich in der ganzen Bewegung kaum rührt, obwohl der Rest viel tut
@@ -1147,19 +1177,13 @@ function answer(B, S, e, P, floor) {
     if (x === 'any') return fail('use LEG planted [T-T] inside the clip');
     const indices = window ? frames(window) : frames(null);
     if (!indices.length) return fail('no samples in planted window');
-    // Float32 can swap the lowest two corners of a flat sole. Follow every
-    // initially supporting vertex, and still flag a real change of support.
-    const soles = indices.map(i => P[i][ids.at(-1)]),
-      low = soles.map(s => s.reduce((y, p) => Math.min(y, p[1]), Infinity)),
-      eps = 1e-6 * B.size,
-      anchors = soles[0].map((p, k) => k).filter(k => soles[0][k][1] <= low[0] + eps);
+    // Which corner of a flat sole is the lowest changes by rounding alone.
+    // So follow the skin: whatever bears the foot in a frame must still be where it was at the start.
+    const soles = indices.map(i => P[i][ids.at(-1)]);
     let d = 0;
-    for (const [i, sole] of soles.entries()) {
-      for (const k of anchors) d = Math.max(d, dist(sole[k], soles[0][k]));
-      if (!anchors.some(k => sole[k][1] <= low[i] + eps)) {
-        const next = sole.find(p => p[1] === low[i]);
-        d = Math.max(d, Math.min(...anchors.map(k => dist(next, soles[0][k]))));
-      }
+    for (const sole of soles) {
+      const bears = sole.reduce((y, p) => Math.min(y, p[1]), Infinity) + 1e-3 * B.size;
+      sole.forEach((p, k) => p[1] <= bears && (d = Math.max(d, dist(p, soles[0][k]))));
     }
     return d < 0.02 * B.size ? good() : fail(`it moves ${cm(d)}`);
   }

@@ -104,10 +104,10 @@ export const stuck = (T, p, soft) => inside(T, p) && !(soft && dist(p, nearest(T
 // at the original target so the regular collision checks still see them.
 export function spreadTop(T, contacts) {
   if (contacts.length < 2) return;
-  const taken = [];
-  for (const { p, rest, from, thick, c } of [...contacts].sort(
-    (a, b) => b.thick - a.thick || a.c.name.localeCompare(b.c.name),
-  )) {
+  const taken = contacts.filter(s => s.stays);
+  for (const { p, rest, from, thick, c } of contacts
+    .filter(s => !s.stays)
+    .sort((a, b) => b.thick - a.thick || a.c.name.localeCompare(b.c.name))) {
     const candidates = [];
     for (const k of [0, 2]) {
       const pad = Math.min(thick, (T.hi[k] - T.lo[k]) / 2);
